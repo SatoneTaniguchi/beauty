@@ -1,0 +1,12 @@
+name = "hensai"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hensai"
+database_id = "90b4d0e8-8e35-4e44-8fac-c5bfa545bebb"

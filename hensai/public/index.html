@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f6f7f4">
+<title>返済ノート</title>
+<style>
+  :root{--bg:#f6f7f4;--card:#fff;--ink:#1f2a24;--sub:#66726b;--line:#e2e6e0;--accent:#1f7a55;--tint:#e6f1ea;--bad:#b4453f}
+  @media (prefers-color-scheme:dark){:root{--bg:#121613;--card:#1b211d;--ink:#e8ede9;--sub:#99a69e;--line:#2c352f;--accent:#5cc296;--tint:#22332a;--bad:#e5877f}}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Hiragino Sans",sans-serif;padding:16px 16px calc(32px + env(safe-area-inset-bottom))}
+  main{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+  [hidden]{display:none!important}
+  header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  h1{font-size:20px;overflow-wrap:anywhere}
+  h2{font-size:13px;color:var(--sub);font-weight:600;margin-bottom:8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+  .label{font-size:13px;color:var(--sub)}
+  .big{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+  .two b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+  .bar{height:10px;background:var(--tint);border-radius:9px;overflow:hidden;margin:10px 0 4px}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  label{display:block;font-size:13px;color:var(--sub);margin-bottom:10px}
+  input{display:block;width:100%;min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:4px;-webkit-appearance:none;appearance:none;min-height:46px}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px}
+  button.main{width:100%;background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:700;padding:12px}
+  button:disabled{opacity:.5}
+  .result{margin-top:12px;background:var(--tint);border-radius:10px;padding:12px}
+  .result b{font-size:22px}
+  li{list-style:none;display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:10px 0}
+  li div{flex:1;min-width:0;overflow-wrap:anywhere}
+  li small{display:block;color:var(--sub)}
+  li strong{font-variant-numeric:tabular-nums}
+  li button{color:var(--bad);font-size:13px;padding:4px 10px}
+  #msg{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;font-size:14px}
+  summary{cursor:pointer;color:var(--sub);font-size:14px}
+  details[open] summary{margin-bottom:12px}
+</style>
+</head>
+<body>
+<main>
+  <section id="create" class="card" hidden>
+    <h1>返済ノートを作る</h1>
+    <p class="label" style="margin:6px 0 14px">作成後のURLを相手に送ると、2人で同じ内容を見て記録できます。</p>
+    <form id="createForm">
+      <label>タイトル<input name="title" maxlength="40" placeholder="返済ノート"></label>
+      <label>返済総額（円）<input name="total" inputmode="numeric" required placeholder="1,000,000"></label>
+      <button class="main">作成する</button>
+    </form>
+  </section>
+
+  <div id="app" hidden style="display:flex;flex-direction:column;gap:14px">
+    <header><h1 id="title"></h1><button id="share" type="button">URLを共有</button></header>
+
+    <section class="card">
+      <div class="label">残り</div>
+      <div class="big" id="remain"></div>
+      <div class="bar"><i id="bar"></i></div>
+      <div class="label" id="percent"></div>
+      <div class="two">
+        <div><span class="label">返済金額（総額）</span><b id="total"></b></div>
+        <div><span class="label">返済した額</span><b id="paid"></b></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>返済ペースの目安</h2>
+      <label>月いくら返す想定？（円）<input id="monthly" inputmode="numeric" placeholder="30,000"></label>
+      <div class="result" id="estimate"></div>
+    </section>
+
+    <section class="card">
+      <h2>返済を記録</h2>
+      <form id="payForm">
+        <label>金額（円）<input name="amount" inputmode="numeric" required></label>
+        <label>返済日<input name="paid_on" type="date" required></label>
+        <label>メモ（任意）<input name="memo" maxlength="60"></label>
+        <button class="main">記録する</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>返済の履歴</h2>
+      <ul id="list"></ul>
+      <p class="label" id="empty">まだ記録はありません。</p>
+    </section>
+
+    <details class="card">
+      <summary>タイトル・総額を直す</summary>
+      <form id="editForm">
+        <label>タイトル<input name="title" maxlength="40" required></label>
+        <label>返済総額（円）<input name="total" inputmode="numeric" required></label>
+        <button class="main">保存する</button>
+      </form>
+    </details>
+  </div>
+  <div id="msg" role="status" hidden></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const yen = (n) => n.toLocaleString('ja-JP') + '円';
+// 全角数字・カンマ・「円」を許容。数字として読めなければ NaN
+const num = (s) => { const t = s.normalize('NFKC').replace(/[,\s円¥]/g, ''); return /^\d+$/.test(t) ? Number(t) : NaN; };
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const uid = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+let ledgerId = location.hash.slice(1);
+let data, timer, seq = 0, pendingId = uid();
+
+function say(text) { $('msg').textContent = text; $('msg').hidden = false; clearTimeout(timer); timer = setTimeout(() => $('msg').hidden = true, 3500); }
+
+async function api(path, method = 'GET', body) {
+  let res;
+  try {
+    res = await fetch('/api/' + path, {
+      method,
+      headers: { ...(ledgerId && { 'X-Ledger': ledgerId }), ...(body && { 'Content-Type': 'application/json' }) },
+      body: body && JSON.stringify(body),
+    });
+  } catch { throw new Error('通信できませんでした。もう一度お試しください'); }
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || 'エラーが発生しました');
+  return out;
+}
+
+function estimate(remain) {
+  const m = num($('monthly').value);
+  const el = $('estimate');
+  if (remain === 0) { el.textContent = '完済しました 🎉'; return; }
+  if (!(m > 0)) { el.textContent = '金額を入れると、返済にかかる年数を表示します。'; return; }
+  const months = Math.ceil(remain / m);
+  const y = Math.floor(months / 12), r = months % 12;
+  const span = (y ? y + '年' : '') + (r ? r + 'ヶ月' : '');
+  const now = new Date(), end = new Date(now.getFullYear(), now.getMonth() + months, 1);
+  const b = document.createElement('b');
+  b.textContent = 'あと ' + span;
+  const s = document.createElement('div');
+  s.className = 'label';
+  // 100年を超える場合は完済時期を出さない
+  s.textContent = `約${(months / 12).toFixed(1)}年（${months}回）` + (months <= 1200 ? `・来月から返すと ${end.getFullYear()}年${end.getMonth() + 1}月ごろ完済` : '');
+  el.replaceChildren(b, s);
+}
+
+const remaining = () => Math.max(data.total - data.payments.reduce((a, p) => a + p.amount, 0), 0);
+
+function render(next) {
+  data = next;
+  const paid = data.payments.reduce((a, p) => a + p.amount, 0), remain = remaining();
+  const pct = Math.min(100, Math.floor(paid / data.total * 100));
+  document.title = $('title').textContent = data.title;
+  $('total').textContent = yen(data.total);
+  $('paid').textContent = yen(paid);
+  $('remain').textContent = yen(remain);
+  $('bar').style.width = pct + '%';
+  $('percent').textContent = `${pct}% 返済済み` + (paid > data.total ? `（${yen(paid - data.total)} 多く返しています）` : '');
+  // 入力中の欄は再読み込みで上書きしない
+  if (document.activeElement !== $('monthly')) $('monthly').value = data.monthly ? data.monthly.toLocaleString('ja-JP') : '';
+  const f = $('editForm');
+  if (!f.contains(document.activeElement)) { f.title.value = data.title; f.total.value = data.total.toLocaleString('ja-JP'); }
+  $('list').replaceChildren(...data.payments.map((p) => {
+    const li = document.createElement('li'), d = document.createElement('div'), a = document.createElement('strong'),
+      s = document.createElement('small'), x = document.createElement('button');
+    a.textContent = yen(p.amount);
+    s.textContent = p.paid_on.replaceAll('-', '/') + (p.memo ? '　' + p.memo : '');
+    d.append(a, s);
+    x.textContent = '削除';
+    x.onclick = async () => {
+      if (!confirm(`${s.textContent}\n${yen(p.amount)} の記録を削除しますか？（相手の画面からも消えます）`)) return;
+      await run(x, () => api('payments/' + p.id, 'DELETE'));
+    };
+    li.append(d, x);
+    return li;
+  }));
+  $('empty').hidden = data.payments.length > 0;
+  estimate(remain);
+}
+
+// 更新系の共通処理。古い応答が後から届いても画面を巻き戻さない
+async function run(button, request, done) {
+  const n = ++seq;
+  if (button) button.disabled = true;
+  try { const out = await request(); if (n === seq) render(out); done?.(); }
+  catch (e) { say(e.message); }
+  finally { if (button) button.disabled = false; }
+}
+const load = () => run(null, () => api('ledger'), () => { $('app').hidden = false; });
+
+$('createForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target, total = num(f.total.value);
+  if (!(total > 0)) return say('返済総額を数字で入力してください');
+  const b = f.querySelector('button'); b.disabled = true;
+  try {
+    ledgerId = '';
+    const { id } = await api('ledgers', 'POST', { title: f.title.value, total });
+    location.hash = id;
+  } catch (err) { say(err.message); }
+  b.disabled = false;
+};
+
+$('payForm').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target, amount = num(f.amount.value);
+  if (!(amount > 0)) return say('金額を数字で入力してください');
+  run(f.querySelector('button'), () => api('payments', 'POST', { id: pendingId, amount, paid_on: f.paid_on.value, memo: f.memo.value }),
+    () => { pendingId = uid(); f.amount.value = f.memo.value = ''; say('記録しました'); });
+};
+
+$('editForm').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target, total = num(f.total.value);
+  if (!(total > 0)) return say('返済総額を数字で入力してください');
+  document.activeElement.blur();
+  run(f.querySelector('button'), () => api('ledger', 'PATCH', { title: f.title.value, total }), () => say('保存しました'));
+};
+
+$('monthly').oninput = () => estimate(remaining());
+$('monthly').onchange = () => {
+  const s = $('monthly').value.trim(), monthly = s ? num(s) : 0;
+  if (Number.isNaN(monthly)) return say('月の金額は数字で入力してください');
+  run(null, () => api('ledger', 'PATCH', { monthly }));
+};
+
+$('share').onclick = async () => {
+  try {
+    if (navigator.share) await navigator.share({ title: data.title, url: location.href });
+    else { await navigator.clipboard.writeText(location.href); say('URLをコピーしました'); }
+  } catch (e) { if (e.name !== 'AbortError') say('アドレス欄のURLをコピーしてください'); }
+};
+
+function start() {
+  ledgerId = location.hash.slice(1);
+  $('app').hidden = true;
+  $('create').hidden = !!ledgerId;
+  $('payForm').paid_on.value = today();
+  if (ledgerId) load();
+}
+window.addEventListener('hashchange', start);
+// 相手の更新を取り込む：画面に戻ったときと30秒ごと
+const refresh = () => { if (ledgerId && !document.hidden) load(); };
+document.addEventListener('visibilitychange', refresh);
+setInterval(refresh, 30000);
+start();
+</script>
+</body>
+</html>
