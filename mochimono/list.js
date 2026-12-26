@@ -416,7 +416,7 @@
 .ml-panel{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--surface);border:1.5px solid var(--line);border-radius:14px}
 .ml-links{display:flex;gap:8px;flex-wrap:wrap}
 .ml-pic.glyph.food .ticon{font-size:1.7rem;line-height:1}
-.ml-pic.glyph.food .svgi svg{width:1em;height:1em}
+.ml-pic.glyph.food .svgi svg{width:1.25em;height:1.25em}
 .ml-top{display:flex;gap:10px;align-items:flex-start}
 .ml-thumb{flex:none;width:84px;height:84px;padding:0;border:0;border-radius:12px;background:#fff;overflow:hidden}
 .ml-thumb img{width:100%;height:100%;object-fit:contain}

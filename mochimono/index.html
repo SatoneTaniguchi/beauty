@@ -1,4 +1,5 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script src="notion-bridge.js"></script><script src="images.js"></script><script src="cosme.js"></script><script src="list.js"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script src="notion-bridge.js"></script><script src="images.js"></script><script src="cosme.js"></script><script src="foodicons.js"></script>
+<script src="list.js"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -702,6 +703,7 @@ function ICO(ref){
   if(b.length===2)return `<span class="ticon" aria-hidden="true">${b[0]}</span>`;
   return `<span class="ticon" aria-hidden="true">${ref}</span>`;
 }
+window.MochiIco=ICO; /* foodicons.js から使う */
 /* 食材: [名前, アイコン, 場所, 期限の目安(日), 種類, 分類, 呼び方, 冷凍した時の目安(日)]
    場所 fr=冷蔵室 fz=冷凍室 pt=常温(vg は冷蔵室として扱う)。日数は買った日からのおおよその目安。 */
 const FOODS=[
@@ -1700,21 +1702,6 @@ function matchPresetHow(name,KEYS){
   return null;
 }
 function matchPreset(name,KEYS){const r=matchPresetHow(name,KEYS);return r?r.p:null}
-/* Notion の食べものの名前に、アプリのイラストを当てる(メーカーの写真が無い物) */
-const FOODPIC=[[/チーズ/,'🧀'],[/クリーム|ソフト|マーガリン|バター/,'🧈'],[/牛乳|ミルク/,'🥛'],[/ヨーグルト/,'svg:yogurt'],[/たまご|卵|玉子/,'🥚'],
-  [/ひき肉|挽肉|ミンチ/,'mince:'],[/鶏|とり/,'🐔'],[/豚/,'🐷'],[/牛/,'🐮'],[/ハム/,'svg:ham'],[/ベーコン/,'🥓'],
-  [/ひじき|もずく|めかぶ|わかめ|昆布|のり|海苔/,'🌿'],[/しいたけ|しめじ|えのき|まいたけ|エリンギ|きのこ/,'🍄'],[/にんにく/,'🧄'],[/サラダ/,'🥗'],
-  [/たくあん|漬|キムチ/,'🥒'],[/大豆|豆水煮|ビーンズ/,'🫘'],[/大根|だいこん/,'svg:daikon'],[/白菜/,'svg:hakusai'],[/豆腐/,'svg:tofu'],[/納豆/,'svg:natto'],[/こんにゃく|しらたき/,'svg:konnyaku'],
-  [/パン/,'🍞'],[/米|ごはん|ご飯/,'🍚'],[/パスタ|スパゲ/,'🍝'],[/うどん|そば|ラーメン|麺/,'🍜'],[/トマト/,'🍅'],[/ソース|ドレッシング|つゆ|たれ|醤油|しょうゆ|酢|油|みりん|酒/,'🫙'],
-  [/カレー|シチュー|スープ/,'🍲'],[/チョコ/,'🍫'],[/クッキー|ビスケット/,'🍪'],[/お茶|茶$|コーヒー|ジュース|飲/,'🥤']];
-window.MochiFoodIcon=name=>{
-  const n=String(name||'');
-  const hit=FOODPIC.find(x=>x[0].test(n));
-  if(hit&&hit[1]==='mince:')return ICO('mince:'+(/鶏|とり/.test(n)?'🐔':/豚/.test(n)?'🐷':'🐮'));
-  const p=matchPreset(n,FKEYS);
-  if(p&&p.icon&&(!hit||fold1(p.name)===fold1(n)))return ICO(p.icon);
-  return hit?ICO(hit[1]):p&&p.icon?ICO(p.icon):'';
-};
 function guessGood(kind,name){
   if(kind==='makeup'){const p=matchPreset(name,MKEYS);return {type:p?p.type:'その他',days:p?p.days:365}}
   const p=matchPreset(name,CKEYS);
