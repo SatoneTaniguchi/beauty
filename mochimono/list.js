@@ -50,14 +50,17 @@
   let past=false; /* 過去フォルダ(Notion のステータス「捨てた」)を見ている */
   const statusOf=k=>k==='want'?'欲しい！':past?'捨てた':'持ち物リスト';
   const nameOf=r=>(r.short||r.name||'').trim()||'(名前なし)';
+  /* タブと大分類の番号。'all' はすべて */
+  const CATS={makeup:3,skin:4,hair:5,clothes:6,kitchen:2,daily:7,home:8};
+  const TITLE={all:'持ち物',makeup:'メイク',skin:'スキンケア',hair:'ヘア・ボディ',clothes:'服',kitchen:'キッチン用品',daily:'日用品',home:'家具・家電',want:'欲しい物'};
+  const hasFreq=k=>k==='makeup'||k==='skin'||k==='hair';
   const big=r=>Number(String(r.cat||'9')[0])||9;
   const subName=r=>String(r.cat||'').split('｜')[1]||'その他';
   function rowsFor(k){
     let rows=((data[statusOf(k)]||{}).rows||[]);
-    if(k==='makeup')rows=rows.filter(r=>big(r)===3);
-    if(k==='clothes')rows=rows.filter(r=>big(r)===6);
+    if(CATS[k])rows=rows.filter(r=>big(r)===CATS[k]);
     if(k==='all'&&!past)rows=rows.filter(r=>big(r)!==1); /* 食べものは食材タブに出す */
-    if(freq&&k==='makeup')rows=rows.filter(r=>(r.freq||'未設定')===freq);
+    if(freq&&hasFreq(k))rows=rows.filter(r=>(r.freq||'未設定')===freq);
     if(q){const n=q.toLowerCase();rows=rows.filter(r=>(r.name+' '+brandOf(r)+' '+r.cat+' '+r.places.join(' ')).toLowerCase().includes(n))}
     return rows;
   }
@@ -258,12 +261,12 @@
     if(errors[s])h+=`<p class="msg bad">読み込めませんでした: ${esc(errors[s])}</p><button class="btn small" data-mact="reload">もう一度</button>`;
     if(!data[s])return h+(loading[s]?'<p class="muted">Notionから読み込み中…</p>':'');
     if(!rows.length)return h+'<p class="muted">ありません。</p>';
-    if(k==='makeup'||k==='clothes')return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>grid(l))).join('');
+    if(CATS[k])return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>grid(l))).join('');
     const m=new Map();rows.forEach(r=>{const b=big(r);if(!m.has(b))m.set(b,[]);m.get(b).push(r)});
     return h+[...m.keys()].sort().map(b=>{const l=m.get(b);return group(k+b,BIG[b],l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))}).join('');
   }
   function addForm(){
-    const def=cur==='makeup'?'メイク用品':cur==='clothes'?'洋服':'';
+    const def={makeup:'メイク用品',clothes:'洋服',skin:'バス用品',hair:'バス用品',kitchen:'キッチン',daily:'日用品',home:'インテリア'}[cur]||'';
     const opts=Object.entries(SUBS).map(([t,l])=>`<optgroup label="${t}">${l.map(x=>`<option value="${t}|${x}">${x}</option>`).join('')}</optgroup>`).join('');
     return `<div class="card ml-add"><div class="field"><label for="ml-name">名前</label><input type="text" id="ml-name" autocomplete="off"></div>
       <div class="field"><label for="ml-sub">種類</label><select id="ml-sub"><option value="">あとで決める</option>${def?opts.replace(`value="${def}|`,`selected value="${def}|`):opts}</select></div>
@@ -275,11 +278,11 @@
     const s=statusOf(k);
     setTimeout(()=>{load(s);watch()},0);
     if(!token())return `<div class="card"><h2>Notionとつなぎます</h2><input type="password" id="ml-token" class="ml-q" placeholder="合言葉" autocomplete="off" aria-label="合言葉"><button class="btn primary" data-mact="token">つなぐ</button></div>`;
-    const title=(past?'過去の':'')+{all:'持ち物',makeup:'メイク',clothes:'洋服',want:'欲しい物'}[k];
+    const title=(past?'過去の':'')+TITLE[k];
     let h=`<div class="head2"><h2>${title} <span class="num">${data[s]?rowsFor(k).length:'…'}</span> 点</h2>${k==='want'?'<button class="btn primary small" data-mact="add">+ 追加</button>':past?'<button class="btn small" data-mact="past">← 戻る</button>':'<div class="hbtns"><button class="btn small" data-mact="past"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg> 過去</button><button class="btn primary small" data-mact="add">+ 追加</button></div>'}</div>`;
     if(adding)h+=addForm();
     h+=`<input type="search" id="ml-q" class="ml-q" placeholder="名前・場所で検索" value="${esc(q)}" autocomplete="off">`;
-    if(k==='makeup')h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;
+    if(hasFreq(k))h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;
     if(k==='makeup'&&window.MochiCosme&&data[s])h+=MochiCosme.common(data[s].rows.filter(r=>[3,4,5].includes(big(r))));
     return h+`<div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
   }
