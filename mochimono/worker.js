@@ -15,7 +15,7 @@ const SOURCES = [ // 「持ち物チェック」の10個の表だけを扱う
 /* 「want to ＆ property list」(持ち物・欲しい物の本体)。読むのと、状態・使用頻度・個数の変更、追加だけ。削除はしない */
 const LIST = '0d39c61f-fe57-4dd1-a65a-ef7c6bcfd27e';
 const STATUSES = ['持ち物リスト', '欲しい！', '捨てた'];
-const FREQS = ['1軍', 'たまに', '使ってない'];
+const FREQS = ['1軍', '2軍', 'ストック', '手放し候補'];
 const SUBS = { 'メイク用品': 'メイク種類', '洋服': '洋服種類', 'バス用品': 'バスルーム種類', 'キッチン': 'キッチン種類', '日用品': '日用品種類', 'インテリア': 'インテリア種類' };
 const CORS = {
   'Access-Control-Allow-Origin': ORIGIN,
