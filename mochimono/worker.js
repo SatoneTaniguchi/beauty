@@ -2,7 +2,8 @@
    Secret を2つ登録する(コードには書かない)
      NOTION_SECRET … Notion インテグレーションのシークレット(「持ち物チェック」ページと「want to ＆ property list」に接続する)
      APP_TOKEN     … 合言葉(長めの文字列)。未登録のあいだは何も受け付けない
-     YAHOO_APPID   … (任意) Yahoo!デベロッパーの Client ID。画像検索に使う */
+     YAHOO_APPID   … (任意) Yahoo!デベロッパーの Client ID。画像検索に使う
+     INBOX_KEY     … 注文メールの取り込み窓口(/inbox)の鍵。gmail-import.gs と同じ値。未登録のあいだ窓口は閉じている */
 const ORIGIN = 'https://satonetaniguchi.github.io';
 const SOURCES = [ // 「持ち物チェック」の8つの表だけを扱う
   '43d61552-809a-8195-b410-000ba51c89bb', '43d61552-809a-8169-839e-000bef9e2408',
@@ -252,8 +253,175 @@ const TOOLS = {
   },
 };
 
+/* ===== 注文メールの取り込み窓口 /inbox =====
+   gmail-import.gs がメールをそのまま送ってくる。読み方と分類はここだけで直す。
+   読めない・迷うものは status:'ai' を返し、毎日の AI の取り込みに回す。メール本文は保存しない */
+const LOG_PAGE = '44261552-809a-8159-ac71-caf9c440a2fe';      // 注文メール取り込みの記録(二重防止)
+const RULES_TITLE = '分類キーワード';                           // 記録ページの下に置く子ページ。「言葉 → 種類/細かい種類」
+/* 上から順に当てる。[言葉, 種類, 細かい種類] */
+const RULES = [
+  [/アイシャドウ|シャドウパレット/, 'メイク用品', 'アイシャドウ'],
+  [/アイライナー/, 'メイク用品', 'アイライナー'],
+  [/マスカラ|まつげ下地/, 'メイク用品', 'マスカラ'],
+  [/アイブロウ|眉ペンシル|眉マスカラ/, 'メイク用品', 'アイブロウ'],
+  [/カラコン|カラーコンタクト/, 'メイク用品', 'カラコン'],
+  [/チーク|ハイライト|シェーディング/, 'メイク用品', 'ハイライト・チーク・シェーディング'],
+  [/ファンデーション|化粧下地|コンシーラー|フェイスパウダー|クッションファンデ/, 'メイク用品', 'ベースメイク'],
+  [/リップ|口紅|ティント/, 'メイク用品', 'リップ'],
+  [/ネイル|マニキュア/, 'メイク用品', 'ネイル'],
+  [/香水|オードトワレ|オードパルファム/, 'メイク用品', '香水'],
+  [/化粧水|美容液|セラム|トナー/, 'バス用品', '化粧水・美容液'],
+  [/乳液|フェイスクリーム|バーム/, 'バス用品', '乳液・バーム'],
+  [/クレンジング|洗顔/, 'バス用品', '洗顔・クレンジング'],
+  [/シャンプー|トリートメント|コンディショナー|ボディソープ/, 'バス用品', 'シャンプー・トリートメント・ボディソープ'],
+  [/ヘアオイル|ヘアワックス|ヘアミルク/, 'バス用品', 'ヘアオイル・ワックス'],
+  [/ヘアカラー|カラー剤/, 'バス用品', 'ヘアカラー'],
+  [/ワンピース|ワンピ(?!ー)/, '洋服', 'ワンピース'],
+  [/カーディガン/, '洋服', 'カーディガン'],
+  [/スウェット|パーカー|トレーナー/, '洋服', 'スウェット'],
+  [/ニット|セーター/, '洋服', 'ニット'],
+  [/コート|ダウンジャケット|ブルゾン|アウター/, '洋服', 'アウター'],
+  [/ジャケット/, '洋服', 'ジャケット'],
+  [/スカート/, '洋服', 'スカート'],
+  [/パンツ(?!ライナー)|デニム|ジーンズ|キュロット|スラックス/, '洋服', 'ボトムス'],
+  [/ルームウェア|パジャマ/, '洋服', 'ルームウェア'],
+  [/靴下|ソックス|タイツ/, '洋服', '靴下'],
+  [/スニーカー|ブーツ|パンプス|サンダル|ローファー/, '洋服', '靴'],
+  [/キャップ(?=.*帽)|帽子|ハット(?!ン)|ニット帽|マフラー|手袋|ベルト/, '洋服', '洋服用小物'],
+  [/バッグ|バック(?=パック)|リュック|トート|ポシェット/, '洋服', 'バック'],
+  [/ピアス|イヤリング|ネックレス|指輪|ブレスレット/, '洋服', 'アクセサリー'],
+  [/ヘアゴム|シュシュ|ヘアクリップ|カチューシャ/, '洋服', 'ヘアアクセサリー'],
+  [/Tシャツ|ロンT|カットソー/, '洋服', 'Tシャツ・ロンT'],
+  [/ブラジャー|キャミソール|インナー|ショーツ/, '洋服', 'インナー'],
+  [/ブラウス|シャツ/, '洋服', 'その他'],
+];
+/* 食べ物らしい注文は AI に回す(食材の表に入れるため) */
+const FOOD = /食品|お菓子|菓子詰|チョコレート(?!色)|グミ|飲料|ドリンク|お茶|コーヒー豆|お米|精米|麺|冷凍|レトルト|調味料|ふるさと納税|サプリ/;
+const yen = s => Number(String(s).replace(/,/g, ''));
+function mailText(body) {
+  return String(body || '').slice(0, 60000).replace(/^[ \t]*(>[ \t]?)+/gm, '')
+    .replace(/&yen;/g, '¥').replace(/&amp;/g, '&').replace(/&copy;|&nbsp;/g, ' ').normalize('NFKC');
+}
+function shortName(s) {
+  const words = String(s).replace(/[\[【（(][^\]】）)]*(セット品|送料|クーポン|OFF|ポイント|期間限定|公式|正規)[^\]】）)]*[\]】）)]|【[^】]*】/g, ' ').split(/\s+/).filter(Boolean);
+  const out = [];
+  for (const w of words) { if (out.includes(w)) continue; if ((out.join(' ') + ' ' + w).length > 45 && out.length) break; out.push(w); }
+  return out.join(' ').slice(0, 60);
+}
+/* お店ごとの読み方。読めたら { shop, order, date, items:[{name,price,qty,hint}] } */
+function parseYahoo(t) {
+  if (!/Yahoo!?ショッピング/.test(t)) return null;
+  const flat = t.replace(/\s+/g, ' ');
+  const h = flat.match(/ストア名 ?: ?(.+?) 注文ID ?: ?(\S+) 注文日時 ?: ?(\d{4})年(\d{1,2})月(\d{1,2})日/);
+  const block = flat.match(/支払方法 ?: ?(?:PayPay[^ ]*|Apple Pay|[^ ]+) (.+?) 商品合計/);
+  if (!h || !block) return null;
+  const items = [], re = /(.+?) ([\d,]+)円 ?[×x] ?(\d+) ?= ?[\d,]+円/g;
+  let m, last = 0;
+  while ((m = re.exec(block[1]))) {
+    const before = m[1], color = block[1].slice(re.lastIndex).match(/^ ?(?:カラー|色) ?: ?(\S+)/);
+    const name = before.replace(/(カラー|色|サイズ|発送目安|オプション|お届け[^ :]*) ?: ?\S+( に発送)?/g, ' ').trim();
+    items.push({ name: shortName(name), price: yen(m[2]), qty: +m[3], color: color ? color[1] : '', hint: name });
+    last = re.lastIndex;
+  }
+  if (!items.length || /[\d,]+円 ?[×x]/.test(block[1].slice(last))) return null;
+  return { shop: 'Yahoo!ショッピング ' + h[1], order: h[2], date: `${h[3]}-${h[4].padStart(2, '0')}-${h[5].padStart(2, '0')}`, items };
+}
+function parseZozo(t) {
+  if (!/ZOZOTOWN|zozo\.jp/.test(t)) return null;
+  const order = t.match(/注文番号 ?: ?(\d+)/), date = t.match(/注文日時 ?: ?(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+  if (!order || !date) return null;
+  const lines = t.split(/\r?\n/).map(x => x.trim()).filter(Boolean), items = [];
+  for (let i = 2; i < lines.length; i++) {
+    const m = lines[i].match(/^¥ ?([\d,]+) ?税込 ?\/ ?数量 ?: ?(\d+)/);
+    if (!m) continue;
+    const parts = lines[i - 1].split(',');
+    if (parts.length < 4) return null;
+    const [cat, , color] = parts.slice(-3), title = parts.slice(0, -3).join(','), brand = lines[i - 2];
+    const col = color && color !== 'その他' ? ' ' + color : '';
+    items.push({ name: shortName(title) + col + `(${brand})`, price: yen(m[1]), qty: +m[2], hint: title + ' ' + cat });
+  }
+  const count = (t.match(/数量 ?: ?\d+/g) || []).length;
+  if (!items.length || items.length !== count) return null;
+  return { shop: 'ZOZOTOWN', order: order[1], date: `${date[1]}-${date[2].padStart(2, '0')}-${date[3].padStart(2, '0')}`, items };
+}
+const PARSERS = [parseYahoo, parseZozo];
+function parseOrder(subject, body) {
+  const t = mailText(body), head = String(subject || '') + '\n' + t;
+  if (!/注文|購入|お買い上げ/.test(head)) return { skip: true };
+  if (/キャンセル|返品|返金/.test(String(subject || ''))) return { ai: 'キャンセル・返品' };
+  for (const p of PARSERS) {
+    const o = p(t);
+    if (o) {
+      for (const it of o.items) if (it.color && it.color !== 'その他' && !it.name.includes(it.color)) it.name += ` ${it.color.replace(/系その他|系$/, '系')}`;
+      return o;
+    }
+  }
+  return { ai: '読み方がまだ無いメール' };
+}
+function classify(text, learned) {
+  for (const [word, type, sub] of learned) if (text.includes(word)) return { type, sub };
+  for (const [re, type, sub] of RULES) if (re.test(text)) return { type, sub };
+  return null;
+}
+async function blocks(env, id) {
+  const out = [];
+  let cursor = '';
+  for (let i = 0; i < 10; i++) {
+    const j = await notion(env, 'GET', `/blocks/${id}/children?page_size=100` + (cursor ? '&start_cursor=' + cursor : ''));
+    out.push(...j.results);
+    if (!j.has_more) break;
+    cursor = j.next_cursor;
+  }
+  return out;
+}
+const blockText = b => plain(b[b.type] && b[b.type].rich_text);
+async function inbox(env, mail) {
+  const order = parseOrder(mail.subject, mail.body);
+  if (order.skip) return { status: 'skip' };
+  if (order.ai) return { status: 'ai', reason: order.ai };
+  if (order.items.some(i => FOOD.test(i.hint))) return { status: 'ai', reason: '食べ物を含む' };
+  if (order.items.length > 15) return { status: 'ai', reason: '点数が多い' };
+  const log = await blocks(env, LOG_PAGE);
+  if (log.some(b => blockText(b).split(/[｜|]/)[0].trim() === order.order)) return { status: 'dup' };
+  const learned = [];
+  const rulesPage = log.find(b => b.type === 'child_page' && b.child_page.title === RULES_TITLE);
+  if (rulesPage) for (const b of await blocks(env, rulesPage.id)) {
+    const m = blockText(b).match(/^\s*(.+?)\s*→\s*(.+?)\s*[\/／]\s*(.+?)\s*$/);
+    if (m && Object.hasOwn(SUBS, m[2])) learned.push([m[1], m[2], m[3]]);
+  }
+  const schema = (await notion(env, 'GET', '/data_sources/' + LIST)).properties;
+  const merged = new Map();
+  for (const it of order.items) {
+    const k = it.name + '|' + it.price;
+    if (merged.has(k)) merged.get(k).qty += it.qty; else merged.set(k, { ...it });
+  }
+  const since = new Date(Date.now() - 2 * 864e5).toISOString(), check = [];
+  for (const it of merged.values()) {
+    /* 途中で失敗してやり直した時に、二重に作らない */
+    const same = await notion(env, 'POST', `/data_sources/${LIST}/query`, { page_size: 1, filter: { and: [{ property: '名前', title: { equals: it.name } }, { timestamp: 'created_time', created_time: { on_or_after: since } }] } });
+    if (same.results.length) continue;
+    const c = classify(it.hint + ' ' + it.name, learned);
+    const props = { '名前': { title: chunks(it.name) }, 'ステータス': { status: { name: '持ち物リスト' } }, '価格': { number: it.price }, '個数': { number: it.qty } };
+    const ok = c && schema[SUBS[c.type]].select.options.some(o => o.name === c.sub);
+    if (ok) { props['種類'] = { select: { name: c.type } }; props[SUBS[c.type]] = { select: { name: c.sub } }; }
+    const made = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: LIST }, properties: props,
+      children: [{ type: 'paragraph', paragraph: { rich_text: chunks(`購入：${order.shop}　${order.date}（${order.order}）`) } }] });
+    if (!ok) check.push(made.id);
+  }
+  const line = `${order.order}｜${order.shop}｜${order.date}｜${merged.size}点｜プログラム` + (check.length ? '｜AI分類待ち: ' + check.join(' ') : '');
+  await notion(env, 'PATCH', `/blocks/${LOG_PAGE}/children`, { children: [{ type: 'bulleted_list_item', bulleted_list_item: { rich_text: chunks(line) } }] });
+  return { status: 'added', count: merged.size, unclassified: check.length };
+}
+
 export default {
   async fetch(req, env) {
+    if (new URL(req.url).pathname === '/inbox') {
+      if (req.method !== 'POST') return reply({ error: 'POST only' }, 405);
+      if (!env.INBOX_KEY || !env.NOTION_SECRET) return reply({ error: 'INBOX_KEY が未登録です' }, 503);
+      if (req.headers.get('x-inbox-key') !== env.INBOX_KEY) return reply({ error: '鍵が違います' }, 401);
+      try { return reply(await inbox(env, await req.json())); }
+      catch (e) { return reply({ error: e.message }, e.status || 500); }
+    }
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     if (req.method !== 'POST') return reply({ error: 'POST only' }, 405);
     if (!env.APP_TOKEN || !env.NOTION_SECRET) return reply({ error: 'Secret が未登録です' }, 503);
@@ -267,3 +435,5 @@ export default {
     }
   },
 };
+
+export { parseOrder, classify };
