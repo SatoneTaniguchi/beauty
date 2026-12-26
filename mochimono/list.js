@@ -217,6 +217,8 @@
     if(b){n=n.split('／'+b).join('');if(n.startsWith(b+' / '))n=n.slice(b.length+3);else if(n.startsWith(b+' '))n=n.slice(b.length+1)}
     return n.trim()||nameOf(r);
   }
+  /* コスメ・スキンケア・ヘアボディだけに、成分の欄を出す */
+  const ingH=r=>window.MochiCosme&&[3,4,5].includes(big(r))?`<span class="lbl">成分</span><textarea class="ml-q ml-memo" data-ming="${esc(r.id)}" rows="3" placeholder="全成分を貼り付ける(箱の写真から文字をコピー)" aria-label="全成分">${esc(r.ingredients||'')}</textarea>${MochiCosme.html(r.ingredients)}`:'';
   function itemH(r){
     const on=sel===r.id;
     let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" aria-expanded="${on}">${pic(r)}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span></button>`;
@@ -226,6 +228,7 @@
       const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':''].filter(Boolean).join(' ・ ');
       h+=`<div class="ml-panel">${bigPic(src(r))}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}`;
       if(r.status!=='欲しい！')h+=rateH(r);
+      h+=ingH(r);
       if(r.status==='持ち物リスト'){
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
         <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>
@@ -272,6 +275,7 @@
     if(adding)h+=addForm();
     h+=`<input type="search" id="ml-q" class="ml-q" placeholder="名前・場所で検索" value="${esc(q)}" autocomplete="off">`;
     if(k==='makeup')h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;
+    if(k==='makeup'&&window.MochiCosme&&data[s])h+=MochiCosme.common(data[s].rows.filter(r=>[3,4,5].includes(big(r))));
     return h+`<div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
   }
   /* 食材タブ用: 持ち物リストの食べものを、置き場所ごとに分ける */
@@ -339,6 +343,7 @@
     }
   });
   document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.mmemo,r=id&&find(id);if(r)update(r,{memo:e.target.value.trim()})});
+  document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.ming,r=id&&find(id);if(r)update(r,{ingredients:e.target.value.trim()})});
   document.addEventListener('input',e=>{if(e.target.id==='ml-q'){q=e.target.value.trim();paint()}});
   document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.mf;if(k&&draft)draft[k]=e.target.value});
   document.addEventListener('change',async e=>{
