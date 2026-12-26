@@ -308,10 +308,10 @@
   };
   /* メーカーもメモも写真も無い食材は、過去フォルダに残さず捨てる(Notion のゴミ箱。戻せる) */
   const plainFood=r=>big(r)===1&&![brandOf(r),r.memo,r.rating,r.link,r.thumb,r.cover,r.ext,r.ingredients].some(Boolean);
+  /* 画面で1つにまとめている同じ食材は、一緒に捨てる(残すと次の1つがまた出てくる) */
+  const twins=r=>{const key=x=>sameKey(nameOf(x))+'|'+areaOf(x);return ((data['持ち物リスト']||{}).rows||[]).filter(x=>plainFood(x)&&key(x)===key(r)).slice(0,20)};
   async function toss(r){
-    const key=x=>sameKey(nameOf(x))+'|'+areaOf(x);
-    /* 画面で1つにまとめている同じ食材は、一緒に捨てる(残すと次の1つがまた出てくる) */
-    const ids=((data['持ち物リスト']||{}).rows||[]).filter(x=>plainFood(x)&&key(x)===key(r)).map(x=>x.id).slice(0,20);
+    const ids=twins(r).map(x=>x.id);
     if(!ids.length||!window.confirm(`「${nameOf(r)}」を捨てますか?${ids.length>1?`(同じ物 ${ids.length}件)`:''}\nNotion のゴミ箱に入ります(戻せます)`))return;
     try{
       await api('notion-delete-pages',{page_ids:ids});
@@ -319,26 +319,64 @@
     }catch(e){window.alert('捨てられませんでした: '+e.message)}
     redraw();
   }
-  /* 食材欄: アイコンの長押しで捨てる。指が動いたら(スクロール)やめる */
+  /* 食材欄: アイコンを長押しで持ち上げ、ゴミ箱へ動かすと捨てる。動かさずに離すと確認を出す */
   let press=null, swallow=0;
-  const endPress=()=>{if(press){clearTimeout(press.t);press=null}};
+  const endPress=()=>{if(!press)return;clearTimeout(press.t);if(press.ghost)press.ghost.remove();if(press.held){press.el.classList.remove('dragging');window.MochiBin&&MochiBin.hot(false)}press=null};
+  const place=(x,y)=>{press.ghost.style.left=x+'px';press.ghost.style.top=y+'px'};
   document.addEventListener('pointerdown',e=>{
     endPress();swallow=0;
     const el=e.target.closest&&e.target.closest('.ml-grid.food .ml-cell[data-id]');
     if(!el||e.button>0)return;
-    const id=el.dataset.id;
-    press={x:e.clientX,y:e.clientY,t:setTimeout(()=>{
-      press=null;const r=find(id);if(!r)return;
+    press={el,id:el.dataset.id,x:e.clientX,y:e.clientY,held:false,moved:false};
+    press.t=setTimeout(()=>{
+      press.held=true;
       try{navigator.vibrate&&navigator.vibrate(20)}catch(_){}
+      const g=el.cloneNode(true);g.removeAttribute('data-mact');g.classList.add('ml-ghost');g.style.width=el.offsetWidth+'px';
+      el.closest('.ml-grid').appendChild(g);press.ghost=g;el.classList.add('dragging');place(press.x,press.y);
+    },420);
+  });
+  document.addEventListener('pointermove',e=>{
+    if(!press)return;
+    const far=Math.hypot(e.clientX-press.x,e.clientY-press.y)>8;
+    if(!press.held){if(far)endPress();return} /* 持ち上げる前に指が動いたらスクロール */
+    if(far)press.moved=true;
+    place(e.clientX,e.clientY);window.MochiBin&&MochiBin.hot(MochiBin.over(e.clientX,e.clientY));
+  });
+  document.addEventListener('pointerup',e=>{
+    if(!press)return;
+    const {held,moved,id}=press, bin=held&&window.MochiBin&&MochiBin.over(e.clientX,e.clientY);
+    endPress();if(!held)return;
+    swallow=Date.now()+700; /* 指を離した時に詳細が開かないように */
+    const r=find(id);if(!r)return;
+    if(bin)drop(r);
+    else if(!moved){
       if(plainFood(r))toss(r);
       else if(window.confirm(`「${nameOf(r)}」を過去フォルダに移しますか?`))update(r,{status:'捨てた'});
-      swallow=Date.now()+700; /* 指を離した時に詳細が開かないように */
-    },550)};
+    }
   });
-  document.addEventListener('pointermove',e=>{if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>8)endPress()});
-  ['pointerup','pointercancel','scroll'].forEach(t=>document.addEventListener(t,endPress,true));
+  ['pointercancel','scroll'].forEach(t=>document.addEventListener(t,()=>{if(!press||!press.held||t==='pointercancel')endPress()},true));
+  document.addEventListener('touchmove',e=>{if(press&&press.held)e.preventDefault()},{passive:false});
   window.addEventListener('click',e=>{if(Date.now()<swallow&&e.target.closest&&e.target.closest('.ml-grid.food .ml-cell')){e.preventDefault();e.stopImmediatePropagation()}swallow=0},true);
   document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('.ml-grid.food .ml-cell'))e.preventDefault()});
+  /* ゴミ箱に入れた物: 確認は出さず、7秒のあいだ「元に戻す」を出してから Notion に反映する */
+  const waiting=new Set();
+  function drop(r){
+    if(!plainFood(r)){ /* ブランドや写真がある物は過去フォルダへ */
+      update(r,{status:'捨てた'});
+      window.MochiToast&&MochiToast(`${nameOf(r)}を過去フォルダに移しました。`,()=>update(r,{status:'持ち物リスト'}));return}
+    const c=data['持ち物リスト'], gone=twins(r);if(!gone.length)return;
+    const ids=gone.map(x=>x.id);
+    c.rows=c.rows.filter(x=>!ids.includes(x.id));keep(CACHE,data);sel=null;redraw();
+    const back=()=>{const now=data['持ち物リスト'];now.rows=now.rows.filter(x=>!ids.includes(x.id)).concat(gone);keep(CACHE,data);redraw()};
+    const job={go:async()=>{
+      if(!waiting.delete(job))return;clearTimeout(job.t);
+      try{await api('notion-delete-pages',{page_ids:ids})}
+      catch(e){back();window.alert('捨てられませんでした: '+e.message)}
+    }};
+    waiting.add(job);job.t=setTimeout(job.go,7500);
+    window.MochiToast&&MochiToast(`${nameOf(r)}を捨てました。`,()=>{if(waiting.delete(job)){clearTimeout(job.t);back()}});
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)[...waiting].forEach(j=>j.go())});
   const foodRows=()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===1);
   function food(filter){
     setTimeout(()=>load('持ち物リスト'),0);
@@ -453,6 +491,8 @@
 .ml-links{display:flex;gap:8px;flex-wrap:wrap}
 .comp .ml-grid.food{grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px 4px}
 .comp .ml-grid.food .ml-cell{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.comp .ml-grid.food .ml-cell.dragging{opacity:.25}
+.comp .ml-grid.food .ml-cell.ml-ghost{position:fixed;z-index:30;pointer-events:none;transform:translate(-50%,-80%) scale(1.2)}
 .comp .ml-grid.food .ml-name{font-size:8.5px}
 .comp .ml-grid.food .ml-pic{border-radius:9px;font-size:18px}
 .ml-pic.glyph.food .ticon{font-size:1.25rem;line-height:1}

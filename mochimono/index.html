@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612270410';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612270420';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612270410"></script><script src="images.js?v=202612270410"></script><script src="cosme.js?v=202612270410"></script><script src="foodicons.js?v=202612270410"></script>
-<script src="list.js?v=202612270410"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612270420"></script><script src="images.js?v=202612270420"></script><script src="cosme.js?v=202612270420"></script><script src="foodicons.js?v=202612270420"></script>
+<script src="list.js?v=202612270420"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -341,6 +341,11 @@ textarea.rpre:focus{outline:2px solid var(--ink)}
 .dragmode .comp[data-area]{outline:2px dashed var(--line);outline-offset:-4px}
 .comp.drop-over{outline:2px solid var(--ink)!important;outline-offset:-4px}
 .dragmode,.dragmode *{cursor:grabbing!important}
+#bin{position:fixed;right:16px;bottom:calc(82px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow-lg);display:flex;align-items:center;justify-content:center;z-index:17;padding:0;transition:transform .12s;-webkit-touch-callout:none;user-select:none}
+#bin[hidden]{display:none}
+#bin svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linecap:round;stroke-linejoin:round}
+#bin.hot{transform:scale(1.35);background:var(--crit-bg);color:var(--crit);border-color:var(--crit)}
+body.hasbin .toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 
 /* 下のタブ */
 .tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));width:min(320px,calc(100% - 32px));display:flex;gap:4px;padding:5px;background:color-mix(in srgb,var(--surface) 86%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:999px;box-shadow:var(--shadow-lg),inset 0 0 0 1px var(--line);z-index:15}
@@ -568,6 +573,7 @@ span.ml-pic.glyph .li{width:28px;height:28px;vertical-align:middle;stroke-width:
   </div>
 </div>
 
+<button type="button" id="bin" aria-label="ゴミ箱" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10 11v5M14 11v5"/></svg></button>
 <div class="toast" id="toast" role="status" hidden></div>
 <div class="selbar" id="selbar" hidden role="toolbar" aria-label="選んだ食材の操作">
   <div class="sb-top"><span id="sb-count">1件を選択中</span><button data-act="selAll">すべて選ぶ</button><button data-act="selCancel">やめる</button></div>
@@ -1393,6 +1399,7 @@ function viewLoss(){
 function render(){
   if(ui.tab!=='food')ui.sel=null;
   document.body.classList.toggle('selmode',!!ui.sel);
+  const bin=$('#bin');if(bin){bin.hidden=!(ui.tab==='food'&&ui.fview!=='recipe'&&!ui.sel);document.body.classList.toggle('hasbin',!bin.hidden)}
   const sb=$('#selbar');if(sb){sb.hidden=!ui.sel;if(ui.sel)$('#sb-count').textContent=ui.sel.size+'件を選択中'}
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===ui.tab?'page':'false'));
   syncText();
@@ -2249,6 +2256,12 @@ function toast(t,undo){
   el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{el.hidden=true;ui.undo=null},undo?7000:4000);
 }
 function undoFrom(snap){return ()=>{const o=JSON.parse(snap);S.foods=o.foods;S.waste=o.waste;save();render();toast('元に戻しました。')}}
+window.MochiToast=toast;
+window.MochiBin={
+  over(x,y){const b=$('#bin');if(!b||b.hidden)return false;const r=b.getBoundingClientRect();return Math.hypot(x-(r.left+r.width/2),y-(r.top+r.height/2))<52},
+  hot(on){const b=$('#bin');if(b)b.classList.toggle('hot',!!on)}
+};
+document.addEventListener('click',e=>{if(e.target.closest('#bin'))toast('アイコンを長押しして、ここへ動かすと捨てます。')});
 function dropTarget(x,y){const el=document.elementFromPoint(x,y);return el&&el.closest('.comp[data-area]')}
 function endDrag(){
   if(!drag)return;
@@ -2257,6 +2270,7 @@ function endDrag(){
   if(drag.el)drag.el.classList.remove('dragging');
   document.querySelectorAll('.drop-over').forEach(x=>x.classList.remove('drop-over'));
   document.body.classList.remove('dragmode');
+  MochiBin.hot(false);
   drag=null;
 }
 function beginDrag(){
@@ -2285,7 +2299,8 @@ document.addEventListener('pointermove',e=>{
   if(!drag.on){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;clearTimeout(drag.lp);beginDrag()}
   e.preventDefault();
   drag.ghost.style.left=e.clientX+'px';drag.ghost.style.top=e.clientY+'px';
-  const c=dropTarget(e.clientX,e.clientY);
+  const onBin=MochiBin.over(e.clientX,e.clientY);MochiBin.hot(onBin);
+  const c=onBin?null:dropTarget(e.clientX,e.clientY);
   document.querySelectorAll('.drop-over').forEach(x=>{if(x!==c)x.classList.remove('drop-over')});
   if(c)c.classList.add('drop-over');
   if(e.clientY>innerHeight-110)scrollBy(0,16);else if(e.clientY<80)scrollBy(0,-16);
@@ -2294,10 +2309,15 @@ document.addEventListener('pointerup',e=>{
   if(ui.lpFired){ui.lpFired=false;setTimeout(()=>{ui.noClick=false},80);return}
   if(!drag||e.pointerId!==drag.pid)return;
   if(!drag.on){endDrag();return}
+  const onBin=MochiBin.over(e.clientX,e.clientY);
   const c=dropTarget(e.clientX,e.clientY),id=drag.id,f=S.foods.find(x=>x.id===id);
   endDrag();
   setTimeout(()=>{ui.noClick=false},80);
   if(!f)return;
+  if(onBin){ /* ゴミ箱へ */
+    const snap=JSON.stringify({foods:S.foods,waste:S.waste});
+    S.waste.push({name:f.name,qty:f.qty||1,date:ymd(day0())});S.foods=S.foods.filter(x=>x!==f);save();render();
+    toast(`${f.name}を捨てました。`,undoFrom(snap));return}
   const a=c&&c.dataset.area;
   if(!a||a===f.area||(a==='fr'&&f.area==='vg'))return;
   const m=setArea(f,a);save();render();
