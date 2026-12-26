@@ -127,11 +127,76 @@ async function listPage(env, pageId) {
   if (!page.parent || page.parent.data_source_id !== LIST) throw fail(403, 'この表は扱えません');
   return page;
 }
+/* ---------- 小さい画像を Cloudflare KV に保存する(KV の名前は IMG) ----------
+   アプリが縮めた画像を置き、上限に近づいたら更新していない古いものから消す */
+const THUMB_LIMIT = 500e6, THUMB_MAX = 60000; // 合計の上限(無料枠1GBの半分)と1枚の上限
+const srcKey = async (cover, link) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(cover || '').split('?')[0] || String(link || ''))));
+const hex = buf => [...new Uint8Array(buf)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');
+async function sign(env, id) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.NOTION_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(id)));
+}
+async function thumbKeys(env) {
+  const keys = []; let cursor;
+  do { const r = await env.IMG.list({ prefix: 't/', cursor }); keys.push(...r.keys); cursor = r.list_complete ? '' : r.cursor; } while (cursor);
+  return keys;
+}
+async function trimThumbs(env, limit = THUMB_LIMIT) {
+  const keys = await thumbKeys(env);
+  let total = keys.reduce((a, k) => a + ((k.metadata && k.metadata.n) || THUMB_MAX), 0);
+  if (total <= limit) return;
+  keys.sort((a, b) => ((a.metadata && a.metadata.at) || 0) - ((b.metadata && b.metadata.at) || 0));
+  for (const k of keys) {
+    if (total <= limit * 0.8) break;
+    await env.IMG.delete(k.name);
+    total -= (k.metadata && k.metadata.n) || THUMB_MAX;
+  }
+}
+async function addThumbs(env, rows) {
+  if (!env.IMG) return;
+  const meta = new Map((await thumbKeys(env)).map(k => [k.name.slice(2), k.metadata || {}]));
+  for (const r of rows) {
+    const id = r.id.replace(/-/g, ''), m = meta.get(id);
+    if (m && m.src === await srcKey(r.cover, r.link)) r.thumb = `img/${id}.${await sign(env, id)}?v=${m.at}`;
+  }
+}
 const TOOLS = {
+  /* 縮める前の画像を渡す(ブラウザからは直接読めないお店や Notion の画像のため) */
+  async 'thumb-source'(env, { page_id, noLink }) {
+    if (!env.IMG) return { unset: true };
+    const page = await listPage(env, page_id);
+    const row = listRow(page), link = noLink ? '' : row.link;
+    let u = row.cover || await shopImage(link);
+    if (!u) {
+      const j = await notion(env, 'GET', `/blocks/${page_id}/children?page_size=20`);
+      const b = j.results.find(x => x.type === 'image');
+      u = b ? fileUrl(b.image) : '';
+    }
+    if (!/^https:\/\//.test(u)) return {};
+    const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; mochimono/1.0)' }, signal: AbortSignal.timeout(8000) });
+    const type = (r.headers.get('content-type') || '').split(';')[0];
+    if (!r.ok || !/^image\/(jpeg|png|webp|gif)$/.test(type)) return {};
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    if (bytes.length < 200 || bytes.length > 6e6) return {};
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    return { data: btoa(bin), type, src: await srcKey(row.cover, row.link) };
+  },
+  async 'thumb-put'(env, { page_id, data, src }) {
+    if (!env.IMG) return { unset: true };
+    await listPage(env, page_id);
+    if (typeof data !== 'string' || data.length > THUMB_MAX * 1.4 || !data.startsWith('/9j/') || !/^[0-9a-f]{24}$/.test(src || '')) throw fail(400, '画像が不正です');
+    const id = page_id.replace(/-/g, ''), bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0)), at = Date.now();
+    await env.IMG.put('t/' + id, bytes, { metadata: { at, src, n: bytes.length } });
+    if (Math.random() < 0.1) await trimThumbs(env); // 毎回は一覧を数えない(無料枠の節約)
+    return { thumb: `img/${id}.${await sign(env, id)}?v=${at}` };
+  },
   async 'list-query'(env, { status, start_cursor }) {
     if (!STATUSES.includes(status)) throw fail(400, '状態が不正です');
     const j = await notion(env, 'POST', `/data_sources/${LIST}/query`, { page_size: 100, start_cursor, filter: { property: 'ステータス', status: { equals: status } } });
-    return { results: j.results.map(listRow), has_more: j.has_more, next_cursor: j.next_cursor };
+    const rows = j.results.map(listRow);
+    try { await addThumbs(env, rows); } catch (e) { /* 小さい画像が使えなくても一覧は返す */ }
+    return { results: rows, has_more: j.has_more, next_cursor: j.next_cursor };
   },
   async 'list-update'(env, { page_id, status, freq, qty }) {
     await listPage(env, page_id);
@@ -415,6 +480,12 @@ async function inbox(env, mail) {
 
 export default {
   async fetch(req, env) {
+    const img = req.method === 'GET' && new URL(req.url).pathname.match(/^\/img\/([0-9a-f]{32})\.([0-9a-f]{24})$/);
+    if (img) {
+      if (!env.IMG || !env.APP_TOKEN || img[2] !== await sign(env, img[1])) return new Response('not found', { status: 404 });
+      const b = await env.IMG.get('t/' + img[1], 'arrayBuffer');
+      return b ? new Response(b, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' } }) : new Response('not found', { status: 404 });
+    }
     if (new URL(req.url).pathname === '/inbox') {
       if (req.method !== 'POST') return reply({ error: 'POST only' }, 405);
       if (!env.INBOX_KEY || !env.NOTION_SECRET) return reply({ error: 'INBOX_KEY が未登録です' }, 503);

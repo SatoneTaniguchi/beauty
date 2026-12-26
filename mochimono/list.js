@@ -64,6 +64,7 @@
   const fresh=c=>c&&Date.now()-c.t<(c.temp?50*60e3:7*864e5);
   function pic(r){
     const glyph=`<span class="ml-pic glyph" aria-hidden="true">${ICON[big(r)]}</span>`;
+    if(r.thumb)return `<img class="ml-pic" data-mthumb="${esc(r.id)}" src="${esc(API+r.thumb)}" alt="" loading="lazy">`;
     if(/^https:\/\//.test(r.cover||''))return `<img class="ml-pic" data-mcover="${esc(r.id)}" src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
     if(big(r)===1)return glyph;   // 食べ物は自動の写真を出さない
     const c=imgs[r.id];
@@ -77,6 +78,41 @@
   }
   let io=null, wait=null, running=0;
   const queue=new Set(), inflight=new Set();
+  /* 表示できた画像を小さくして Cloudflare に保存し、次からはそれを出す */
+  const thumbQueue=[], thumbTried=new Set(); let thumbBusy=false, thumbOff=false;
+  function wantThumb(img){
+    const d=img&&img.dataset, id=d&&(d.mcover||d.mbroken||d.maz);
+    if(!id||thumbOff||thumbTried.has(id)||img.naturalWidth<=1)return;
+    thumbTried.add(id);thumbQueue.push(id);pumpThumbs();
+  }
+  const small=(data,type,lips)=>new Promise((ok,ng)=>{
+    const im=new Image();
+    im.onload=()=>{
+      /* LIPS の横長の画像は、左の商品の所だけにする */
+      const w=lips&&im.width>=im.height*1.6?im.height:im.width, k=Math.min(1,160/Math.max(w,im.height));
+      const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(im.height*k));
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,w,im.height,0,0,c.width,c.height);
+      ok(c.toDataURL('image/jpeg',.78).split(',')[1]);
+    };
+    im.onerror=()=>ng(new Error('画像を開けません'));
+    im.src=`data:${type};base64,${data}`;
+  });
+  async function pumpThumbs(){
+    if(thumbBusy)return;thumbBusy=true;
+    while(thumbQueue.length&&!thumbOff&&token()){
+      const id=thumbQueue.shift(), r=find(id);if(!r)continue;
+      try{
+        const a=await api('thumb-source',{page_id:id,noLink:!!(imgs[id]&&imgs[id].skip)});
+        if(a.unset){thumbOff=true;break}
+        if(!a.data)continue;
+        const b=await api('thumb-put',{page_id:id,data:await small(a.data,a.type,/lipscosme\.com\//.test(r.link)),src:a.src});
+        if(b.thumb){r.thumb=b.thumb;keep(CACHE,data)}
+      }catch(e){if(/unknown tool/.test(e.message))thumbOff=true}
+    }
+    thumbBusy=false;
+  }
+  document.addEventListener('load',e=>wantThumb(e.target),true);
+  document.addEventListener('error',e=>{const id=e.target&&e.target.dataset&&e.target.dataset.mthumb;if(!id)return;const r=find(id);if(r){delete r.thumb;keep(CACHE,data);paint()}},true);
   function watch(){
     const els=document.querySelectorAll('[data-mimg]');if(!els.length)return;
     if(!('IntersectionObserver'in window))return;
@@ -97,6 +133,7 @@
       Object.entries(j.images||{}).forEach(([id,v])=>{
         imgs[id]={u:v.u,temp:v.temp,t:Date.now()};
         const r=find(id);if(r)document.querySelectorAll(`[data-mimg="${id}"]`).forEach(el=>el.outerHTML=pic(r));
+        if(r&&r.thumb&&sel===id&&!draft)paint();
       });
       const n=Object.keys(imgs);if(n.length>1500)n.slice(0,500).forEach(k=>delete imgs[k]);
       keep(IMG,imgs);
@@ -109,7 +146,7 @@
     if(/^https:\/\//.test(r.cover||''))return r.cover;
     if(big(r)===1)return '';
     const c=imgs[r.id];
-    return (c&&c.u)||(!(c&&c.skip)&&amazon(r.link))||'';
+    return (c&&fresh(c)&&c.u)||(!(c&&c.skip)&&amazon(r.link))||(r.thumb?API+r.thumb:'');
   }
   const bigPic=u=>u?`<button class="ml-big" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"><span>タップで拡大</span></button>`:'';
   function zoom(u){
@@ -234,7 +271,8 @@
   document.addEventListener('click',async e=>{
     const el=e.target.closest('[data-mact]');if(!el)return;
     const a=el.dataset.mact, id=el.dataset.id, v=el.dataset.v, r=id&&find(id);
-    if(a==='sel'){sel=sel===id?null:id;draft=null;note='';paint()}
+    if(a==='sel'){sel=sel===id?null:id;draft=null;note='';paint();
+      if(sel&&r&&r.thumb&&!r.cover&&!fresh(imgs[id])&&!inflight.has(id)){queue.add(id);pump()}}
     else if(a==='zoom')zoom(v);
     else if(a==='edit'&&r){draft=startDraft(r);note='';paint()}
     else if(a==='cancel'){draft=null;note='';paint()}
