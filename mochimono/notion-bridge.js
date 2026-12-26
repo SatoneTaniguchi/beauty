@@ -6,7 +6,7 @@
   async function post(tool,input){
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','x-app-token':encodeURIComponent(get())},body:JSON.stringify({tool,input})});
     if(r.status===401){set('');throw {code:'needs_reauth'}} // 次に開いたとき、もう一度聞く
-    if(!r.ok)throw {code:'error'};
+    if(!r.ok)throw {code:'error',message:'サーバー '+r.status};
     return r.json();
   }
   const mcp={async callTool(server,tool,input){

@@ -1109,7 +1109,7 @@ async function flush(){
 function syncText(){
   const t={cloud:'保存済み(別の端末でも同じ内容)',local:'この端末に保存',err:'同期できません。この端末には保存済み'};
   const nt={busy:'Notionと同期中…',ok:'Notionと同期済み',err:'Notionと同期できません(あとで自動で再試行)',auth:'Notionの接続を確認してください'};
-  const el=$('#sync');if(el)el.textContent=localStorage.getItem('mochimono-token')?(nt[NS.st]||t[ui.sync]||''):'合言葉を入力';
+  const el=$('#sync');if(el)el.textContent=localStorage.getItem('mochimono-token')?(nt[NS.st]||t[ui.sync]||'')+(NS.st==='err'&&NS.why?' 原因: '+NS.why:''):'合言葉を入力';
 }
 
 /* ---------- 並び順・集計 ---------- */
@@ -2443,6 +2443,7 @@ function nsRun(fn){
     try{await fn();nsSet('ok')}
     catch(e){
       const code=e&&e.code;
+      NS.why=String((e&&e.message)||code||e).slice(0,60);/* 失敗した理由を画面に出す */
       nsSet(code==='needs_reauth'||code==='server_not_connected'?'auth':code==='not_in_manifest'||code==='not_granted'?'off':'err');
     }
   });
