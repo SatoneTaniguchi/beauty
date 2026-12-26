@@ -225,18 +225,34 @@
   /* 比較サイトの評価。1行に「サイト名 点数 URL」 */
   const extH=r=>{const l=String(r.ext||'').split('\n').map(x=>x.trim().match(/^(.+?)\s+(https:\/\/\S+)$/)).filter(Boolean);
     return l.length?`<span class="lbl">比較サイトの評価</span><div class="ml-links">${l.map(m=>`<a class="nslink" href="${esc(m[2])}" target="_blank" rel="noopener noreferrer">${esc(m[1])}</a>`).join('')}</div>`:''};
+  /* 追加した日と期限(賞味期限・使用期限) */
+  let order=''; /* '' カテゴリ / recent 直近3ヶ月 / new 新しい順 / old 古い順 */
+  const ORDERS=[['','カテゴリ'],['recent','最近追加(3ヶ月)'],['new','新しい順'],['old','古い順']];
+  const ymdS=d=>{const m=String(d||'').match(/^(\d{4})-(\d\d)-(\d\d)/);if(!m)return '';
+    if(String(d).length>10){const t=new Date(d);return `${t.getFullYear()}/${t.getMonth()+1}/${t.getDate()}`}
+    return `${+m[1]}/${+m[2]}/${+m[3]}`};
+  const expired=d=>{if(!d)return false;const t=new Date();t.setHours(0,0,0,0);return new Date(String(d).slice(0,10)+'T00:00:00')<t};
+  const expH=r=>r.exp?`<span class="ml-exp${expired(r.exp)?' over':''}">期限 ${ymdS(r.exp)}</span>`:'';
+  const cellDate=r=>big(r)===1?'':expH(r)+(order&&r.added?`<span class="ml-exp">追加 ${ymdS(r.added)}</span>`:'');
+  function byAdded(rows){
+    let l=rows.filter(r=>r.added);
+    if(order==='recent'){const from=new Date();from.setMonth(from.getMonth()-3);l=l.filter(r=>new Date(r.added)>=from)}
+    l.sort((a,b)=>String(a.added).localeCompare(String(b.added)));
+    return order==='old'?l:l.reverse();
+  }
   function itemH(r){
     const on=sel===r.id;
-    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" aria-expanded="${on}">${pic(r)}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span></button>`;
+    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" aria-expanded="${on}">${pic(r)}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span>${cellDate(r)}</button>`;
     if(on&&draft&&draft.id===r.id)return h+editForm(r);
     if(on){
       const link=/^https?:\/\//.test(r.link)?`<a class="nslink" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">商品ページ</a>`:'';
-      const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':''].filter(Boolean).join(' ・ ');
+      const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':'',r.added?'追加 '+ymdS(r.added):''].filter(Boolean).join(' ・ ');
       const u=src(r), rate=r.status==='欲しい！'?'':big(r)!==1?rateH(r):
         /* 食材はハートの評価を出さず、美味しかったブランドなどのメモだけにする */
         `<textarea class="ml-q ml-memo" data-mmemo="${esc(r.id)}" rows="2" placeholder="美味しかったブランドなどメモ" aria-label="ブランドのメモ">${esc(r.memo||'')}</textarea>`;
       /* 小さい画像の横に、ブランド・名前・評価を並べる */
       h+=`<div class="ml-panel ml-detail"><div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
+      h+=expH(r);
       if(rate)h+=rate.slice(rate.indexOf('<textarea')).replace('rows="2"','rows="1"');
       h+=extH(r);
       if(r.status==='持ち物リスト'){
@@ -263,6 +279,11 @@
     if(errors[s])h+=`<p class="msg bad">読み込めませんでした: ${esc(errors[s])}</p><button class="btn small" data-mact="reload">もう一度</button>`;
     if(!data[s])return h+(loading[s]?'<p class="muted">Notionから読み込み中…</p>':'');
     if(!rows.length)return h+'<p class="muted">ありません。</p>';
+    if(order&&k!=='want'){
+      if(rows.some(r=>r.added===undefined))return h+'<p class="muted">追加日を読み込んでいます…</p>';
+      const l=byAdded(rows);
+      return h+(l.length?`<div class="ml-grid">${l.map(itemH).join('')}</div>`:'<p class="muted">直近3ヶ月に追加したものはありません。</p>');
+    }
     if(CATS[k])return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>grid(l))).join('');
     const m=new Map();rows.forEach(r=>{const b=big(r);if(!m.has(b))m.set(b,[]);m.get(b).push(r)});
     return h+[...m.keys()].sort().map(b=>{const l=m.get(b);return group(k+b,BIG[b],l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))}).join('');
@@ -284,6 +305,7 @@
     let h=`<div class="head2"><h2>${title} <span class="num">${data[s]?rowsFor(k).length:'…'}</span> 点</h2>${k==='want'?'<button class="btn primary small" data-mact="add">+ 追加</button>':past?'<button class="btn small" data-mact="past">← 戻る</button>':'<div class="hbtns"><button class="btn small" data-mact="past"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg> 過去</button><button class="btn primary small" data-mact="add">+ 追加</button></div>'}</div>`;
     if(adding)h+=addForm();
     h+=`<input type="search" id="ml-q" class="ml-q" placeholder="名前・場所で検索" value="${esc(q)}" autocomplete="off">`;
+    if(k!=='want')h+=`<div class="fcats multi cattabs">${ORDERS.map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
     if(hasFreq(k))h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;
     if(k==='makeup'&&window.MochiCosme&&data[s])h+=MochiCosme.common(data[s].rows.filter(r=>[3,4,5].includes(big(r))));
     return h+`<div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
@@ -415,6 +437,9 @@
     else if(a==='noimg'&&draft){draft.removeImage=true;draft.photo='';draft.imageUrl='';paint()}
     else if(a==='apply'&&r&&draft)apply(r);
     else if(a==='filter'){freq=v;redraw()}
+    else if(a==='order'){order=v;sel=null;redraw();
+      /* 古い控えには追加日が無いので、読み直す */
+      const s=statusOf(cur);if(v&&((data[s]||{}).rows||[]).some(x=>x.added===undefined))load(s,true)}
     else if(a==='freq'&&r)update(r,{freq:r.freq===v?'':v});
     else if(a==='qty'&&r)update(r,{qty:Math.max(1,(r.qty==null?1:r.qty)+Number(v))});
     else if(a==='status'&&r){if(v==='捨てた'&&!window.confirm(`「${nameOf(r)}」を過去フォルダに移しますか?`))return;update(r,{status:v})}
@@ -491,6 +516,9 @@
 .ml-links{display:flex;gap:8px;flex-wrap:wrap}
 .comp .ml-grid.food{grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px 4px}
 .comp .ml-grid.food .ml-cell{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.ml-exp{display:block;font-size:8.5px;line-height:1.2;color:var(--ink-2)}
+.ml-exp.over{color:var(--crit);font-weight:700}
+.ml-detail>.ml-exp{font-size:.7rem}
 .comp .ml-grid.food .ml-cell.dragging{opacity:.25}
 .comp .ml-grid.food .ml-cell.ml-ghost{position:fixed;z-index:30;pointer-events:none;transform:translate(-50%,-80%) scale(1.2)}
 .comp .ml-grid.food .ml-name{font-size:8.5px}
