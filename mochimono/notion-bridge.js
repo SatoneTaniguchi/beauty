@@ -18,7 +18,7 @@
   }};
   window.claude={async use(name){
     if(name!=='mcp')return null;
-    if(!get())set((window.prompt('合言葉を入力してください(Notionとつなぎます)')||'').trim());
+    /* 起動中に入力ダイアログを出すと、ホーム画面のアプリが白いまま止まることがあるので出さない */
     return get()?mcp:null;
   }};
 })();

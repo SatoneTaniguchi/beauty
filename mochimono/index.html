@@ -1109,7 +1109,7 @@ async function flush(){
 function syncText(){
   const t={cloud:'保存済み(別の端末でも同じ内容)',local:'この端末に保存',err:'同期できません。この端末には保存済み'};
   const nt={busy:'Notionと同期中…',ok:'Notionと同期済み',err:'Notionと同期できません(あとで自動で再試行)',auth:'Notionの接続を確認してください'};
-  const el=$('#sync');if(el)el.textContent=nt[NS.st]||t[ui.sync]||'';
+  const el=$('#sync');if(el)el.textContent=localStorage.getItem('mochimono-token')?(nt[NS.st]||t[ui.sync]||''):'合言葉を入力';
 }
 
 /* ---------- 並び順・集計 ---------- */
@@ -2454,6 +2454,12 @@ function nsQueue(){
   Object.keys(NSC).forEach(c=>NSC[c].list().forEach(x=>{const k=nsKey(c,x.id);if(NS.last[k]!==nsJson(NSC[c].to(x)))NS.dirty.add(k)}));
   clearTimeout(NS.timer);NS.timer=setTimeout(()=>nsRun(async()=>{if(!NS.pulled)await nsPull();await nsPush()}),2000);
 }
+window.mochiNsStart=()=>nsStart();
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#sync')||localStorage.getItem('mochimono-token'))return;
+  ui.tab='items';ui.cat='all';render();
+  setTimeout(()=>{const i=document.getElementById('ml-token');if(i)i.focus()},100);
+});
 async function nsStart(){
   try{
     const c=window.claude;if(!c||!c.use)return;

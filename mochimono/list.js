@@ -245,7 +245,7 @@
     if(k!==cur){cur=k;draft=null;sel=null;adding=false;note='';q='';freq=''}
     const s=statusOf(k);
     setTimeout(()=>{load(s);watch()},0);
-    if(!token())return `<div class="card"><h2>Notionとつなぎます</h2><button class="btn primary" data-mact="token">合言葉を入力</button></div>`;
+    if(!token())return `<div class="card"><h2>Notionとつなぎます</h2><input type="password" id="ml-token" class="ml-q" placeholder="合言葉" autocomplete="off" aria-label="合言葉"><button class="btn primary" data-mact="token">つなぐ</button></div>`;
     const title={all:'持ち物',makeup:'メイク',clothes:'洋服',want:'欲しい物'}[k];
     let h=`<div class="head2"><h2>${title} <span class="num">${data[s]?rowsFor(k).length:'…'}</span> 点</h2><button class="btn primary small" data-mact="add">+ 追加</button></div>`;
     if(adding)h+=addForm();
@@ -284,7 +284,7 @@
     else if(a==='status'&&r){if(v==='捨てた'&&!window.confirm(`「${nameOf(r)}」を「捨てた」に移しますか?`))return;update(r,{status:v})}
     else if(a==='reload'){imgs={};keep(IMG,imgs);load(statusOf(cur),true);redraw()}
     else if(a==='add'){adding=!adding;redraw()}
-    else if(a==='token'){const t=(window.prompt('合言葉を入力してください')||'').trim();if(t){try{localStorage.setItem('mochimono-token',t)}catch(x){}redraw()}}
+    else if(a==='token'){const i=document.getElementById('ml-token'),t=((i&&i.value)||'').trim();if(t){try{localStorage.setItem('mochimono-token',t)}catch(x){}if(window.mochiNsStart)window.mochiNsStart();redraw()}}
     else if(a==='save'){
       const name=document.getElementById('ml-name').value.trim();if(!name)return;
       const [type,sub]=document.getElementById('ml-sub').value.split('|');
