@@ -1,7 +1,8 @@
 /* mochimono-api : 持ち物アプリと Notion の中継(Cloudflare Worker)
    Secret を2つ登録する(コードには書かない)
      NOTION_SECRET … Notion インテグレーションのシークレット(「持ち物チェック」ページに接続する)
-     APP_TOKEN     … 合言葉(長めの文字列)。未登録のあいだは何も受け付けない */
+     APP_TOKEN     … 合言葉(長めの文字列)。未登録のあいだは何も受け付けない
+     YAHOO_APPID   … (任意) Yahoo!デベロッパーの Client ID。画像検索に使う */
 const ORIGIN = 'https://satonetaniguchi.github.io';
 const SOURCES = [ // 「持ち物チェック」の8つの表だけを扱う
   '43d61552-809a-8195-b410-000ba51c89bb', '43d61552-809a-8169-839e-000bef9e2408',
@@ -68,6 +69,16 @@ async function sourceOfPage(env, pageId) {
   return source(page.parent && page.parent.data_source_id);
 }
 const TOOLS = {
+  /* Yahoo!ショッピングの商品画像(ブラウザから直接は呼べないのでここで中継) */
+  async 'yahoo-image-search'(env, { query, genre, hits }) {
+    if (!env.YAHOO_APPID) return { unset: true, images: [] };
+    const q = new URLSearchParams({ appid: env.YAHOO_APPID, query: String(query || '').slice(0, 100), results: String(Math.min(Number(hits) || 1, 10)), image_size: '300' });
+    if (genre === 'makeup') q.set('genre_category_id', '2501'); // コスメ、美容、ヘアケア
+    const r = await fetch('https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch?' + q);
+    if (!r.ok) throw fail(502, 'Yahoo ' + r.status);
+    const j = await r.json();
+    return { images: (j.hits || []).map(h => (h.exImage && h.exImage.url) || (h.image && h.image.medium)).filter(u => typeof u === 'string' && u.startsWith('https://')) };
+  },
   async 'notion-query-data-sources'(env, { data }) {
     const id = source(data.data_source_url.replace('collection://', ''));
     const j = await notion(env, 'POST', `/data_sources/${id}/query`, { page_size: 100, start_cursor: data.start_cursor });
