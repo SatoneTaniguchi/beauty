@@ -1700,6 +1700,21 @@ function matchPresetHow(name,KEYS){
   return null;
 }
 function matchPreset(name,KEYS){const r=matchPresetHow(name,KEYS);return r?r.p:null}
+/* Notion の食べものの名前に、アプリのイラストを当てる(メーカーの写真が無い物) */
+const FOODPIC=[[/チーズ/,'🧀'],[/クリーム|ソフト|マーガリン|バター/,'🧈'],[/牛乳|ミルク/,'🥛'],[/ヨーグルト/,'svg:yogurt'],[/たまご|卵|玉子/,'🥚'],
+  [/ひき肉|挽肉|ミンチ/,'mince:'],[/鶏|とり/,'🐔'],[/豚/,'🐷'],[/牛/,'🐮'],[/ハム/,'svg:ham'],[/ベーコン/,'🥓'],
+  [/ひじき|もずく|めかぶ|わかめ|昆布|のり|海苔/,'🌿'],[/しいたけ|しめじ|えのき|まいたけ|エリンギ|きのこ/,'🍄'],[/にんにく/,'🧄'],[/サラダ/,'🥗'],
+  [/たくあん|漬|キムチ/,'🥒'],[/大豆|豆水煮|ビーンズ/,'🫘'],[/大根|だいこん/,'svg:daikon'],[/白菜/,'svg:hakusai'],[/豆腐/,'svg:tofu'],[/納豆/,'svg:natto'],[/こんにゃく|しらたき/,'svg:konnyaku'],
+  [/パン/,'🍞'],[/米|ごはん|ご飯/,'🍚'],[/パスタ|スパゲ/,'🍝'],[/うどん|そば|ラーメン|麺/,'🍜'],[/トマト/,'🍅'],[/ソース|ドレッシング|つゆ|たれ|醤油|しょうゆ|酢|油|みりん|酒/,'🫙'],
+  [/カレー|シチュー|スープ/,'🍲'],[/チョコ/,'🍫'],[/クッキー|ビスケット/,'🍪'],[/お茶|茶$|コーヒー|ジュース|飲/,'🥤']];
+window.MochiFoodIcon=name=>{
+  const n=String(name||'');
+  const hit=FOODPIC.find(x=>x[0].test(n));
+  if(hit&&hit[1]==='mince:')return ICO('mince:'+(/鶏|とり/.test(n)?'🐔':/豚/.test(n)?'🐷':'🐮'));
+  const p=matchPreset(n,FKEYS);
+  if(p&&p.icon&&(!hit||fold1(p.name)===fold1(n)))return ICO(p.icon);
+  return hit?ICO(hit[1]):p&&p.icon?ICO(p.icon):'';
+};
 function guessGood(kind,name){
   if(kind==='makeup'){const p=matchPreset(name,MKEYS);return {type:p?p.type:'その他',days:p?p.days:365}}
   const p=matchPreset(name,CKEYS);

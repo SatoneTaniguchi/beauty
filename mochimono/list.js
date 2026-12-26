@@ -71,7 +71,7 @@
     const glyph=`<span class="ml-pic glyph" aria-hidden="true">${ICON[big(r)]}</span>`;
     if(r.thumb)return `<img class="ml-pic" data-mthumb="${esc(r.id)}" src="${esc(API+r.thumb)}" alt="" loading="lazy">`;
     if(/^https:\/\//.test(r.cover||''))return `<img class="ml-pic" data-mcover="${esc(r.id)}" src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
-    if(big(r)===1)return glyph;   // 食べ物は自動の写真を出さない
+    if(big(r)===1){const h=window.MochiFoodIcon&&window.MochiFoodIcon(nameOf(r));return h?`<span class="ml-pic glyph food" aria-hidden="true">${h}</span>`:glyph}   // 食べ物は写真を探さず、イラストを出す
     const c=imgs[r.id];
     const az=!(c&&c.skip)&&amazon(r.link);
     if(az&&!fresh(c))return `<img class="ml-pic" data-maz="${esc(r.id)}" src="${esc(az)}" alt="" loading="lazy">`;
@@ -298,8 +298,11 @@
   function food(filter){
     setTimeout(()=>load('持ち物リスト'),0);
     const rows=foodRows().filter(r=>filter(areaOf(r),subName(r)==='調味料',r));
-    const html=bySub(rows).sort((a,b)=>FOODSUB.indexOf(a[0])-FOODSUB.indexOf(b[0])).map(([name,l])=>`<div class="cgrp"><span class="cgl">${esc(name)}</span>${grid(l)}</div>`).join('');
-    return {n:rows.length,html,names:rows.map(nameOf)};
+    /* 同じ名前は1つだけ出す(Notion の行は消さない)。貼った画像がある方を残す */
+    const uniq=new Map();
+    rows.forEach(r=>{const k=nameOf(r).normalize('NFKC').replace(/[\s・]/g,'').toLowerCase()+'|'+areaOf(r),o=uniq.get(k);if(!o||(!(o.thumb||o.cover)&&(r.thumb||r.cover))||r.id===sel)uniq.set(k,r)});
+    const html=bySub([...uniq.values()]).sort((a,b)=>FOODSUB.indexOf(a[0])-FOODSUB.indexOf(b[0])).map(([name,l])=>`<div class="cgrp"><span class="cgl">${esc(name)}</span>${grid(l)}</div>`).join('');
+    return {n:uniq.size,html,names:[...uniq.values()].map(nameOf)};
   }
 
   /* Cloudflare の控え用: 一覧を渡す/空の端末に戻す */
@@ -402,6 +405,8 @@
 .ml-full{font-size:.85rem}
 .ml-panel{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--surface);border:1.5px solid var(--line);border-radius:14px}
 .ml-links{display:flex;gap:8px;flex-wrap:wrap}
+.ml-pic.glyph.food .ticon{font-size:1.7rem;line-height:1}
+.ml-pic.glyph.food .svgi svg{width:1em;height:1em}
 .ml-top{display:flex;gap:10px;align-items:flex-start}
 .ml-thumb{flex:none;width:84px;height:84px;padding:0;border:0;border-radius:12px;background:#fff;overflow:hidden}
 .ml-thumb img{width:100%;height:100%;object-fit:contain}
