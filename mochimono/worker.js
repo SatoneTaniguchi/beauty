@@ -1,6 +1,6 @@
 /* mochimono-api : 持ち物アプリと Notion の中継(Cloudflare Worker)
    Secret を2つ登録する(コードには書かない)
-     NOTION_SECRET … Notion インテグレーションのシークレット(「持ち物チェック」ページに接続する)
+     NOTION_SECRET … Notion インテグレーションのシークレット(「持ち物チェック」ページと「want to ＆ property list」に接続する)
      APP_TOKEN     … 合言葉(長めの文字列)。未登録のあいだは何も受け付けない
      YAHOO_APPID   … (任意) Yahoo!デベロッパーの Client ID。画像検索に使う */
 const ORIGIN = 'https://satonetaniguchi.github.io';
@@ -10,6 +10,11 @@ const SOURCES = [ // 「持ち物チェック」の8つの表だけを扱う
   '43d61552-809a-81de-bbf0-000b4ef60dcb', '43d61552-809a-8186-9975-000bdc928f03',
   '43d61552-809a-81d9-a739-000b73a91985', '43d61552-809a-81b6-a427-000b8d704b54',
 ];
+/* 「want to ＆ property list」(持ち物・欲しい物の本体)。読むのと、状態・使用頻度・個数の変更、追加だけ。削除はしない */
+const LIST = '0d39c61f-fe57-4dd1-a65a-ef7c6bcfd27e';
+const STATUSES = ['持ち物リスト', '欲しい！', '捨てた'];
+const FREQS = ['1軍', 'たまに', '使ってない'];
+const SUBS = { 'メイク用品': 'メイク種類', '洋服': '洋服種類', 'バス用品': 'バスルーム種類', 'キッチン': 'キッチン種類', '日用品': '日用品種類', 'インテリア': 'インテリア種類' };
 const CORS = {
   'Access-Control-Allow-Origin': ORIGIN,
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -68,7 +73,76 @@ async function sourceOfPage(env, pageId) {
   const page = await notion(env, 'GET', '/pages/' + pageId);
   return source(page.parent && page.parent.data_source_id);
 }
+const formula = p => (p && p.formula && p.formula.string) || '';
+const fileUrl = f => (f && ((f.file && f.file.url) || (f.external && f.external.url))) || '';
+function listRow(page) {
+  const p = page.properties;
+  return {
+    id: page.id,
+    url: page.url,
+    name: plain(p['名前'] && p['名前'].title),
+    short: formula(p['表示名']),
+    cat: formula(p['分類']),
+    status: (p['ステータス'] && p['ステータス'].status && p['ステータス'].status.name) || '',
+    freq: (p['使用頻度'] && p['使用頻度'].select && p['使用頻度'].select.name) || '',
+    qty: p['個数'] ? p['個数'].number : null,
+    places: ((p['保管場所'] && p['保管場所'].multi_select) || []).map(x => x.name),
+    price: p['価格'] ? p['価格'].number : null,
+    link: (p.URL && p.URL.url) || '',
+    cover: fileUrl(page.cover),
+  };
+}
+async function listPage(env, pageId) {
+  if (!/^[0-9a-f-]{32,36}$/.test(pageId || '')) throw fail(400, 'ID が不正です');
+  const page = await notion(env, 'GET', '/pages/' + pageId);
+  if (!page.parent || page.parent.data_source_id !== LIST) throw fail(403, 'この表は扱えません');
+  return page;
+}
 const TOOLS = {
+  async 'list-query'(env, { status, start_cursor }) {
+    if (!STATUSES.includes(status)) throw fail(400, '状態が不正です');
+    const j = await notion(env, 'POST', `/data_sources/${LIST}/query`, { page_size: 100, start_cursor, filter: { property: 'ステータス', status: { equals: status } } });
+    return { results: j.results.map(listRow), has_more: j.has_more, next_cursor: j.next_cursor };
+  },
+  async 'list-update'(env, { page_id, status, freq, qty }) {
+    await listPage(env, page_id);
+    const props = {};
+    if (status !== undefined) { if (!STATUSES.includes(status)) throw fail(400, '状態が不正です'); props['ステータス'] = { status: { name: status } }; }
+    if (freq !== undefined) { if (freq && !FREQS.includes(freq)) throw fail(400, '使用頻度が不正です'); props['使用頻度'] = { select: freq ? { name: freq } : null }; }
+    if (qty !== undefined) props['個数'] = { number: Math.max(0, Math.min(999, Math.round(Number(qty)) || 0)) };
+    await notion(env, 'PATCH', '/pages/' + page_id, { properties: props });
+    return {};
+  },
+  async 'list-create'(env, { name, status, type, sub, url }) {
+    name = String(name || '').trim().slice(0, 200);
+    if (!name || !STATUSES.includes(status)) throw fail(400, '名前か状態が不正です');
+    const props = { '名前': { title: chunks(name) }, 'ステータス': { status: { name: status } } };
+    if (Object.hasOwn(SUBS, type)) {
+      props['種類'] = { select: { name: type } };
+      if (sub) {
+        const schema = (await notion(env, 'GET', '/data_sources/' + LIST)).properties;
+        if (!schema[SUBS[type]].select.options.some(o => o.name === sub)) throw fail(400, '種類が不正です');
+        props[SUBS[type]] = { select: { name: sub } };
+      }
+    }
+    if (/^https?:\/\//.test(url || '')) props.URL = { url: String(url).slice(0, 2000) };
+    const r = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: LIST }, properties: props });
+    return { row: listRow(await notion(env, 'GET', '/pages/' + r.id)) };
+  },
+  /* ページに貼ってある最初の画像。Notion に保存した画像の URL は1時間で切れる */
+  async 'list-images'(env, { ids }) {
+    const out = {};
+    for (const id of (Array.isArray(ids) ? ids : []).slice(0, 5)) {
+      try {
+        await listPage(env, id);
+        const j = await notion(env, 'GET', `/blocks/${id}/children?page_size=20`);
+        const b = j.results.find(x => x.type === 'image');
+        const u = b ? fileUrl(b.image) : '';
+        out[id] = { u: u.startsWith('https://') ? u : '', temp: !!(b && b.image.file) };
+      } catch (e) { if (e.status === 403 || e.status === 400) throw e; }
+    }
+    return { images: out };
+  },
   /* Yahoo!ショッピングの商品画像(ブラウザから直接は呼べないのでここで中継) */
   async 'yahoo-image-search'(env, { query, genre, hits }) {
     if (!env.YAHOO_APPID) return { unset: true, images: [] };

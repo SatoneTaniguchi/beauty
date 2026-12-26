@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script src="notion-bridge.js"></script><script src="images.js"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script src="notion-bridge.js"></script><script src="images.js"></script><script src="list.js"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。ピンクとミントのパステル調で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -1270,8 +1270,7 @@ function starterChips(){
   return `<div class="card"><h2>よくある持ち物から追加</h2><div class="chips">${rest.map(([s,k])=>`<button class="chip" data-act="starter" data-k="${k}">+ ${esc(s[0])}</button>`).join('')}</div></div>`;
 }
 function catPills(){
-  const n=S.wants.length;
-  return `<div class="fcats" role="group" aria-label="持ち物の種類">${[['carry','持ち物'],['makeup','メイク'],['clothes','洋服'],['want','欲しい物'+(n?' '+n:'')]].map(([k,l])=>`<button data-act="icat" data-c="${k}" aria-pressed="${ui.cat===k}">${l}</button>`).join('')}</div>`;
+  return `<div class="fcats" role="group" aria-label="持ち物の種類">${[['carry','確認'],['all','持ち物'],['makeup','メイク'],['clothes','洋服'],['want','欲しい物']].map(([k,l])=>`<button data-act="icat" data-c="${k}" aria-pressed="${ui.cat===k}">${l}</button>`).join('')}</div>`;
 }
 function itemTabs(){
   return catPills()+`<div class="subtabs" role="group" aria-label="持ち物の画面">${[['check','確認'],['edit','編集'],['loss','損失']].map(([k,l])=>`<button data-act="mode" data-m="${k}" aria-pressed="${ui.mode===k}">${l}</button>`).join('')}</div>`;
@@ -1363,7 +1362,7 @@ function render(){
   syncText();
   const fb=document.querySelector('.tabs [data-tab=food]');
   if(fb){const n=urgentCount(),tb=$('#tbadge');tb.textContent=n||'';tb.hidden=!n;tb.setAttribute('aria-label','期限が近い食材'+n+'点')}
-  $('#view').innerHTML=ui.tab==='food'?viewFood():ui.cat==='makeup'?viewMake():ui.cat==='clothes'?viewClothes():ui.cat==='want'?viewWant():ui.mode==='edit'?viewItems():ui.mode==='loss'?viewLoss():viewCheck();
+  $('#view').innerHTML=ui.tab==='food'?viewFood():window.MochiList&&ui.cat!=='carry'?catPills()+MochiList.view(ui.cat):ui.cat==='makeup'?viewMake():ui.cat==='clothes'?viewClothes():ui.cat==='want'?viewWant():ui.mode==='edit'?viewItems():ui.mode==='loss'?viewLoss():viewCheck();
   updVoice();
 }
 function updVoice(){
