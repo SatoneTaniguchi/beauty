@@ -29,10 +29,22 @@
   function html(t){
     const a=analyze(t);
     if(a.list.length<2)return a.list.length?'<span class="ml-meta">成分は「、」で区切って全部貼ってください。</span>':'';
-    const has=a.watch.filter(w=>w[1]).map(w=>w[0]),no=a.watch.filter(w=>!w[1]).map(w=>w[0]);
-    return `<div class="cz">${a.groups.map(([n,l])=>`<div class="cz-g"><b>${n} <span class="num">${l.length}</span></b><span>${l.map(esc).join('、')}</span></div>`).join('')}
-      <div class="cz-g"><b>気にする人がいる成分</b><span>${has.length?'入っている: '+has.join('、'):'次の中には見つかりません'}${no.length?`<br><small>見つからない: ${no.join('、')}</small>`:''}</span></div>
-      <span class="ml-meta">全${a.list.length}成分。代表的な成分名で分けた目安で、肌に合うかは判定できません。</span></div>`;
+    const no=a.watch.filter(w=>!w[1]).map(w=>w[0]);
+    /* 印はこのアプリの分け方。1成分に1つだけ付ける(△を先に見る) */
+    const M={'◎':[],'○':[],'△':[]},rest=[];
+    a.list.forEach(x=>{const m=mark(x);m?M[m].push(x):rest.push(x)});
+    const row=(m,n)=>`<div class="cz-g"><b>${m} ${n} <span class="num">${M[m].length}</span></b><span>${M[m].length?M[m].map(esc).join('、'):'なし'}</span></div>`;
+    return `<div class="cz"><b class="num">◎${M['◎'].length}　○${M['○'].length}　△${M['△'].length}</b>
+      ${row('◎','美容・有効成分')}${row('○','保湿・紫外線を防ぐ')}${row('△','気にする人がいる')}
+      <details><summary class="ml-meta">ほかの成分と、はたらき別</summary><div class="cz">${rest.length?`<div class="cz-g"><b>印なし <span class="num">${rest.length}</span></b><span>${rest.map(esc).join('、')}</span></div>`:''}${a.groups.map(([n,l])=>`<div class="cz-g"><b>${n} <span class="num">${l.length}</span></b><span>${l.map(esc).join('、')}</span></div>`).join('')}
+      ${no.length?`<span class="ml-meta">見つからない: ${no.join('、')}</span>`:''}</div></details>
+      <span class="ml-meta">全${a.list.length}成分。印は代表的な成分名で付けた目安で、安全性の評価や、肌に合うかの判定ではありません。</span></div>`;
+  }
+  function mark(x){
+    if(W.some(([,re])=>re.test(x))||/ラウレス硫酸|ラウリル硫酸/.test(x))return '△';
+    if(G[0][1].test(x))return '◎';
+    if(G[1][1].test(x)||G[2][1].test(x))return '○';
+    return '';
   }
   /* ♡4以上の物に共通する、保湿や有効成分 */
   function common(rows){
@@ -43,5 +55,5 @@
     const top=[...n].filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0,6);
     return top.length?`<div class="cz"><div class="cz-g"><b>お気に入り(♡4以上)${fav.length}点に多い成分</b><span>${top.map(([x,c])=>esc(x)+' '+c+'点').join('、')}</span></div></div>`:'';
   }
-  window.MochiCosme={parse,analyze,html,common};
+  window.MochiCosme={parse,analyze,html,common,mark};
 })();
