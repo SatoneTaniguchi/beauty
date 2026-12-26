@@ -96,6 +96,7 @@ function listRow(page) {
     memo: plain(p['感想'] && p['感想'].rich_text),
     ingredients: plain(p['成分'] && p['成分'].rich_text),
     brand: plain(p['ブランド'] && p['ブランド'].rich_text),
+    ext: plain(p['外部評価'] && p['外部評価'].rich_text),
   };
 }
 /* 写真を取ってくるのは、お店とブランドの商品ページだけ */
