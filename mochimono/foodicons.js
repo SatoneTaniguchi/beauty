@@ -113,6 +113,31 @@ const smooth={
   'svg:packrice':pack('ごはん','#8a9aa6'),
   'svg:aburaage':S(R(4,9,24,15,4,'#e0a646','stroke="#9a6517" stroke-width="1"')+L('M8 14q5-3 11-2','#f4cd7a',2.200)),
   'svg:eyeshadow':S(R(3,8,26,17,3,'#3a2e33')+R(6,11,9,11,1.500,'#e8b9a6')+R(17,11,9,11,1.500,'#a8705a'))};
+const dish=(b,c='#fff')=>S(P('M2 19h28q-2 10-14 10T2 19z',c,'stroke="#8fb3c7" stroke-width="1"')+E(16,19,14,3.500,c,'stroke="#8fb3c7" stroke-width="1"')+b);
+const leaf=(d,c)=>P(d,c,'stroke="#3f6b35" stroke-width=".8"');
+Object.assign(I,{
+  enoki:S([[10,8],[16,4],[22,8]].map(([x,y])=>L(`M16 27Q${x} 20 ${x} ${y+2}`,'#d9c38a',4.500)+L(`M16 27Q${x} 20 ${x} ${y+2}`,'#fff6dc',2.800)+E(x,y+1,3.800,3,'#f1dc9f',OL)).join('')+R(10,23,12,6,3,'#b89a54')),
+  hijiki:dish(L('M7 18q5-9 11-5M10 19q8-3 14-9M14 19q2-8 11-5','#26221f',3.200)),
+  mozuku:cup(L('M9 16q4-5 7 0t7 0M10 21q4 4 6 0t6 0','#8a5f22',2.800),'#eaf6fc'),
+  mekabu:dish(P('M5 19q-1-7 6-6q2-6 8-3q7-2 7 4q4 3 1 5z','#4f8a35')+L('M9 17q4-5 7-1t8-2','#a9cf7a',2)),
+  moyashi:S([[8,8],[17,5],[26,9]].map(([x,y])=>L(`M${x-4} 28q9-7 ${4} ${y-26}`,'#bdb392',5)+L(`M${x-4} 28q9-7 ${4} ${y-26}`,'#fffdf2',3.400)+E(x,y,3.200,2.500,'#f2cf4a')).join('')),
+  beans:S(E(11,13,7.500,6,'#efd59a','stroke="#b08a45" stroke-width="1" transform="rotate(-25 11 13)"')+E(20,21,8,6.500,'#efd59a','stroke="#b08a45" stroke-width="1" transform="rotate(20 20 21)"')+L('M8 11q2-2 4-2M17 19q2-2 4-1','#fdf0c8',1.800)),
+  grain:dish(P('M5 19q1-11 11-11t11 11z','#b98aa6')+L('M10 14q3-4 8-3','#d9b3c9',2.200)+L('M25 8V3M25 5q-3-1-3-3M25 5q3-1 3-3','#c99a2e',1.600),'#5f93b5'),
+  furikake:dish(P('M5 19q1-10 11-10t11 10z','#fffdf5',OL)+P('M10 12q6-6 12 0q-6 4-12 0z','#f08a7a'),'#5f93b5')});
+Object.assign(smooth,{
+  'svg:natto':S(P('M3 13h26l-3 15H6z','#fff',OL)+P('M7 16q9-8 18 0q-2 8-9 8t-9-8z','#b9813f')+L('M13 14Q18 6 25 3M18 15q4-6 10-8','#e9d3a8',1.200)+L('M20 2l9 5M22 1l9 3','#7a4a2a',1.400)),
+  '🥗':S(leaf('M5 17q-3-9 7-8q4-6 9-1q9-2 7 9z','#8bc34a')+E(21,13,4.500,4,'#e5432f')+P('M3 16h26q-2 13-13 13T3 16z','#e8f1f6','stroke="#8fb3c7" stroke-width="1"')),
+  'svg:cereal':bowl('#fffdf5',P('M8 14l5-3 3 4-5 2z','#e8a23a')+P('M15 12l6-1 1 4-5 1z','#d98a22')+P('M20 16l4-3 2 3-3 2z','#e8a23a'),'#e8714a'),
+  'svg:consomme':S(P('M4 14l6-4h9l-5 4z','#ffe08a',OL)+R(4,14,10,12,1,'#f2b632',OL)+P('M14 14l5-4v12l-5 4z','#c9861f',OL)+R(19,17,10,10,1,'#f2b632',OL)+P('M19 17l3-3h9l-2 3z','#ffe08a',OL)),
+  'svg:pepper':S(R(12,3,8,5,2,'#4a4440')+P('M10 9h12l-2 7 3 13H9l3-13z','#a5744a',OL)+L('M10 16h12','#6d4a30',2)),
+  '🍱':S(R(2,7,28,20,3,'#7a2f25')+R(5,10,11,14,1.500,'#fffdf5')+R(18,10,9,6,1,'#f2b632')+R(18,18,9,6,1,'#6aa84f')+E(10.500,17,2.500,2.500,'#d9433a')),
+  '🌾':S(P('M8 8h16q6 10 3 21H5Q2 18 8 8z','#e9d7ae',OL)+P('M11 3h10l-2 5h-6z','#d6bd84',OL)+T('米',16,23,11,'#7a5a2a'))});
+Object.assign(I,{
+  harusame:dish(L('M6 18q5-10 10-3t10-3M7 19q6-6 11-1t9-3','#cfdfe8',2.600)),
+  kiriboshi:dish(L('M6 18l9-8M11 19l11-9M18 19l8-6','#e8cf8f',3.200)),
+  koya:S(P('M4 12l5-5h19l-5 5z','#f6e6bd',OL)+R(4,12,19,15,2,'#efd9a2',OL)+P('M23 12l5-5v15l-5 5z','#d9bd7c',OL)),
+  fu:S(E(16,16,13,12,'#d99a4a')+E(16,16,9.500,8.500,'#fbe9bd')+L('M12 16q4-6 8 0q-2 4-5 1','#d99a4a',1.600)),
+  nuts:S(P('M11 4q9 8 6 17t-11 5q-5-9 5-22z','#b97a42',OL)+P('M23 12q8 7 4 14t-10 2q-2-9 6-16z','#c98a4e',OL))});
 const wrap=svg=>`<span class="ticon svgi" aria-hidden="true">${svg}</span>`;
 window.MochiSmooth=ref=>{
   const r=String(ref||'');
@@ -138,14 +163,17 @@ const RULES=[
   [/キャベツ|レタス/,'cabbage'],[/ほうれん草|小松菜/,'🥬'],[/白菜|はくさい/,'svg:hakusai'],[/大根|だいこん/,'svg:daikon'],[/もやし|豆苗/,'moyashi'],[/サラダ/,'🥗'],
   [/納豆/,'svg:natto'],[/豆腐|とうふ/,'svg:tofu'],[/油揚げ|厚揚げ/,'svg:aburaage'],[/大豆|豆水煮|ビーンズ/,'beans'],[/こんにゃく|しらたき/,'svg:konnyaku'],
   [/ばなな|バナナ/,'🍌'],[/りんご|林檎/,'🍎'],[/みかん|蜜柑/,'🍊'],[/いちご|苺/,'🍓'],
+  [/春雨|はるさめ|マロニー/,'harusame'],[/切り?干し?大根/,'kiriboshi'],[/高野豆腐/,'koya'],[/お?麩$/,'fu'],[/ナッツ|アーモンド/,'nuts'],
+  [/こしょう|胡椒|ペッパー$/,'svg:pepper'],[/弁当/,'🍱'],[/^米$|^お米$/,'🌾'],
   [/十穀|雑穀|五穀|穀米|玄米$|白米|無洗米|もち麦|押し麦/,'grain'],[/味噌|みそ/,'svg:miso'],[/砂糖|てんさい糖|きび糖/,'svg:sugar'],[/塩$|^塩/,'🧂'],
   [/小麦粉|薄力粉|強力粉/,'flour'],[/片栗粉/,'svg:katakuri'],[/パン粉/,'svg:panko'],[/コンソメ/,'svg:consomme'],[/鶏ガラ|がらスープ/,'svg:torigara'],[/めんつゆ/,'svg:mentsuyu'],[/ジャム/,'svg:jam'],[/はちみつ|蜂蜜|ハチミツ/,'🍯'],[/わさび/,'svg:wasabi'],[/からし|マスタード/,'svg:karashi'],
   [/シリアル|グラノーラ|オートミール/,'svg:cereal'],[/ホットケーキ|パンケーキ/,'🥞'],[/海苔|のり$/,'nori'],[/ふりかけ/,'furikake'],[/もち$|餅/,'mochi'],[/えび|エビ|海老/,'🦐'],
   [/パン$|食パン/,'🍞'],[/ごはん|ご飯|^米$/,'ricepack'],[/うどん|そば$|ラーメン|麺/,'🍜'],[/お茶|茶$|コーヒー|ジュース/,'🥤']];
-window.MochiFoodIcon=name=>{
+window.MochiFoodIcon=(name,onlyKnown)=>{
   const n=String(name||'').replace(/\s*[-|｜]\s*(Google\s*検索|商品紹介|無印良品|冷凍食品).*$/i,'');
   const hit=RULES.find(x=>x[0].test(n));
   if(!hit){ /* 絵が決まらない物は、名前の頭を書いた袋にする */
+    if(onlyKnown)return '';
     const t=[...n.replace(/無印良品|冷凍|レトルト|[\s<>&"'「」【】()（）]/g,'')].slice(0,3).join('');
     return t?wrap(pack(t,'#5f93b5')):'';
   }
