@@ -163,9 +163,11 @@
   const typeOptions=()=>Object.entries(SUBS).map(([t,l])=>`<optgroup label="${t}">${l.map(x=>`<option value="${t}|${x}"${draft.kind===t+'|'+x?' selected':''}>${x}</option>`).join('')}</optgroup>`).join('');
   function editForm(r){
     const f=(k,label,type,extra='')=>`<div class="field"><label for="ml-e-${k}">${label}</label><input type="${type}" id="ml-e-${k}" data-mf="${k}" value="${esc(draft[k])}" autocomplete="off"${extra}></div>`;
-    const preview=draft.photo?'data:image/jpeg;base64,'+draft.photo:draft.removeImage?'':src(r);
+    const preview=draft.photo?'data:image/jpeg;base64,'+draft.photo:draft.imageUrl&&/^https:\/\//.test(draft.imageUrl)?draft.imageUrl:draft.removeImage?'':src(r);
     return `<div class="ml-panel ml-add">${preview?bigPic(preview):''}
       <div class="field"><label for="ml-e-photo">写真を選ぶ(撮る)</label><input type="file" id="ml-e-photo" accept="image/*"></div>
+      <button class="btn small" data-mact="ysearch"${draft.searching?' disabled':''}>${draft.searching?'探しています…':'Yahooで探す'}</button>
+      ${draft.found?(draft.found.length?`<div class="ml-found">${draft.found.map(u=>`<button data-mact="ypick" data-v="${esc(u)}" aria-pressed="${draft.imageUrl===u}" aria-label="この画像を使う"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`).join('')}</div><a class="ml-credit" href="https://developer.yahoo.co.jp/attribution/" target="_blank" rel="noopener">Web Services by Yahoo! JAPAN</a>`:`<p class="msg">見つかりませんでした。名前やブランドを直して、もう一度探せます。</p>`):''}
       ${f('imageUrl','または画像のURL','url')}
       ${r.cover&&!draft.removeImage?`<button class="btn small" data-mact="noimg">付けた画像を外す</button>`:''}
       ${f('name','名前','text')}
@@ -178,6 +180,16 @@
       <div class="two"><button class="btn" data-mact="cancel"${saving?' disabled':''}>やめる</button><button class="btn primary" data-mact="apply" data-id="${esc(r.id)}"${saving?' disabled':''}>${saving?'保存中…':'保存する'}</button></div></div>`;
   }
   const startDraft=r=>({id:r.id,name:r.name,brand:r.brand||'',kind:'',places:r.places.join('、'),price:r.price==null?'':String(r.price),url:r.link,imageUrl:'',photo:'',removeImage:false});
+  /* 手で選ぶための Yahoo!ショッピング検索(勝手には付けない) */
+  async function ysearch(){
+    const d=draft;d.searching=true;note='';paint();
+    try{
+      const j=await api('yahoo-image-search',{query:[d.brand,d.name].join(' ').trim(),genre:(d.kind?d.kind.startsWith('メイク用品'):big(find(d.id)||{})===3)?'makeup':'',hits:8});
+      if(j.unset)note='Yahoo の ID がサーバーに登録されていません';
+      else d.found=j.images||[];
+    }catch(e){note='検索できませんでした: '+e.message}
+    d.searching=false;if(draft===d)paint();
+  }
   /* 写真は長い辺 1200px の JPEG に縮めて送る */
   function shrink(file){
     return new Promise((ok,ng)=>{
@@ -434,6 +446,8 @@
     else if(a==='zoom')zoom(v);
     else if(a==='edit'&&r){draft=startDraft(r);note='';paint()}
     else if(a==='cancel'){draft=null;note='';paint()}
+    else if(a==='ysearch'&&draft&&!draft.searching)ysearch();
+    else if(a==='ypick'&&draft){draft.imageUrl=v;draft.photo='';draft.removeImage=false;paint()}
     else if(a==='noimg'&&draft){draft.removeImage=true;draft.photo='';draft.imageUrl='';paint()}
     else if(a==='apply'&&r&&draft)apply(r);
     else if(a==='filter'){freq=v;redraw()}
@@ -544,6 +558,7 @@
 .ml-detail .stepper .num{font-size:1rem}
 .ml-detail .btn{min-height:34px;font-size:.76rem}
 .ml-detail .nslink{font-size:.7rem;padding:4px 10px;margin:0}
+.ml-found{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.ml-found button{padding:0;aspect-ratio:1;border:2px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}.ml-found button[aria-pressed="true"]{border-color:#5bb8e8;border-width:3px}.ml-found img{width:100%;height:100%;object-fit:contain}.ml-credit{font-size:11px;text-align:center;color:var(--ink-2)}
 .ml-add select,.ml-add input{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}`;
   document.head.appendChild(style);
 })();
