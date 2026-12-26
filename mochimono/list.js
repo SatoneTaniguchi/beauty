@@ -229,8 +229,10 @@
     if(on){
       const link=/^https?:\/\//.test(r.link)?`<a class="nslink" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">商品ページ</a>`:'';
       const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':''].filter(Boolean).join(' ・ ');
-      h+=`<div class="ml-panel">${bigPic(src(r))}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}`;
-      if(r.status!=='欲しい！')h+=rateH(r);
+      const u=src(r), rate=r.status!=='欲しい！'?rateH(r):'';
+      /* 小さい画像の横に、ブランド・名前・評価を並べる */
+      h+=`<div class="ml-panel ml-detail"><div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
+      if(rate)h+=rate.slice(rate.indexOf('<textarea')).replace('rows="2"','rows="1"');
       h+=extH(r);
       if(r.status==='持ち物リスト'){
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
@@ -397,6 +399,25 @@
 .ml-full{font-size:.85rem}
 .ml-panel{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--surface);border:1.5px solid var(--line);border-radius:14px}
 .ml-links{display:flex;gap:8px;flex-wrap:wrap}
+.ml-top{display:flex;gap:10px;align-items:flex-start}
+.ml-thumb{flex:none;width:84px;height:84px;padding:0;border:0;border-radius:12px;background:#fff;overflow:hidden}
+.ml-thumb img{width:100%;height:100%;object-fit:contain}
+.ml-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left;overflow-wrap:anywhere}
+.ml-detail{gap:6px}
+.ml-detail .ml-full{font-size:.78rem;line-height:1.4}
+.ml-detail .ml-brand{font-size:.66rem}
+.ml-detail .ml-meta{font-size:.66rem}
+.ml-detail .lbl{font-size:.66rem}
+.ml-detail .ml-rate{gap:0}
+.ml-detail .ml-rate button{padding:3px 4px;font-size:1.05rem}
+.ml-detail .ml-memo{min-height:36px}
+.ml-detail .fcats{gap:4px}
+.ml-detail .fcats button{min-height:30px;padding:0 10px;font-size:.72rem}
+.ml-detail .stepper{gap:10px}
+.ml-detail .stepper button{width:32px;height:32px;font-size:1rem}
+.ml-detail .stepper .num{font-size:1rem}
+.ml-detail .btn{min-height:34px;font-size:.76rem}
+.ml-detail .nslink{font-size:.7rem;padding:4px 10px;margin:0}
 .ml-add select,.ml-add input{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}`;
   document.head.appendChild(style);
 })();
