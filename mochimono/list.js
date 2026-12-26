@@ -242,7 +242,7 @@
       if(r.status==='持ち物リスト'){
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
         <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>
-        <button class="btn small crit" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">過去フォルダへ</button>`;
+        ${plainFood(r)?`<button class="btn small crit" data-mact="toss" data-id="${esc(r.id)}">捨てる</button>`:`<button class="btn small crit" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">過去フォルダへ</button>`}`;
       }else if(r.status==='捨てた')h+=`<button class="btn primary" data-mact="repeat" data-id="${esc(r.id)}"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3"/><path d="M4 12V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v3a3 3 0 0 1-3 3H4"/></svg> リピート(持ち物に戻す)</button>`;
       else h+=`<div class="two"><button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button><button class="btn small" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">やめた(過去へ)</button></div>`;
       h+=`<button class="btn small" data-mact="edit" data-id="${esc(r.id)}">画像・内容を編集</button>`;
@@ -306,6 +306,19 @@
     for(const [re,to] of SAME)t=t.replace(re,to);
     return t;
   };
+  /* メーカーもメモも写真も無い食材は、過去フォルダに残さず捨てる(Notion のゴミ箱。戻せる) */
+  const plainFood=r=>big(r)===1&&![brandOf(r),r.memo,r.rating,r.link,r.thumb,r.cover,r.ext,r.ingredients].some(Boolean);
+  async function toss(r){
+    const key=x=>sameKey(nameOf(x))+'|'+areaOf(x);
+    /* 画面で1つにまとめている同じ食材は、一緒に捨てる(残すと次の1つがまた出てくる) */
+    const ids=((data['持ち物リスト']||{}).rows||[]).filter(x=>plainFood(x)&&key(x)===key(r)).map(x=>x.id).slice(0,20);
+    if(!ids.length||!window.confirm(`「${nameOf(r)}」を捨てますか?${ids.length>1?`(同じ物 ${ids.length}件)`:''}\nNotion のゴミ箱に入ります(戻せます)`))return;
+    try{
+      await api('notion-delete-pages',{page_ids:ids});
+      const c=data['持ち物リスト'];c.rows=c.rows.filter(x=>!ids.includes(x.id));keep(CACHE,data);sel=null;
+    }catch(e){window.alert('捨てられませんでした: '+e.message)}
+    redraw();
+  }
   const foodRows=()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===1);
   function food(filter){
     setTimeout(()=>load('持ち物リスト'),0);
@@ -347,6 +360,7 @@
     else if(a==='freq'&&r)update(r,{freq:r.freq===v?'':v});
     else if(a==='qty'&&r)update(r,{qty:Math.max(1,(r.qty==null?1:r.qty)+Number(v))});
     else if(a==='status'&&r){if(v==='捨てた'&&!window.confirm(`「${nameOf(r)}」を過去フォルダに移しますか?`))return;update(r,{status:v})}
+    else if(a==='toss'&&r)toss(r);
     else if(a==='rate'&&r)update(r,{rating:r.rating===Number(v)?0:Number(v)});
     else if(a==='past'){past=!past;sel=null;draft=null;adding=false;note='';redraw()}
     else if(a==='repeat'&&r)update(r,{status:'持ち物リスト',qty:1});
