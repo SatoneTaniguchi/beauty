@@ -294,13 +294,23 @@
     if(s==='冷蔵・生鮮'||s==='惣菜・作ったもの'||r.places.includes('冷蔵庫/冷凍庫'))return 'fr';
     return 'pt';
   }
+  /* 書き方が違うだけの同じ食材を見分けるための名前(別の物はまとめない) */
+  const SAME=[[/卵|玉子/g,'たまご'],[/人参/g,'にんじん'],[/林檎/g,'りんご'],[/馬鈴薯|じゃが芋/g,'じゃがいも'],[/玉葱|玉ねぎ/g,'たまねぎ'],[/椎茸/g,'しいたけ'],[/胡瓜/g,'きゅうり'],[/茄子/g,'なす'],[/苺/g,'いちご'],[/生姜/g,'しょうが'],
+    [/大蒜/g,'にんにく'],[/鶏/g,'とり'],[/豚/g,'ぶた'],[/胸/g,'むね'],[/挽き?|引き肉/g,m=>m[0]==='引'?'ひき肉':'ひき'],[/(合い?|あい)[ひび]き/g,'あいびき'],[/大根\s*だいこん/g,'だいこん'],[/大根/g,'だいこん'],[/白菜/g,'はくさい'],[/豆腐/g,'とうふ'],[/納豆/g,'なっとう'],
+    [/うぃんなー(そーせーじ)?|ういんなー(そーせーじ)?/g,'そーせーじ'],[/(こま切れ|こまぎれ|小間切れ|こま)肉?$/g,'こま'],[/(ばら)肉?$/g,'ばら']];
+  const sameKey=name=>{
+    let t=String(name||'').normalize('NFKC').replace(/\s*-\s*google\s*検索$/i,'').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
+    t=t.replace(/(\S)[\s・]+/g,'$1');
+    for(const [re,to] of SAME)t=t.replace(re,to);
+    return t;
+  };
   const foodRows=()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===1);
   function food(filter){
     setTimeout(()=>load('持ち物リスト'),0);
     const rows=foodRows().filter(r=>filter(areaOf(r),subName(r)==='調味料',r));
     /* 同じ名前は1つだけ出す(Notion の行は消さない)。貼った画像がある方を残す */
     const uniq=new Map();
-    rows.forEach(r=>{const k=nameOf(r).normalize('NFKC').replace(/[\s・]/g,'').toLowerCase()+'|'+areaOf(r),o=uniq.get(k);if(!o||(!(o.thumb||o.cover)&&(r.thumb||r.cover))||r.id===sel)uniq.set(k,r)});
+    rows.forEach(r=>{const k=sameKey(nameOf(r))+'|'+areaOf(r),o=uniq.get(k);if(!o||(!(o.thumb||o.cover)&&(r.thumb||r.cover))||r.id===sel)uniq.set(k,r)});
     const html=bySub([...uniq.values()]).sort((a,b)=>FOODSUB.indexOf(a[0])-FOODSUB.indexOf(b[0])).map(([name,l])=>`<div class="cgrp"><span class="cgl">${esc(name)}</span>${grid(l)}</div>`).join('');
     return {n:uniq.size,html,names:[...uniq.values()].map(nameOf)};
   }
