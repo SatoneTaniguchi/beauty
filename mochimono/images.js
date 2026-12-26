@@ -1,7 +1,9 @@
 /* 持ち物の画像を自動で探す。
    ・食材と調味料: 名前と同じ Wikipedia の記事の写真を自動で付ける
    ・メイク・洋服: 楽天を設定すると、楽天市場の商品写真を自動で付ける
-   ・詳細画面の「画像を探す」では 楽天・Open Beauty Facts・Wikipedia の候補をまとめて選べる(URL も貼れる)
+   ・メイクは楽天の「美容・コスメ」と Open Beauty Facts、洋服は楽天の「レディースファッション」に絞って探す
+     (絞って見つからない時だけ楽天全体から探す)
+   ・詳細画面の「画像を探す」で候補から選び直せる(URL も貼れる)
    ・楽天の ID とキーはこの端末にだけ保存する(コードには書かない)
    画像の場所(URL)はこの端末に覚えておく。Notion の容量は使わない。 */
 (function(){
@@ -27,7 +29,7 @@
   function show(name,food,original){
     const c=db[name];
     if(c&&c.u&&safe(c.u))return tag(c.u);
-    if(!c||(!c.off&&Date.now()-c.t>RETRY)){if(food)ask(name);else if(rkeys())shop(name)}
+    if(!c||(!c.off&&Date.now()-c.t>RETRY)){if(food===true)ask(name);else if(rkeys())shop(name,food)}
     return original;
   }
   window.MochiImg={show};
@@ -81,10 +83,16 @@
   }
   /* 続けて呼びすぎないよう、1.2秒ずつ間をあける */
   let line=Promise.resolve();
-  function rakuten(name,hits){
+  const GENRE={makeup:'100939',clothes:'100371'};
+  async function rakuten(name,hits,kind){
+    const g=GENRE[kind];
+    if(g){const l=await request(name,hits,g);if(l.length)return l}
+    return request(name,hits);
+  }
+  function request(name,hits,genre){
     const k=rkeys();if(!k)return Promise.resolve([]);
     const job=line.then(async()=>{
-      const r=await fetch('https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701?'+new URLSearchParams({applicationId:k.id,accessKey:k.key,keyword:name,hits:String(hits),imageFlag:'1',formatVersion:'2'}));
+      const r=await fetch('https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701?'+new URLSearchParams({applicationId:k.id,accessKey:k.key,keyword:name,hits:String(hits),imageFlag:'1',formatVersion:'2',...(genre?{genreId:genre}:{})}));
       if(!r.ok)throw new Error('楽天 '+r.status);
       return ((await r.json()).items||[]).map(i=>{const u=(i.mediumImageUrls||[])[0];return typeof u==='string'?u.replace(/\?_ex=\d+x\d+$/,'?_ex=200x200'):''}).filter(safe);
     });
@@ -92,9 +100,9 @@
     return job;
   }
   const asked=new Set();let paint=null;
-  function shop(name){
+  function shop(name,kind){
     if(asked.has(name))return;asked.add(name);
-    rakuten(name,1).then(l=>{
+    rakuten(name,1,kind).then(l=>{
       if(db[name]&&(db[name].u||db[name].off))return;
       db[name]={u:l[0]||'',t:Date.now()};keep();
       if(l[0]){clearTimeout(paint);paint=setTimeout(redraw,300)}
@@ -107,15 +115,22 @@
     if(!r.ok)return [];
     return ((await r.json()).products||[]).map(p=>p.image_front_small_url).filter(safe);
   }
-  async function candidates(name,food){
-    const jobs=[rakuten(name,8),wiki({generator:'search',gsrsearch:name,gsrlimit:'6'}).then(q=>Object.values(q.pages||{}).sort((a,b)=>a.index-b.index).map(p=>p.thumbnail&&p.thumbnail.source).filter(safe)),
-      facts(food?'world.openfoodfacts.org':'world.openbeautyfacts.org',name)];
+  /* kind: 'food' / 'makeup' / 'clothes'。種類ごとに合う検索先だけを使う */
+  async function candidates(name,kind){
+    const pages=()=>wiki({generator:'search',gsrsearch:name,gsrlimit:'6'}).then(q=>Object.values(q.pages||{}).sort((a,b)=>a.index-b.index).map(p=>p.thumbnail&&p.thumbnail.source).filter(safe));
+    const jobs=[rakuten(name,8,kind),
+      kind==='food'?facts('world.openfoodfacts.org',name):kind==='makeup'?facts('world.openbeautyfacts.org',name):Promise.resolve([]),
+      kind==='food'?pages():Promise.resolve([])];
     const res=await Promise.allSettled(jobs);
-    const [rk,wk,of]=res.map(x=>x.status==='fulfilled'?x.value:[]);
+    const lists=res.map(x=>x.status==='fulfilled'?x.value:[]);
     const err=res[0].status==='rejected'?'楽天の検索でエラーになりました('+res[0].reason.message+')':'';
-    /* コスメは Open Beauty Facts も前に出るよう、交互に並べる */
-    const mix=[];for(let i=0;i<8;i++)[rk,of,wk].forEach(l=>{if(l[i])mix.push(l[i])});
-    return {list:[...new Set(mix)].slice(0,12),err};
+    /* 検索先が交互に出るように並べる */
+    const mix=[];for(let i=0;i<8;i++)lists.forEach(l=>{if(l[i])mix.push(l[i])});
+    return {list:[...new Set(mix)].slice(0,12),err,keys:!!rkeys()};
+  }
+  function kindOf(name,food){
+    if(food)return 'food';
+    try{const g=(JSON.parse(localStorage.getItem('mochimono-app')||'{}').goods||[]).find(x=>x.name===name);return g&&g.kind==='makeup'?'makeup':'clothes'}catch(e){return 'clothes'}
   }
 
   /* 詳細画面に「画像を探す」を足す */
@@ -137,11 +152,11 @@
     }
     async function search(b){
       b.disabled=true;b.textContent='探しています…';
-      const {list,err}=await candidates(name,food);
+      const {list,err,keys}=await candidates(name,kindOf(name,food));
       box.textContent='';
       if(err){const s=document.createElement('p');s.className='muted';s.textContent=err;box.appendChild(s)}
       list.forEach(u=>{const p=document.createElement('button');p.type='button';p.className='pick';p.innerHTML=tag(u);p.onclick=e=>{e.stopPropagation();set(u)};box.appendChild(p)});
-      if(!list.length){const s=document.createElement('p');s.className='muted';s.textContent='候補が見つかりませんでした。';box.appendChild(s)}
+      if(!list.length){const s=document.createElement('p');s.className='muted';s.textContent=keys?'候補が見つかりませんでした。':'候補が見つかりませんでした。楽天を設定すると候補が増えます。';box.appendChild(s)}
       const input=document.createElement('input');input.type='url';input.placeholder='画像のURLを貼る(https://)';
       input.onchange=()=>{if(safe(input.value.trim()))set(input.value.trim())};
       input.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')input.onchange()};

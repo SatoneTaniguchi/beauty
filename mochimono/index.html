@@ -1680,7 +1680,7 @@ function gicon(g){
   const L=g.kind==='makeup'?MAKE:CLOTH,p=L.find(x=>x.name===g.name)||matchPreset(g.name,g.kind==='makeup'?MKEYS:CKEYS);
   const ic=(p&&p.icon)||(g.kind==='clothes'?CICON[g.type]||'🧢':null);
   const h=ic?ICO(ic):`<span class="glyph g-make" aria-hidden="true">${esc(String(g.name).charAt(0))}</span>`;
-  return window.MochiImg?MochiImg.show(g.name,false,h):h;
+  return window.MochiImg?MochiImg.show(g.name,g.kind,h):h;
 }
 function addGood(kind,name,o){
   o=o||{};name=String(name||'').trim();if(!name)return '';
