@@ -30,7 +30,7 @@
     if(kind===true)return original;
     const c=db[name];
     if(c&&c.u&&safe(c.u))return tag(c.u);
-    if(!c||(!c.off&&Date.now()-c.t>RETRY))shop(name,kind);
+    /* 名前だけの検索では写真を勝手に付けない(違う商品や苦手な写真を避ける)。手で「画像を探す」から選ぶ */
     return original;
   }
   window.MochiImg={show};
