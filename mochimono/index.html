@@ -1,56 +1,27 @@
 <!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script src="notion-bridge.js"></script><script src="images.js"></script><script src="list.js"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。ピンクとミントのパステル調で、冷蔵庫の絵の中に食材のアイコンが並びます。">
+<title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
 <style>
 /* Layout: one-column phone app on a cool neutral ground. Sections sit on white surfaces separated by soft shadow, not outlines.
    Black = action, mint = done/checked, amber/red only for due dates. Floating tab bar with icons. */
 :root{
-  --bg:#FFF3F6; --surface:#FFFFFF; --surface-2:#FFE3EC; --sunk:#FFF1F5;
-  --ink:#4B2A3B; --ink-2:#9B7283; --line:#F7D2DE; --on-ink:#FFFFFF;
-  --pop:#E2508A; --on-pop:#FFFFFF; --pop-soft:#FFD9E6; --lav:#EDE4FF; --butter:#FFF4D2;
-  --accent:#2FB38E; --on-accent:#FFFFFF;
-  --ok:#1E9474; --ok-bg:#DCF5EC;
-  --warn:#C46A00; --warn-bg:#FFEFD3;
-  --crit:#D9364F; --crit-bg:#FFE2E6;
-  --rose:#C43D7E; --rose-bg:#FCE4F0;
-  --fridge:#CDEFE4; --cold:#E2EEFF; --veg:#E6F6EA; --pantry:#FFF1D9; --shelf:#F4B6CA;
-  --shadow:0 3px 0 rgba(226,80,138,.10),0 8px 20px rgba(226,80,138,.08);
-  --shadow-lg:0 14px 34px rgba(120,30,70,.20);
+  --bg:#FFFFFF; --surface:#FFFFFF; --surface-2:#E3F4FC; --sunk:#F5FAFD;
+  --ink:#2B3A45; --ink-2:#647785; --line:#DCEEF7; --on-ink:#FFFFFF;
+  --pop:#8FD0EE; --on-pop:#153F57; --pop-soft:#E3F4FC; --lav:#EEF1FB; --butter:#FFF8E1;
+  --accent:#2FB38E; --on-accent:#FFFFFF; --pop-ink:#2A7FA8;
+  --ok:#1E8468; --ok-bg:#E2F6EF;
+  --warn:#B36200; --warn-bg:#FFF2DC;
+  --crit:#CC3348; --crit-bg:#FFE8EB;
+  --rose:#2A7FA8; --rose-bg:#E3F4FC;
+  --fridge:#CDEFE4; --cold:#E2EEFF; --veg:#E6F6EA; --pantry:#FFF1D9; --shelf:#BFE3F5;
+  --shadow:0 3px 0 rgba(60,140,180,.08),0 8px 20px rgba(60,140,180,.07);
+  --shadow-lg:0 14px 34px rgba(30,70,100,.16);
   --r:22px; --r-sm:14px;
   --font-ui:'Zen Maru Gothic','Hiragino Maru Gothic ProN','Hiragino Sans','Noto Sans JP',sans-serif;
   --font-num:'Fredoka','Zen Maru Gothic','Hiragino Maru Gothic ProN',system-ui,sans-serif;
 }
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --bg:#22141F; --surface:#331F2E; --surface-2:#47293F; --sunk:#2B1927;
-    --ink:#FFEAF2; --ink-2:#CDA6B8; --line:#553248; --on-ink:#22141F;
-    --pop:#FF86B4; --on-pop:#2A0F1E; --pop-soft:#5A2B45; --lav:#3A2C52; --butter:#3E3220;
-    --accent:#5FDDB6; --on-accent:#10261F;
-    --ok:#5FDDB6; --ok-bg:#183A30;
-    --warn:#FFB65C; --warn-bg:#40291A;
-    --crit:#FF7D8E; --crit-bg:#4A1E28;
-    --rose:#FF9FCB; --rose-bg:#4A2038;
-    --fridge:#21423A; --cold:#22304A; --veg:#1D3627; --pantry:#3A2C1E; --shelf:#8A3E5D;
-    --shadow:0 3px 0 rgba(0,0,0,.25),0 8px 20px rgba(0,0,0,.25);
-    --shadow-lg:0 14px 34px rgba(0,0,0,.55);
-    color-scheme:dark;
-  }
-}
-:root[data-theme="dark"]{
---bg:#22141F; --surface:#331F2E; --surface-2:#47293F; --sunk:#2B1927;
-  --ink:#FFEAF2; --ink-2:#CDA6B8; --line:#553248; --on-ink:#22141F;
-  --pop:#FF86B4; --on-pop:#2A0F1E; --pop-soft:#5A2B45; --lav:#3A2C52; --butter:#3E3220;
-  --accent:#5FDDB6; --on-accent:#10261F;
-  --ok:#5FDDB6; --ok-bg:#183A30;
-  --warn:#FFB65C; --warn-bg:#40291A;
-  --crit:#FF7D8E; --crit-bg:#4A1E28;
-  --rose:#FF9FCB; --rose-bg:#4A2038;
-  --fridge:#21423A; --cold:#22304A; --veg:#1D3627; --pantry:#3A2C1E; --shelf:#8A3E5D;
-  --shadow:0 3px 0 rgba(0,0,0,.25),0 8px 20px rgba(0,0,0,.25);
-  --shadow-lg:0 14px 34px rgba(0,0,0,.55);
-  color-scheme:dark;
-}
+
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font:500 15px/1.6 var(--font-ui);padding-inline:16px;padding-block:18px 120px;-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}
@@ -404,7 +375,7 @@ body.selmode{padding-bottom:210px}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 .kindl{margin:-4px 0 6px;font-size:13px;color:var(--muted,#6b7280)}.kindl b{color:inherit;font-weight:600}
 /* ===== かわいい部屋テーマ: いちごミルクの壁、ミントの冷蔵庫、バターの棚、さくらんぼピンクのボタン ===== */
-body{font-family:var(--font-ui);font-weight:500;background-color:var(--bg);background-image:radial-gradient(color-mix(in srgb,var(--pop) 9%,transparent) 1.3px,transparent 1.7px);background-size:22px 22px;background-attachment:fixed}
+body{font-family:var(--font-ui);font-weight:500;background-color:var(--bg);background-image:none}
 .top h1{display:flex;align-items:center;gap:8px;font-size:1.25rem;font-weight:900;letter-spacing:.02em;color:var(--pop)}
 .top h1::before{content:'';width:22px;height:22px;flex:none;background:var(--pop);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.1 1.7-1.9 3.1-3.1 5.3-3.1 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.1 1.7-1.9 3.1-3.1 5.3-3.1 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z'/%3E%3C/svg%3E") center/contain no-repeat}
 .sync{background:var(--surface);border:1.5px solid var(--line);border-radius:99px;padding:3px 10px}
@@ -412,8 +383,8 @@ body{font-family:var(--font-ui);font-weight:500;background-color:var(--bg);backg
 .head2 h2 .num,.big .num,.total{font-family:var(--font-num)}
 .card,.ilist,.slist,.wrow,.cpanel,.urgent,.prefcard,.rcard2,.cmain,.no-btn{border:1.5px solid var(--line)}
 .btn{font-weight:700;box-shadow:0 2px 0 color-mix(in srgb,var(--ink) 10%,transparent)}
-.btn.primary{background:var(--pop);color:var(--on-pop);box-shadow:0 3px 0 color-mix(in srgb,var(--pop) 55%,#5a1030)}
-.btn.primary:active{transform:translateY(2px);box-shadow:0 1px 0 color-mix(in srgb,var(--pop) 55%,#5a1030)}
+.btn.primary{background:var(--pop);color:var(--on-pop);box-shadow:0 3px 0 color-mix(in srgb,var(--pop) 55%,#1c5a7a)}
+.btn.primary:active{transform:translateY(2px);box-shadow:0 1px 0 color-mix(in srgb,var(--pop) 55%,#1c5a7a)}
 .btn.ok{box-shadow:0 2px 0 color-mix(in srgb,var(--ok) 30%,transparent)}
 .btn.crit{box-shadow:0 2px 0 color-mix(in srgb,var(--crit) 25%,transparent)}
 .fcats button{background:var(--surface);border:1.5px solid var(--line);color:var(--ink-2)}
@@ -434,7 +405,7 @@ input:focus{border-color:var(--pop)}
 
 /* 冷蔵庫: レトロなミントの冷蔵庫。扉ごとに取っ手、角にハートのマグネット */
 .fridge{position:relative;background:var(--fridge);border-radius:34px;padding:10px;gap:10px;box-shadow:0 4px 0 color-mix(in srgb,var(--fridge) 60%,#2b6b58),0 10px 24px rgba(40,120,100,.12)}
-.fridge::before{content:'';position:absolute;top:-8px;right:22px;width:26px;height:24px;background:var(--pop);transform:rotate(14deg);filter:drop-shadow(0 2px 0 rgba(90,16,48,.25));-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.1 1.7-1.9 3.1-3.1 5.3-3.1 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.1 1.7-1.9 3.1-3.1 5.3-3.1 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z'/%3E%3C/svg%3E") center/contain no-repeat;z-index:2}
+.fridge::before{content:'';position:absolute;top:-8px;right:22px;width:26px;height:24px;background:var(--pop);transform:rotate(14deg);filter:drop-shadow(0 2px 0 rgba(21,63,87,.2));-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.1 1.7-1.9 3.1-3.1 5.3-3.1 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.1 1.7-1.9 3.1-3.1 5.3-3.1 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z'/%3E%3C/svg%3E") center/contain no-repeat;z-index:2}
 .fridge .comp{border-radius:24px;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--fridge) 70%,#ffffff)}
 .fridge .comp::after{right:16px;top:12px;width:30px;height:7px;border-radius:99px;background:var(--pop-soft);box-shadow:inset 0 -2px 0 color-mix(in srgb,var(--pop) 30%,transparent)}
 .comp-fr{background:var(--surface)}
@@ -460,7 +431,7 @@ input:focus{border-color:var(--pop)}
 .glyph{font-family:var(--font-ui);font-weight:900}
 
 /* 「今あるもので何つくる?」: さくらんぼピンクのカード */
-.rbanner{background:var(--pop);color:var(--on-pop);border-radius:24px;box-shadow:0 4px 0 color-mix(in srgb,var(--pop) 55%,#5a1030);position:relative;overflow:hidden}
+.rbanner{background:var(--pop);color:var(--on-pop);border-radius:24px;box-shadow:0 4px 0 color-mix(in srgb,var(--pop) 55%,#1c5a7a);position:relative;overflow:hidden}
 .rbanner::after{content:'';position:absolute;right:-18px;top:-22px;width:96px;height:96px;border-radius:50%;background:color-mix(in srgb,var(--on-pop) 12%,transparent);pointer-events:none}
 .rb-t{font-weight:900;font-size:1.06rem}
 .rb-s{opacity:.9}
@@ -489,6 +460,7 @@ input:focus{border-color:var(--pop)}
 .kindl b{color:var(--pop)}
 @media (prefers-reduced-motion: no-preference){.tile,.ptile,.btn{transition:transform .12s ease}.tile:active,.ptile:active{transform:scale(.94) rotate(-2deg)}}
 .nslink{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;margin:2px 0 4px;padding:6px 12px;border-radius:99px;background:var(--pop-soft);color:var(--pop);font-size:.8rem;font-weight:700;text-decoration:none}
+.top h1,.scene button[aria-pressed=true],.subtabs button[aria-pressed=true],.cgl,.kindl b,.nslink,.rb-go,.toast button{color:var(--pop-ink)}
 </style>
 
 <div class="wrap">
