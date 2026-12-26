@@ -2440,7 +2440,7 @@ function nsRun(fn){
   NS.chain=NS.chain.then(async()=>{
     if(!NS.mcp)return;
     nsSet('busy');
-    try{await fn();nsSet('ok')}
+    try{await fn();nsSet('ok');snapSave()}
     catch(e){
       const code=e&&e.code;
       NS.why=String((e&&e.message)||code||e).slice(0,60);/* 失敗した理由を画面に出す */
@@ -2461,12 +2461,42 @@ document.addEventListener('click',e=>{
   ui.tab='items';ui.cat='all';render();
   setTimeout(()=>{const i=document.getElementById('ml-token');if(i)i.focus()},100);
 });
+/* ---------- Cloudflare の控え ----------
+   元のデータは Notion。同期に成功した内容を控えておき、空の端末ではまずそれを表示する */
+const SNAP=['items','losses','foods','waste','goods','wants'];
+let snapLast='';
+async function snapRestore(){
+  if(Object.keys(NS.map).length||S.foods.length)return;
+  try{
+    const r=await nsCall('snap-get',{}),d=r&&r.data;if(!d||!d.state)return;
+    const next=clean(d.state);
+    /* この端末で先に足した物は残す */
+    SNAP.forEach(k=>{const ids=new Set(next[k].map(x=>x.id));next[k]=next[k].concat(S[k].filter(x=>!ids.has(x.id)))});
+    S=next;lsWrite();
+    if(Array.isArray(d.recipes)&&!ui.recipes.length){ui.recipes=d.recipes;rLocalSave()}
+    /* 対応表は、中身がある物の分だけ戻す(足りない物を Notion で消さないため) */
+    Object.keys(NSC).forEach(c=>NSC[c].list().forEach(x=>{const k=nsKey(c,x.id),n=d.ns||{};
+      if(n.map&&n.map[k]){NS.map[k]=n.map[k];if(n.last&&n.last[k])NS.last[k]=n.last[k];if(n.ph&&n.ph[k])NS.ph[k]=n.ph[k]}}));
+    nsKeep();
+    if(window.MochiList&&MochiList.restore)MochiList.restore(d.list);
+    render();
+  }catch(e){}
+}
+async function snapSave(){
+  if(!NS.pulled)return;
+  try{
+    const data={state:S,recipes:ui.recipes,ns:{map:NS.map,last:NS.last,ph:NS.ph},list:(window.MochiList&&MochiList.snapshot&&MochiList.snapshot())||{}};
+    const text=JSON.stringify(data);if(text===snapLast)return;
+    await nsCall('snap-put',{data});snapLast=text;
+  }catch(e){}
+}
 async function nsStart(){
   try{
     const c=window.claude;if(!c||!c.use)return;
     const m=await c.use('mcp');if(!m)return;
     NS.mcp=m;
     const pull=async()=>{const ch=await nsPull();await nsPush();if(ch){const ae=document.activeElement;if(!ae||ae===document.body||!$('#view').contains(ae))render()}};
+    await snapRestore();
     await nsRun(pull);
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')nsRun(pull)});
   }catch(e){}

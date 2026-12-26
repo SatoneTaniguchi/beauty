@@ -161,6 +161,18 @@ async function addThumbs(env, rows) {
   }
 }
 const TOOLS = {
+  /* アプリのデータの控え(元のデータは Notion)。空になった端末がすぐ表示するために使う */
+  async 'snap-get'(env) {
+    if (!env.IMG) return { unset: true };
+    return { data: await env.IMG.get('s/app', 'json') };
+  },
+  async 'snap-put'(env, { data }) {
+    if (!env.IMG) return { unset: true };
+    const text = JSON.stringify(data || null);
+    if (!data || !data.state || text.length > 3e6) throw fail(400, '控えが不正です');
+    await env.IMG.put('s/app', text);
+    return {};
+  },
   /* 縮める前の画像を渡す(ブラウザからは直接読めないお店や Notion の画像のため) */
   async 'thumb-source'(env, { page_id, noLink }) {
     if (!env.IMG) return { unset: true };
