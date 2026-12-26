@@ -1,0 +1,114 @@
+/* mochimono-api : 持ち物アプリと Notion の中継(Cloudflare Worker)
+   Secret を2つ登録する(コードには書かない)
+     NOTION_SECRET … Notion インテグレーションのシークレット(「持ち物チェック」ページに接続する)
+     APP_TOKEN     … 合言葉(長めの文字列)。未登録のあいだは何も受け付けない */
+const ORIGIN = 'https://satonetaniguchi.github.io';
+const SOURCES = [ // 「持ち物チェック」の8つの表だけを扱う
+  '43d61552-809a-8195-b410-000ba51c89bb', '43d61552-809a-8169-839e-000bef9e2408',
+  '43d61552-809a-815b-ba01-000b046d8812', '43d61552-809a-8134-a28b-000b65822a37',
+  '43d61552-809a-81de-bbf0-000b4ef60dcb', '43d61552-809a-8186-9975-000bdc928f03',
+  '43d61552-809a-81d9-a739-000b73a91985', '43d61552-809a-81b6-a427-000b8d704b54',
+];
+const CORS = {
+  'Access-Control-Allow-Origin': ORIGIN,
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, x-app-token',
+};
+const reply = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+const fail = (status, msg) => Object.assign(new Error(msg), { status });
+
+async function notion(env, method, path, body) {
+  for (let i = 0; ; i++) {
+    const r = await fetch('https://api.notion.com/v1' + path, {
+      method,
+      headers: { Authorization: 'Bearer ' + env.NOTION_SECRET, 'Notion-Version': '2025-09-03', 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body),
+    });
+    if (r.status === 429 && i < 2) { await new Promise(s => setTimeout(s, 1000 * (+r.headers.get('retry-after') || 1))); continue; }
+    const j = await r.json();
+    if (!r.ok) throw fail(502, 'Notion: ' + (j.message || r.status));
+    return j;
+  }
+}
+const source = id => { if (!SOURCES.includes(id)) throw fail(403, 'この表は扱えません'); return id; };
+const plain = a => (a || []).map(t => t.plain_text).join('');
+function row(page) {
+  const o = { url: page.url };
+  for (const [name, p] of Object.entries(page.properties)) {
+    if (p.type === 'title' || p.type === 'rich_text') o[name] = plain(p[p.type]);
+    else if (p.type === 'select') o[name] = p.select ? p.select.name : null;
+    else if (p.type === 'number') o[name] = p.number;
+    else if (p.type === 'url') o[name] = p.url;
+    else if (p.type === 'checkbox') o[name] = p.checkbox ? '__YES__' : '__NO__';
+    else if (p.type === 'date') o['date:' + name + ':start'] = p.date ? p.date.start : null;
+    else if (p.type === 'files') o[name] = p.files.map(f => f.name);
+  }
+  return o;
+}
+const chunks = s => { const a = []; for (let i = 0; i < s.length; i += 2000) a.push({ text: { content: s.slice(i, i + 2000) } }); return a; };
+async function properties(env, id, values) {
+  const schema = (await notion(env, 'GET', '/data_sources/' + id)).properties;
+  const out = {};
+  for (const [key, v] of Object.entries(values)) {
+    const name = key.startsWith('date:') ? key.split(':')[1] : key.replace(/^userDefined:/, '');
+    const type = schema[name] && schema[name].type;
+    const empty = v === null || v === undefined || v === '';
+    if (type === 'title' || type === 'rich_text') out[name] = { [type]: empty ? [] : chunks(String(v)) };
+    else if (type === 'select') out[name] = { select: empty ? null : { name: String(v) } };
+    else if (type === 'number') out[name] = { number: empty ? null : Number(v) };
+    else if (type === 'url') out[name] = { url: empty ? null : String(v) };
+    else if (type === 'checkbox') out[name] = { checkbox: v === '__YES__' };
+    else if (type === 'date') out[name] = { date: empty ? null : { start: v } };
+  }
+  return out;
+}
+async function sourceOfPage(env, pageId) {
+  if (!/^[0-9a-f-]{32,36}$/.test(pageId)) throw fail(400, 'ID が不正です');
+  const page = await notion(env, 'GET', '/pages/' + pageId);
+  return source(page.parent && page.parent.data_source_id);
+}
+const TOOLS = {
+  async 'notion-query-data-sources'(env, { data }) {
+    const id = source(data.data_source_url.replace('collection://', ''));
+    const j = await notion(env, 'POST', `/data_sources/${id}/query`, { page_size: 100, start_cursor: data.start_cursor });
+    return { results: j.results.map(row), has_more: j.has_more, next_cursor: j.next_cursor };
+  },
+  async 'notion-create-pages'(env, { parent, pages }) {
+    const id = source(parent.data_source_id), done = [];
+    if (pages.length > 20) throw fail(400, '一度に作れるのは20件までです');
+    for (const p of pages) {
+      const r = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: id }, properties: await properties(env, id, p.properties) });
+      done.push({ id: r.id, url: r.url, properties: { アプリID: p.properties['アプリID'] } });
+    }
+    return { pages: done };
+  },
+  async 'notion-update-page'(env, input) {
+    const id = await sourceOfPage(env, input.page_id);
+    await notion(env, 'PATCH', '/pages/' + input.page_id, { properties: await properties(env, id, input.properties) });
+    return {};
+  },
+  async 'notion-delete-pages'(env, { page_ids }) {
+    if (page_ids.length > 20) throw fail(400, '一度に消せるのは20件までです');
+    for (const p of page_ids) {
+      await sourceOfPage(env, p);
+      await notion(env, 'PATCH', '/pages/' + p, { in_trash: true }); // ゴミ箱へ(Notion から戻せる)
+    }
+    return {};
+  },
+};
+
+export default {
+  async fetch(req, env) {
+    if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+    if (req.method !== 'POST') return reply({ error: 'POST only' }, 405);
+    if (!env.APP_TOKEN || !env.NOTION_SECRET) return reply({ error: 'Secret が未登録です' }, 503);
+    if (decodeURIComponent(req.headers.get('x-app-token') || '') !== env.APP_TOKEN) return reply({ error: '合言葉が違います' }, 401);
+    try {
+      const { tool, input } = await req.json();
+      if (!Object.hasOwn(TOOLS, tool)) return reply({ error: 'unknown tool' }, 400);
+      return reply(await TOOLS[tool](env, input));
+    } catch (e) {
+      return reply({ error: e.message }, e.status || 500);
+    }
+  },
+};
