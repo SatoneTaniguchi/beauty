@@ -219,6 +219,9 @@
   }
   /* コスメ・スキンケア・ヘアボディだけに、成分の欄を出す */
   const ingH=r=>window.MochiCosme&&[3,4,5].includes(big(r))?`<span class="lbl">成分</span><textarea class="ml-q ml-memo" data-ming="${esc(r.id)}" rows="3" placeholder="全成分を貼り付ける(箱の写真から文字をコピー)" aria-label="全成分">${esc(r.ingredients||'')}</textarea>${MochiCosme.html(r.ingredients)}`:'';
+  /* 比較サイトの評価。1行に「サイト名 点数 URL」 */
+  const extH=r=>{const l=String(r.ext||'').split('\n').map(x=>x.trim().match(/^(.+?)\s+(https:\/\/\S+)$/)).filter(Boolean);
+    return l.length?`<span class="lbl">比較サイトの評価</span><div class="ml-links">${l.map(m=>`<a class="nslink" href="${esc(m[2])}" target="_blank" rel="noopener noreferrer">${esc(m[1])}</a>`).join('')}</div>`:''};
   function itemH(r){
     const on=sel===r.id;
     let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" aria-expanded="${on}">${pic(r)}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span></button>`;
@@ -228,6 +231,7 @@
       const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':''].filter(Boolean).join(' ・ ');
       h+=`<div class="ml-panel">${bigPic(src(r))}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}`;
       if(r.status!=='欲しい！')h+=rateH(r);
+      h+=extH(r);
       h+=ingH(r);
       if(r.status==='持ち物リスト'){
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
