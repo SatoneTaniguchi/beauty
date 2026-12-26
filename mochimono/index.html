@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="持ち物管理">
+<title>持ち物管理</title>
+<style>
+:root{--bg:#f7f8f6;--ink:#2c302c;--sub:#777f77;--line:#dfe4dd;--accent:#3f7d5c;--tint:#eef3ee}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;font-size:15px}
+main{max-width:520px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px 40px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:20px}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+#view-stock{display:flex;flex-direction:column;gap:10px}
+.seg,.chips{display:flex;gap:8px;overflow-x:auto}
+.seg button{flex:1;padding:10px;border-radius:12px;border:1px solid var(--line);background:#fff}
+.seg button.on,.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip{flex-shrink:0;padding:6px 13px;border-radius:99px;border:1px solid var(--line);background:#fff;font-size:13px;cursor:pointer}
+.card,.prod{background:#fff;border:1px solid var(--line);border-radius:15px;padding:14px}
+.prod{display:flex;gap:12px;align-items:center;cursor:pointer}
+.pthumb{width:52px;height:52px;border-radius:12px;background:var(--tint);display:flex;align-items:center;justify-content:center;font-size:25px;flex-shrink:0}
+.pbody{flex:1;min-width:0}.ptop{display:flex;justify-content:space-between;gap:8px}
+.pname{font-weight:600;word-break:break-word}.pbrand,.ssub{font-size:12px;color:var(--sub)}
+.pill{font-size:11px;padding:3px 9px;border-radius:99px;height:fit-content;white-space:nowrap;background:var(--tint)}
+.pill.warn{background:#fbf0d8;color:#8a6213}.pill.bad{background:#fbe3e3;color:#a63a3f}
+.btn{width:100%;padding:13px;border-radius:13px;border:1px solid var(--accent);background:var(--accent);color:#fff}
+.btn.ghost{background:#fff;color:var(--accent)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:flex-end;justify-content:center}
+.overlay.show{display:flex}
+.sheet{background:#fff;width:100%;max-width:520px;max-height:90vh;overflow-y:auto;border-radius:22px 22px 0 0;padding:20px 18px 32px}
+.stitle{font-size:17px;font-weight:700;margin-bottom:14px}
+.field{margin-bottom:14px}.field label{display:block;font-size:12px;color:var(--sub);margin-bottom:6px}
+.field input{width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--tint)}
+#toast{display:none;position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:99px;font-size:13px;white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+  <h1>持ち物管理</h1>
+  <div class="seg" id="stock-seg">
+    <button class="on" onclick="setStockView('fridge',this)">🧊 冷蔵庫</button>
+    <button onclick="setStockView('items',this)">📦 持ち物</button>
+  </div>
+  <div id="view-stock"></div>
+  <div class="ssub">この端末のブラウザに保存されます</div>
+</main>
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeSheet()"><div class="sheet" id="sheet"></div></div>
+<div id="toast"></div>
+<script>
+const KEY='mochimono-v1';
+let state={fridge:[],items:[]};
+try{state=Object.assign(state,JSON.parse(localStorage.getItem(KEY)||'{}'));}catch(e){}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(state));return true;}catch(e){return false;}}
+function openSheet(html){document.getElementById('sheet').innerHTML=html;document.getElementById('overlay').classList.add('show');}
+function closeSheet(){document.getElementById('overlay').classList.remove('show');}
+let toastTimer;
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',2500);}
+/* 持ち物管理：冷蔵庫と持ち物 */
+const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const thumb=(img,emo)=>img?`<img src="${h(img)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`:h(emo);
+
+/* ---- 画像：検索して候補から選ぶ／自分の写真 ---- */
+let pickedImg='', picHits=[];
+function picField(){
+  return `<div class="field"><label>画像</label>
+    <div id="pic-now" style="margin-bottom:8px">${picNow()}</div>
+    <div style="display:flex;gap:8px">
+      <button class="btn ghost sm" onclick="findPics()">🔍 画像をさがす</button>
+      <button class="btn ghost sm" onclick="document.getElementById('pic-file').click()">📷 自分の写真</button>
+    </div>
+    <input type="file" accept="image/*" id="pic-file" style="display:none" onchange="onPicFile(event)">
+    <div id="pic-hits" style="display:flex;gap:8px;margin-top:8px"></div></div>`;
+}
+function picNow(){return pickedImg?`<img src="${h(pickedImg)}" alt="" style="width:80px;height:80px;object-fit:cover;border-radius:13px">`:'<span class="ssub">まだありません</span>';}
+function setPic(url){pickedImg=url;document.getElementById('pic-now').innerHTML=picNow();}
+async function findPics(){
+  const name=document.getElementById('st-name').value.trim();
+  if(!name){toast('先に名前かバーコード番号を入れてください');return;}
+  const box=document.getElementById('pic-hits'); box.textContent='検索中…';
+  const food=stockView==='fridge';
+  const host=food?'world.openfoodfacts.org':'world.openbeautyfacts.org';
+  const hosts=food?[host]:['world.openbeautyfacts.org','world.openfoodfacts.org'];
+  try{
+    let found=[];
+    for(const hs of hosts){
+      const url=/^\d{8,14}$/.test(name)
+        ?`https://${hs}/api/v2/product/${name}.json?fields=product_name,image_front_small_url`
+        :`https://${hs}/cgi/search.pl?search_terms=${encodeURIComponent(name)}&search_simple=1&action=process&json=1&page_size=12&fields=product_name,image_front_small_url`;
+      const j=await (await fetch(url)).json();
+      found=found.concat(j.products||(j.product?[j.product]:[]));
+    }
+    picHits=found.filter(p=>p.image_front_small_url).slice(0,3);
+    box.innerHTML=picHits.length?picHits.map((p,i)=>`<button type="button" onclick="setPic(picHits[${i}].image_front_small_url)" style="width:30%;border:1px solid var(--line2);border-radius:13px;background:#fff;padding:5px">
+      <img src="${h(p.image_front_small_url)}" alt="" style="width:100%;height:72px;object-fit:contain"><div style="font-size:10px;line-height:1.3">${h(p.product_name)}</div></button>`).join('')
+      :'<span class="ssub">見つかりませんでした。自分の写真を使えます。</span>';
+  }catch(e){box.innerHTML='<span class="ssub">検索できませんでした。時間をおくか、自分の写真を使ってください。</span>';}
+}
+function onPicFile(ev){
+  const f=ev.target.files[0]; if(!f)return;
+  const img=new Image(), url=URL.createObjectURL(f);
+  img.onload=()=>{ // 保存容量を抑えるため縮小
+    const k=Math.min(1,240/Math.max(img.width,img.height)), c=document.createElement('canvas');
+    c.width=Math.round(img.width*k); c.height=Math.round(img.height*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
+    setPic(c.toDataURL('image/jpeg',.75));
+  };
+  img.onerror=()=>{URL.revokeObjectURL(url);toast('この画像は読み込めませんでした');};
+  img.src=url;
+}
+
+/* ---- 冷蔵庫・持ち物 ---- */
+const STOCK={
+  fridge:{title:'食材',emo:'🥕',places:['冷蔵','冷凍','野菜室','常温']},
+  items:{title:'持ち物',emo:'📦',places:['衣類','バッグ・小物','家電','日用品','その他']}
+};
+let stockView='fridge', stockPlace='all', stockEdit=null, stockSel='';
+function setStockView(v,el){
+  stockView=v; stockPlace='all';
+  document.querySelectorAll('#stock-seg button').forEach(b=>b.classList.remove('on')); el.classList.add('on');
+  renderStock();
+}
+const daysLeft=d=>{const n=new Date();n.setHours(0,0,0,0);return Math.round((new Date(d+'T00:00:00')-n)/86400000);};
+function renderStock(){
+  const c=STOCK[stockView], all=state[stockView];
+  const list=all.filter(x=>stockPlace==='all'||x.place===stockPlace)
+    .sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+  document.getElementById('view-stock').innerHTML=
+    `<div class="chips">${['all',...c.places].map(p=>`<div class="chip ${p===stockPlace?'on':''}" onclick="stockPlace='${p}';renderStock()">${p==='all'?'すべて':p}</div>`).join('')}</div>`
+    +(list.length?list.map(x=>{
+      let pill='';
+      if(x.due){const d=daysLeft(x.due);pill=`<div class="pill ${d<=3?'bad':d<=7?'warn':'good'}">${d<0?'期限切れ':d===0?'今日まで':'あと'+d+'日'}</div>`;}
+      return `<div class="prod" onclick="openStock('${x.id}')"><div class="pthumb">${thumb(x.img,c.emo)}</div><div class="pbody">
+        <div class="ptop"><div><div class="pname">${h(x.name)}</div><div class="pbrand">${h(x.place)} ・ ${x.qty}個${x.note?' ・ '+h(x.note):''}</div></div>${pill}</div></div></div>`;}).join('')
+      :`<div class="card flat" style="text-align:center;color:var(--faint);font-size:13px">まだ登録がありません</div>`)
+    +`<button class="btn ghost sm" onclick="openStock()">＋ ${c.title}を追加</button>`;
+}
+function openStock(id){
+  const c=STOCK[stockView], x=state[stockView].find(i=>i.id===id)||{};
+  stockEdit=x.id||null; pickedImg=x.img||''; stockSel=x.place||(stockPlace!=='all'?stockPlace:c.places[0]);
+  openSheet(`<div class="stitle">${c.title}を${stockEdit?'編集':'追加'}</div>
+    <div class="field"><label>名前（画像さがしはバーコード番号でも可）</label><input id="st-name" value="${h(x.name)}"></div>
+    <div class="field"><label>分類</label><div class="chips" id="st-places" style="flex-wrap:wrap">${c.places.map(p=>`<div class="chip ${p===stockSel?'on':''}" onclick="pickPlace(this,'${p}')">${p}</div>`).join('')}</div></div>
+    <div class="field"><label>数</label><input id="st-qty" type="number" min="1" inputmode="numeric" value="${x.qty||1}"></div>
+    ${stockView==='fridge'
+      ?`<div class="field"><label>期限（任意）</label><input id="st-due" type="date" value="${h(x.due)}"></div>`
+      :`<div class="field"><label>置き場所・メモ（任意）</label><input id="st-note" value="${h(x.note)}"></div>`}
+    ${picField()}
+    <button class="btn" onclick="saveStock()">✓ 保存する</button>
+    ${stockEdit?'<button class="btn ghost sm" style="margin-top:8px" onclick="deleteStock()">削除</button>':''}`);
+}
+function pickPlace(el,p){stockSel=p;document.querySelectorAll('#st-places .chip').forEach(c=>c.classList.remove('on'));el.classList.add('on');}
+function saveStock(){
+  const val=id=>(document.getElementById(id)||{}).value||'';
+  const name=val('st-name').trim(); if(!name){toast('名前を入れてください');return;}
+  const item={id:stockEdit||'s'+Date.now().toString(36),name,place:stockSel,qty:Math.max(1,parseInt(val('st-qty'))||1),due:val('st-due'),note:val('st-note').trim(),img:pickedImg};
+  const list=state[stockView], i=list.findIndex(x=>x.id===item.id);
+  if(i<0)list.push(item);else list[i]=item;
+  stockPlace='all'; const ok=persist(); closeSheet(); renderStock(); toast(ok?'✓ 保存しました':'保存できませんでした。容量がいっぱいかもしれません');
+}
+function deleteStock(){
+  if(!confirm('削除しますか？'))return;
+  state[stockView]=state[stockView].filter(x=>x.id!==stockEdit);
+  persist(); closeSheet(); renderStock();
+}
+renderStock();
+</script>
+</body>
+</html>
