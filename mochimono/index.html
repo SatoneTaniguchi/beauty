@@ -1298,7 +1298,7 @@ function starterChips(){
   return `<div class="card"><h2>よくある持ち物から追加</h2><div class="chips">${rest.map(([s,k])=>`<button class="chip" data-act="starter" data-k="${k}">+ ${esc(s[0])}</button>`).join('')}</div></div>`;
 }
 function catPills(){
-  return `<div class="fcats multi cattabs" role="group" aria-label="持ち物の種類">${[['all','すべて'],['makeup','メイク'],['skin','スキンケア'],['hair','ヘア・ボディ'],['clothes','服'],['kitchen','キッチン用品'],['daily','日用品'],['home','家具・家電'],['want','欲しい物'],['carry','確認']].map(([k,l])=>`<button data-act="icat" data-c="${k}" aria-pressed="${ui.cat===k}">${l}</button>`).join('')}</div>`;
+  return `<div class="fcats multi cattabs" role="group" aria-label="持ち物の種類">${[['all','すべて'],['makeup','メイク'],['skin','スキン・ヘア'],['clothes','服'],['kitchen','キッチン用品'],['daily','日用品'],['home','家具・家電'],['want','欲しい物'],['carry','確認']].map(([k,l])=>`<button data-act="icat" data-c="${k}" aria-pressed="${ui.cat===k}">${l}</button>`).join('')}</div>`;
 }
 function itemTabs(){
   return catPills()+`<div class="subtabs" role="group" aria-label="持ち物の画面">${[['check','確認'],['edit','編集'],['loss','損失']].map(([k,l])=>`<button data-act="mode" data-m="${k}" aria-pressed="${ui.mode===k}">${l}</button>`).join('')}</div>`;

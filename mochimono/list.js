@@ -51,14 +51,14 @@
   const statusOf=k=>k==='want'?'欲しい！':past?'捨てた':'持ち物リスト';
   const nameOf=r=>(r.short||r.name||'').trim()||'(名前なし)';
   /* タブと大分類の番号。'all' はすべて */
-  const CATS={makeup:3,skin:4,hair:5,clothes:6,kitchen:2,daily:7,home:8};
-  const TITLE={all:'持ち物',makeup:'メイク',skin:'スキンケア',hair:'ヘア・ボディ',clothes:'服',kitchen:'キッチン用品',daily:'日用品',home:'家具・家電',want:'欲しい物'};
-  const hasFreq=k=>k==='makeup'||k==='skin'||k==='hair';
+  const CATS={makeup:[3],skin:[4,5],clothes:[6],kitchen:[2],daily:[7],home:[8]};
+  const TITLE={all:'持ち物',makeup:'メイク',skin:'スキン・ヘア',clothes:'服',kitchen:'キッチン用品',daily:'日用品',home:'家具・家電',want:'欲しい物'};
+  const hasFreq=k=>k==='makeup'||k==='skin';
   const big=r=>Number(String(r.cat||'9')[0])||9;
   const subName=r=>String(r.cat||'').split('｜')[1]||'その他';
   function rowsFor(k){
     let rows=((data[statusOf(k)]||{}).rows||[]);
-    if(CATS[k])rows=rows.filter(r=>big(r)===CATS[k]);
+    if(CATS[k])rows=rows.filter(r=>CATS[k].includes(big(r)));
     if(k==='all'&&!past)rows=rows.filter(r=>big(r)!==1); /* 食べものは食材タブに出す */
     if(freq&&hasFreq(k))rows=rows.filter(r=>(r.freq||'未設定')===freq);
     if(q){const n=q.toLowerCase();rows=rows.filter(r=>(r.name+' '+brandOf(r)+' '+r.cat+' '+r.places.join(' ')).toLowerCase().includes(n))}
@@ -266,7 +266,7 @@
     return h+[...m.keys()].sort().map(b=>{const l=m.get(b);return group(k+b,BIG[b],l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))}).join('');
   }
   function addForm(){
-    const def={makeup:'メイク用品',clothes:'洋服',skin:'バス用品',hair:'バス用品',kitchen:'キッチン',daily:'日用品',home:'インテリア'}[cur]||'';
+    const def={makeup:'メイク用品',clothes:'洋服',skin:'バス用品',kitchen:'キッチン',daily:'日用品',home:'インテリア'}[cur]||'';
     const opts=Object.entries(SUBS).map(([t,l])=>`<optgroup label="${t}">${l.map(x=>`<option value="${t}|${x}">${x}</option>`).join('')}</optgroup>`).join('');
     return `<div class="card ml-add"><div class="field"><label for="ml-name">名前</label><input type="text" id="ml-name" autocomplete="off"></div>
       <div class="field"><label for="ml-sub">種類</label><select id="ml-sub"><option value="">あとで決める</option>${def?opts.replace(`value="${def}|`,`selected value="${def}|`):opts}</select></div>
