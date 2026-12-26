@@ -218,7 +218,7 @@
     return n.trim()||nameOf(r);
   }
   /* コスメ・スキンケア・ヘアボディだけに、成分の欄を出す */
-  const ingH=r=>window.MochiCosme&&[3,4,5].includes(big(r))?`<span class="lbl">成分</span><textarea class="ml-q ml-memo" data-ming="${esc(r.id)}" rows="3" placeholder="全成分を貼り付ける(箱の写真から文字をコピー)" aria-label="全成分">${esc(r.ingredients||'')}</textarea>${MochiCosme.html(r.ingredients)}`:'';
+  const ingH=r=>window.MochiCosme&&[3,4,5].includes(big(r))?`<span class="lbl">成分</span><textarea class="ml-q ml-memo" data-ming="${esc(r.id)}" rows="2" placeholder="全成分を貼り付ける(箱の写真から文字をコピー)" aria-label="全成分">${esc(r.ingredients||'')}</textarea>${MochiCosme.html(r.ingredients)}`:'';
   /* 比較サイトの評価。1行に「サイト名 点数 URL」 */
   const extH=r=>{const l=String(r.ext||'').split('\n').map(x=>x.trim().match(/^(.+?)\s+(https:\/\/\S+)$/)).filter(Boolean);
     return l.length?`<span class="lbl">比較サイトの評価</span><div class="ml-links">${l.map(m=>`<a class="nslink" href="${esc(m[2])}" target="_blank" rel="noopener noreferrer">${esc(m[1])}</a>`).join('')}</div>`:''};
@@ -232,7 +232,6 @@
       h+=`<div class="ml-panel">${bigPic(src(r))}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}`;
       if(r.status!=='欲しい！')h+=rateH(r);
       h+=extH(r);
-      h+=ingH(r);
       if(r.status==='持ち物リスト'){
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
         <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>
@@ -240,7 +239,7 @@
       }else if(r.status==='捨てた')h+=`<button class="btn primary" data-mact="repeat" data-id="${esc(r.id)}"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3"/><path d="M4 12V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v3a3 3 0 0 1-3 3H4"/></svg> リピート(持ち物に戻す)</button>`;
       else h+=`<div class="two"><button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button><button class="btn small" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">やめた(過去へ)</button></div>`;
       h+=`<button class="btn small" data-mact="edit" data-id="${esc(r.id)}">画像・内容を編集</button>`;
-      h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div></div>`;
+      h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div>${ingH(r)?`<div class="ml-ing">${ingH(r)}</div>`:''}</div>`;
     }
     return h;
   }
