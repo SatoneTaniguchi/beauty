@@ -88,10 +88,12 @@
   function pump(){while(running<3&&queue.size&&token())fetchImgs()}
   async function fetchImgs(){
     running++;
-    const ids=[...queue].slice(0,8);ids.forEach(i=>{queue.delete(i);inflight.add(i)});
+    const ids=[...queue].slice(0,5);ids.forEach(i=>{queue.delete(i);inflight.add(i)});
     try{
       const items=ids.map(id=>{const r=find(id);return {id,link:r&&!(imgs[id]&&imgs[id].skip)?r.link:''}});
-      const j=await api('list-images',{items});
+      /* ids は更新前の中継サーバー向け。お店の商品ページがある物だけを頼む */
+      const old=items.filter(x=>/^https?:\/\/[^/]*(amazon\.co\.jp|shopping\.yahoo\.co\.jp|lohaco\.yahoo\.co\.jp|rakuten\.co\.jp|lipscosme\.com|cosme\.(net|com)|muji\.com|daisonet\.com|shein\.com|ikea\.com|zozo\.jp)[/?]/.test(x.link||'')).map(x=>x.id);
+      const j=await api('list-images',{items,ids:old});
       Object.entries(j.images||{}).forEach(([id,v])=>{
         imgs[id]={u:v.u,temp:v.temp,t:Date.now()};
         const r=find(id);if(r)document.querySelectorAll(`[data-mimg="${id}"]`).forEach(el=>el.outerHTML=pic(r));
