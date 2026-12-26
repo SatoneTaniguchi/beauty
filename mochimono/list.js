@@ -1,7 +1,7 @@
 /* Notion の「want to ＆ property list」をそのまま表示・更新する画面(持ち物・メイク・洋服・欲しい物)。
    データの本体は Notion。端末には表示を速くするための写しだけを持つ。 */
 (function(){
-  const API='https://mochimono-api.fituni19taniguchi.workers.dev/', CACHE='mochimono-list', IMG='mochimono-listimg';
+  const API='https://mochimono-api.fituni19taniguchi.workers.dev/', CACHE='mochimono-list', IMG='mochimono-listimg2';
   const BIG={1:'食べもの',2:'キッチン用品',3:'メイク',4:'スキンケア',5:'ヘア・ボディ',6:'服・身につける',7:'日用品',8:'家具・家電',9:'未分類'};
   const ICON={1:'🍚',2:'🍳',3:'💄',4:'🧴',5:'🛁',6:'👗',7:'🧻',8:'🛋️',9:'📦'};
   const FREQS=['1軍','たまに','使ってない'];
@@ -17,7 +17,7 @@
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const data=read(CACHE,{});           // {状態:{rows,t}}
   let imgs=read(IMG,{});               // {ページID:{u,t,temp}}
-  const open=new Set(), loading={}, errors={};
+  const loading={}, errors={};
   let sel=null, q='', freq='', adding=false, cur='all', note='';
   const token=()=>{try{return localStorage.getItem('mochimono-token')||''}catch(e){return''}};
   async function api(tool,input){
@@ -91,11 +91,11 @@
 
   function itemH(r){
     const on=sel===r.id;
-    const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':''].filter(Boolean).join(' ・ ');
-    let h=`<div class="ml-item${on?' on':''}"><button class="ml-row" data-mact="sel" data-id="${esc(r.id)}" aria-expanded="${on}">${pic(r)}<span class="ml-txt"><span class="ml-name">${esc(nameOf(r))}</span>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}</span></button>`;
+    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" aria-expanded="${on}">${pic(r)}<span class="ml-name">${esc(nameOf(r))}</span></button>`;
     if(on){
       const link=/^https?:\/\//.test(r.link)?`<a class="nslink" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">商品ページ</a>`:'';
-      h+=`<div class="ml-panel">`;
+      const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':''].filter(Boolean).join(' ・ ');
+      h+=`<div class="ml-panel"><b class="ml-full">${esc(nameOf(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}`;
       if(r.status==='持ち物リスト'){
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
         <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>
@@ -103,13 +103,13 @@
       }else h+=`<div class="two"><button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button><button class="btn small" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">やめた(捨てたへ)</button></div>`;
       h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div></div>`;
     }
-    return h+'</div>';
+    return h;
   }
   function group(key,title,rows,inner){
-    const on=!!q||open.has(key);
-    return `<section class="ml-group"><button class="ml-head" data-mact="group" data-k="${esc(key)}" aria-expanded="${on}"><span>${esc(title)}</span><span class="num">${rows.length} ${on?'▲':'▼'}</span></button>${on?inner():''}</section>`;
+    return `<section class="ml-group"><h3 class="ml-head"><span>${esc(title)}</span><span class="num">${rows.length}</span></h3>${inner()}</section>`;
   }
   const list=rows=>rows.slice().sort((a,b)=>(a.freq==='1軍'?0:1)-(b.freq==='1軍'?0:1)||nameOf(a).localeCompare(nameOf(b),'ja')).map(itemH).join('');
+  const grid=rows=>`<div class="ml-grid">${list(rows)}</div>`;
   const bySub=rows=>{const m=new Map();rows.slice().sort((a,b)=>String(a.cat).localeCompare(String(b.cat),'ja')).forEach(r=>{const s=subName(r);if(!m.has(s))m.set(s,[]);m.get(s).push(r)});return [...m]};
   function body(k){
     const s=statusOf(k), rows=rowsFor(k);
@@ -118,9 +118,9 @@
     if(errors[s])h+=`<p class="msg bad">読み込めませんでした: ${esc(errors[s])}</p><button class="btn small" data-mact="reload">もう一度</button>`;
     if(!data[s])return h+(loading[s]?'<p class="muted">Notionから読み込み中…</p>':'');
     if(!rows.length)return h+'<p class="muted">ありません。</p>';
-    if(k==='makeup'||k==='clothes')return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>list(l))).join('');
+    if(k==='makeup'||k==='clothes')return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>grid(l))).join('');
     const m=new Map();rows.forEach(r=>{const b=big(r);if(!m.has(b))m.set(b,[]);m.get(b).push(r)});
-    return h+[...m.keys()].sort().map(b=>{const l=m.get(b);return group(k+b,ICON[b]+' '+BIG[b],l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${list(x)}`).join(''))}).join('');
+    return h+[...m.keys()].sort().map(b=>{const l=m.get(b);return group(k+b,ICON[b]+' '+BIG[b],l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))}).join('');
   }
   function addForm(){
     const def=cur==='makeup'?'メイク用品':cur==='clothes'?'洋服':'';
@@ -161,7 +161,6 @@
     const el=e.target.closest('[data-mact]');if(!el)return;
     const a=el.dataset.mact, id=el.dataset.id, v=el.dataset.v, r=id&&find(id);
     if(a==='sel'){sel=sel===id?null:id;paint()}
-    else if(a==='group'){const k=el.dataset.k;open.has(k)?open.delete(k):open.add(k);paint()}
     else if(a==='filter'){freq=v;redraw()}
     else if(a==='freq'&&r)update(r,{freq:r.freq===v?'':v});
     else if(a==='qty'&&r)update(r,{qty:Math.max(1,(r.qty==null?1:r.qty)+Number(v))});
@@ -185,18 +184,23 @@
   /* 期限切れなどで読めない画像は、取り直す */
   document.addEventListener('error',e=>{const id=e.target&&e.target.dataset&&e.target.dataset.mbroken;if(id){imgs[id]={u:'',t:Date.now()};keep(IMG,imgs);paint()}},true);
 
+  /* 画像が無い時に返る 1px の画像は、絵文字に戻す */
+  document.addEventListener('load',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.mbroken&&t.naturalWidth<=1){imgs[t.dataset.mbroken]={u:'',t:Date.now()};keep(IMG,imgs);paint()}},true);
+
   const style=document.createElement('style');
   style.textContent=`.ml-q{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);margin:6px 0}
-.ml-group{margin:8px 0}
-.ml-head{display:flex;justify-content:space-between;width:100%;font:inherit;font-weight:900;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:16px;padding:14px}
-.ml-item{border-bottom:1px solid var(--line)}
-.ml-row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;font:inherit;color:var(--ink);background:none;border:0;padding:8px 4px}
-.ml-pic{width:48px;height:48px;flex:none;border-radius:12px;object-fit:cover;background:var(--sunk);display:flex;align-items:center;justify-content:center;font-size:22px;overflow:hidden}
-.ml-pic .pimg{width:48px;height:48px}
-.ml-txt{display:flex;flex-direction:column;min-width:0}
-.ml-name{font-weight:700;font-size:.9rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ml-group{margin:4px 0}
+.ml-head{display:flex;justify-content:space-between;margin:12px 2px 6px;font-size:.8rem;font-weight:900;color:var(--ink)}
+.ml-group .zone-h{font-size:.75rem;margin:8px 2px 4px}
+.ml-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px 6px;grid-auto-flow:row dense}
+.ml-cell{display:flex;flex-direction:column;gap:2px;min-width:0;font:inherit;color:var(--ink);background:none;border:0;padding:0;text-align:center}
+.ml-cell.on .ml-pic{outline:2px solid var(--ink)}
+.ml-pic{width:100%;aspect-ratio:1;border-radius:10px;object-fit:cover;background:var(--sunk);display:flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden}
+.ml-pic .pimg{width:100%;height:100%}
+.ml-name{font-size:10px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
 .ml-meta{font-size:.75rem;color:var(--ink-2)}
-.ml-panel{display:flex;flex-direction:column;gap:8px;padding:4px 4px 12px}
+.ml-full{font-size:.85rem}
+.ml-panel{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--surface);border:1.5px solid var(--line);border-radius:14px}
 .ml-links{display:flex;gap:8px;flex-wrap:wrap}
 .ml-add select,.ml-add input{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}`;
   document.head.appendChild(style);

@@ -92,6 +92,30 @@ function listRow(page) {
     cover: fileUrl(page.cover),
   };
 }
+/* 商品ページから商品画像を探す(Notion のページに画像が無い時) */
+async function shopImage(link) {
+  if (!/^https?:\/\//.test(link || '')) return '';
+  try {
+    const host = new URL(link).hostname;
+    const asin = /(^|\.)amazon\.co\.jp$/.test(host) && link.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})/);
+    if (asin) return `https://images-na.ssl-images-amazon.com/images/P/${asin[1]}.09.LZZZZZZZ.jpg`;
+    if (/(^|\.)google\./.test(host)) return '';
+    const r = await fetch(link, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; mochimono/1.0)', 'Accept': 'text/html', 'Accept-Language': 'ja' }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok || !(r.headers.get('content-type') || '').includes('html') || !r.body) return '';
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let html = '';
+    while (html.length < 400000) { const { done, value } = await reader.read(); if (done) break; html += dec.decode(value, { stream: true }); }
+    reader.cancel().catch(() => {});
+    for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+      if (!/(property|name)\s*=\s*["'](og:image(:secure_url)?|twitter:image)["']/i.test(tag)) continue;
+      const m = tag.match(/content\s*=\s*["']([^"']+)["']/i);
+      if (!m) continue;
+      const u = new URL(m[1].replace(/&amp;/g, '&'), r.url || link).href.replace(/^http:/, 'https:');
+      return u;
+    }
+  } catch (e) { /* 読めないサイトは画像なし */ }
+  return '';
+}
 async function listPage(env, pageId) {
   if (!/^[0-9a-f-]{32,36}$/.test(pageId || '')) throw fail(400, 'ID が不正です');
   const page = await notion(env, 'GET', '/pages/' + pageId);
@@ -129,16 +153,16 @@ const TOOLS = {
     const r = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: LIST }, properties: props });
     return { row: listRow(await notion(env, 'GET', '/pages/' + r.id)) };
   },
-  /* ページに貼ってある最初の画像。Notion に保存した画像の URL は1時間で切れる */
+  /* ページに貼ってある最初の画像、無ければ商品ページの画像。Notion に保存した画像の URL は1時間で切れる */
   async 'list-images'(env, { ids }) {
     const out = {};
     for (const id of (Array.isArray(ids) ? ids : []).slice(0, 5)) {
       try {
-        await listPage(env, id);
+        const page = await listPage(env, id);
         const j = await notion(env, 'GET', `/blocks/${id}/children?page_size=20`);
         const b = j.results.find(x => x.type === 'image');
         const u = b ? fileUrl(b.image) : '';
-        out[id] = { u: u.startsWith('https://') ? u : '', temp: !!(b && b.image.file) };
+        out[id] = u.startsWith('https://') ? { u, temp: !!b.image.file } : { u: await shopImage(page.properties.URL && page.properties.URL.url), temp: false };
       } catch (e) { if (e.status === 403 || e.status === 400) throw e; }
     }
     return { images: out };
