@@ -1,6 +1,8 @@
 /* 持ち物の画像を自動で探す。
    ・食材と調味料: 名前と同じ Wikipedia の記事の写真を自動で付ける
-   ・メイク・洋服など: 詳細画面の「画像を探す」で候補から選ぶ(URL を貼ることもできる)
+   ・メイク・洋服: 楽天を設定すると、楽天市場の商品写真を自動で付ける
+   ・詳細画面の「画像を探す」では 楽天・Open Beauty Facts・Wikipedia の候補をまとめて選べる(URL も貼れる)
+   ・楽天の ID とキーはこの端末にだけ保存する(コードには書かない)
    画像の場所(URL)はこの端末に覚えておく。Notion の容量は使わない。 */
 (function(){
   const KEY='mochimono-img', RETRY=7*864e5;
@@ -22,10 +24,10 @@
 
   /* アプリのアイコン表示から呼ばれる。画像があれば写真、なければ元の絵 */
   const want=new Map();
-  function show(name,auto,original){
+  function show(name,food,original){
     const c=db[name];
     if(c&&c.u&&safe(c.u))return tag(c.u);
-    if(auto&&(!c||(!c.off&&Date.now()-c.t>RETRY)))ask(name);
+    if(!c||(!c.off&&Date.now()-c.t>RETRY)){if(food)ask(name);else if(rkeys())shop(name)}
     return original;
   }
   window.MochiImg={show};
@@ -67,6 +69,38 @@
     if(typeof window.mochiRender==='function'&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))window.mochiRender();
   }
 
+  /* 楽天市場の商品検索 */
+  const RKEY='mochimono-rakuten';
+  function rkeys(){try{const k=JSON.parse(localStorage.getItem(RKEY)||'null');return k&&k.id&&k.key?k:null}catch(e){return null}}
+  function setup(){
+    const id=(window.prompt('楽天のアプリID(applicationId)')||'').trim();if(!id)return false;
+    const key=(window.prompt('楽天のアクセスキー(accessKey)')||'').trim();if(!key)return false;
+    try{localStorage.setItem(RKEY,JSON.stringify({id,key}))}catch(e){return false}
+    Object.keys(db).forEach(n=>{if(!db[n].u&&!db[n].off)delete db[n]});keep();
+    return true;
+  }
+  /* 続けて呼びすぎないよう、1.2秒ずつ間をあける */
+  let line=Promise.resolve();
+  function rakuten(name,hits){
+    const k=rkeys();if(!k)return Promise.resolve([]);
+    const job=line.then(async()=>{
+      const r=await fetch('https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701?'+new URLSearchParams({applicationId:k.id,accessKey:k.key,keyword:name,hits:String(hits),imageFlag:'1',formatVersion:'2'}));
+      if(!r.ok)throw new Error('楽天 '+r.status);
+      return ((await r.json()).items||[]).map(i=>{const u=(i.mediumImageUrls||[])[0];return typeof u==='string'?u.replace(/\?_ex=\d+x\d+$/,'?_ex=200x200'):''}).filter(safe);
+    });
+    line=job.catch(()=>{}).then(()=>new Promise(s=>setTimeout(s,1200)));
+    return job;
+  }
+  const asked=new Set();let paint=null;
+  function shop(name){
+    if(asked.has(name))return;asked.add(name);
+    rakuten(name,1).then(l=>{
+      if(db[name]&&(db[name].u||db[name].off))return;
+      db[name]={u:l[0]||'',t:Date.now()};keep();
+      if(l[0]){clearTimeout(paint);paint=setTimeout(redraw,300)}
+    }).catch(()=>{});
+  }
+
   /* 候補を集める(手で選ぶ時) */
   async function facts(host,name){
     const r=await fetch(`https://${host}/cgi/search.pl?`+new URLSearchParams({search_terms:name,search_simple:'1',action:'process',json:'1',page_size:'8',fields:'image_front_small_url'}));
@@ -74,10 +108,14 @@
     return ((await r.json()).products||[]).map(p=>p.image_front_small_url).filter(safe);
   }
   async function candidates(name,food){
-    const jobs=[wiki({generator:'search',gsrsearch:name,gsrlimit:'6'}).then(q=>Object.values(q.pages||{}).sort((a,b)=>a.index-b.index).map(p=>p.thumbnail&&p.thumbnail.source).filter(safe)),
+    const jobs=[rakuten(name,8),wiki({generator:'search',gsrsearch:name,gsrlimit:'6'}).then(q=>Object.values(q.pages||{}).sort((a,b)=>a.index-b.index).map(p=>p.thumbnail&&p.thumbnail.source).filter(safe)),
       facts(food?'world.openfoodfacts.org':'world.openbeautyfacts.org',name)];
     const res=await Promise.allSettled(jobs);
-    return [...new Set(res.flatMap(x=>x.status==='fulfilled'?x.value:[]))].slice(0,10);
+    const [rk,wk,of]=res.map(x=>x.status==='fulfilled'?x.value:[]);
+    const err=res[0].status==='rejected'?'楽天の検索でエラーになりました('+res[0].reason.message+')':'';
+    /* コスメは Open Beauty Facts も前に出るよう、交互に並べる */
+    const mix=[];for(let i=0;i<8;i++)[rk,of,wk].forEach(l=>{if(l[i])mix.push(l[i])});
+    return {list:[...new Set(mix)].slice(0,12),err};
   }
 
   /* 詳細画面に「画像を探す」を足す */
@@ -99,14 +137,16 @@
     }
     async function search(b){
       b.disabled=true;b.textContent='探しています…';
-      const list=await candidates(name,food);
+      const {list,err}=await candidates(name,food);
       box.textContent='';
+      if(err){const s=document.createElement('p');s.className='muted';s.textContent=err;box.appendChild(s)}
       list.forEach(u=>{const p=document.createElement('button');p.type='button';p.className='pick';p.innerHTML=tag(u);p.onclick=e=>{e.stopPropagation();set(u)};box.appendChild(p)});
       if(!list.length){const s=document.createElement('p');s.className='muted';s.textContent='候補が見つかりませんでした。';box.appendChild(s)}
       const input=document.createElement('input');input.type='url';input.placeholder='画像のURLを貼る(https://)';
       input.onchange=()=>{if(safe(input.value.trim()))set(input.value.trim())};
       input.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')input.onchange()};
       box.appendChild(input);box.appendChild(button('やめる',start));
+      box.appendChild(button(rkeys()?'楽天の設定を変える':'楽天を設定',x=>{if(setup()){asked.clear();search(x);redraw()}}));
     }
     start();title.after(box);
   }
