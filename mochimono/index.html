@@ -473,6 +473,8 @@ input:focus{border-color:var(--pop)}
 .tile .tname{font-size:.48rem;padding-inline:1px}
 .tile .tdue{font-size:.46rem;padding:0 3px;line-height:1.45}
 .tile .tqty{top:1px;right:2px;font-size:.46rem}
+.hbtns{display:flex;gap:6px;flex:none}
+.hbtns .btn{white-space:nowrap;padding-inline:11px}
 </style>
 
 <div class="wrap">
@@ -1560,7 +1562,7 @@ function viewFood(){
   if(ui.fview==='sea')return viewSea();
   if(ui.fview==='recipe')return viewRecipes();
   const F=S.foods.filter(f=>!f.sea);
-  let h=fviewSeg()+`<div class="head2"><h2>食材 <span class="num">${F.length}</span> 点</h2><button class="btn primary small" data-act="foodAdd">+ 買った食材</button></div>`;
+  let h=fviewSeg()+`<div class="head2"><h2>食材 <span class="num">${F.length}</span> 点</h2><div class="hbtns">${F.length?'<button class="btn small" data-act="rOpen" aria-label="今あるもので何つくる?">🍳 何つくる?</button>':''}<button class="btn primary small" data-act="foodAdd">+ 買った食材</button></div></div>`;
   if(!F.length){
     h+=`<div class="card"><h2>買ってきた食材をタップで登録しましょう</h2><p class="muted">卵や牛乳などを選ぶだけで、しまう場所と期限の目安が自動で入ります。期限が近い物から目立つように並びます。</p><button class="btn primary" data-act="foodAdd">食材を追加する</button></div>`;
   }else{
@@ -1568,7 +1570,6 @@ function viewFood(){
     const urg=F.filter(f=>daysLeft(f.exp)<=2).sort((x,y)=>daysLeft(x.exp)-daysLeft(y.exp));
     h+=urg.length?`<div class="urgent"><div class="comp-h"><span>早めに使う${ex?`(期限切れ ${ex})`:''}</span><span class="num">${urg.length}</span></div><div class="tiles">${urg.map(tileH).join('')}</div></div>`
       :'<div class="fsum"><span class="fchip ok">期限が近い物はありません</span></div>';
-    h+=`<button class="rbanner" data-act="rOpen"><span class="rb-t">今あるもので何つくる?</span><span class="rb-s">期限が近い物と調味料を、AIに貼れる文章にします</span><span class="rb-go" aria-hidden="true">→</span></button>`;
   }
   if(F.length)h+='<p class="muted">ドラッグで別の場所へ移動、長押しでまとめて選べます。</p>';
   h+=`<h3 class="zone-h"><span>冷蔵庫</span></h3><section class="fridge" aria-label="冷蔵庫">${compH('fr')}${compH('fz')}</section>
