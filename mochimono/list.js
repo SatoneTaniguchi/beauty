@@ -278,6 +278,13 @@
   document.addEventListener('load',e=>{const t=e.target;if(t&&t.naturalWidth<=1)noAmazon(t)},true);
   document.addEventListener('error',e=>noAmazon(e.target),true);
 
+  /* LIPS の画像は「左に商品、右に文字」の横長なので、小さいアイコンでは商品の所だけを切り抜く */
+  document.addEventListener('load',e=>{
+    const t=e.target,id=t&&t.dataset&&t.dataset.mbroken;if(!id||t.parentNode.classList.contains('lips'))return;
+    const r=find(id);if(!r||!/^https?:\/\/[^/]*lipscosme\.com\//.test(r.link)||t.naturalWidth<t.naturalHeight*1.6)return;
+    const box=document.createElement('span');box.className='ml-pic lips';t.replaceWith(box);t.className='';box.appendChild(t);
+  },true);
+
   const style=document.createElement('style');
   style.textContent=`.ml-q{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);margin:6px 0}
 .ml-group{margin:4px 0}
@@ -288,6 +295,8 @@
 .ml-cell.on .ml-pic{outline:2px solid var(--ink)}
 .ml-pic{width:100%;aspect-ratio:1;border-radius:10px;object-fit:cover;background:var(--sunk);display:flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden}
 .ml-pic .pimg{width:100%;height:100%}
+.ml-pic.lips{display:block;background:#fff}
+.ml-pic.lips img{display:block;width:100%;height:100%;object-fit:cover;object-position:left;transform:scale(1.55) translateX(12%);transform-origin:31% 50%}
 .ml-pic.glyph{width:100%;height:auto;min-width:0;border-radius:10px;font-size:24px}
 .ml-name{font-size:10px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
 .ml-meta{font-size:.75rem;color:var(--ink-2)}
