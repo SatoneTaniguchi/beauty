@@ -62,6 +62,7 @@
   const fresh=c=>c&&Date.now()-c.t<(c.temp?50*60e3:7*864e5);
   function pic(r){
     const glyph=`<span class="ml-pic glyph" aria-hidden="true">${ICON[big(r)]}</span>`;
+    if(big(r)===1)return glyph;   // 食べ物は写真を出さない
     if(/^https:\/\//.test(r.cover||''))return `<img class="ml-pic" src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
     const c=imgs[r.id];
     if(!fresh(c))return `<span class="ml-pic glyph" data-mimg="${esc(r.id)}" aria-hidden="true">${ICON[big(r)]}</span>`;

@@ -1,8 +1,6 @@
-/* 持ち物の画像を自動で探す。
-   ・食材と調味料: 名前と同じ Wikipedia の記事の写真を自動で付ける
+/* 持ち物の画像を扱う。
+   ・食材と調味料は、写真を使わずアプリのイラストだけにする(自動の写真検索はしない)
    ・メイク・洋服: 楽天を設定すると、楽天市場の商品写真を自動で付ける
-   ・メイクは楽天の「美容・コスメ」と Open Beauty Facts、洋服は楽天の「レディースファッション」に絞って探す
-     (絞って見つからない時だけ楽天全体から探す)
    ・Yahoo!ショッピングは中継サーバー経由(サーバーに YAHOO_APPID を登録した時だけ)
    ・詳細画面の「画像を探す」で候補から選び直せる(URL も貼れる)
    ・楽天の ID とキーはこの端末にだけ保存する(コードには書かない)
@@ -12,6 +10,8 @@
   let db={};
   try{db=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){}
   const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
+  /* 以前に自動で付けた Wikipedia などの写真は消す */
+  Object.keys(db).forEach(n=>{if(/wikimedia|wikipedia|openfoodfacts/.test(db[n].u||''))delete db[n]});keep();
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const safe=u=>typeof u==='string'&&/^https:\/\//.test(u);
   const tag=u=>`<img class="pimg" src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
@@ -25,48 +25,16 @@
 .pbox input{flex:1;min-width:160px;font:inherit;font-size:16px;padding:6px 10px;border-radius:10px;border:1px solid #ccc}`;
   document.head.appendChild(style);
 
-  /* アプリのアイコン表示から呼ばれる。画像があれば写真、なければ元の絵 */
-  const want=new Map();
-  function show(name,food,original){
+  /* アプリのアイコン表示から呼ばれる。食材はいつもイラスト。ほかは画像があれば写真 */
+  function show(name,kind,original){
+    if(kind===true)return original;
     const c=db[name];
     if(c&&c.u&&safe(c.u))return tag(c.u);
-    if(!c||(!c.off&&Date.now()-c.t>RETRY)){if(food===true)ask(name);else shop(name,food)}
+    if(!c||(!c.off&&Date.now()-c.t>RETRY))shop(name,kind);
     return original;
   }
   window.MochiImg={show};
 
-  /* 食材の自動検索: まとめて1回で問い合わせる */
-  let timer=null, busy=false;
-  function ask(name){want.set(name,1);clearTimeout(timer);timer=setTimeout(run,400)}
-  const kata=s=>s.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
-  async function wiki(params){
-    const r=await fetch('https://ja.wikipedia.org/w/api.php?'+new URLSearchParams(Object.assign({action:'query',format:'json',origin:'*',prop:'pageimages',piprop:'thumbnail',pithumbsize:'200'},params)));
-    if(!r.ok)throw new Error(r.status);
-    return (await r.json()).query||{};
-  }
-  async function byTitle(titles){
-    const q=await wiki({titles:titles.join('|'),redirects:'1'}), step={};
-    (q.normalized||[]).concat(q.redirects||[]).forEach(x=>step[x.from]=x.to);
-    const pages=Object.values(q.pages||{}), out={};
-    titles.forEach(t=>{
-      let k=t;for(let i=0;i<3&&step[k];i++)k=step[k];
-      const p=pages.find(x=>x.title===k);
-      if(p&&p.thumbnail&&safe(p.thumbnail.source))out[t]=p.thumbnail.source;
-    });
-    return out;
-  }
-  async function run(){
-    if(busy)return;busy=true;
-    const names=[...want.keys()].slice(0,25);names.forEach(n=>want.delete(n));
-    try{
-      const titles=[...new Set(names.flatMap(n=>[n,kata(n)]).filter(t=>!/[|#<>\[\]{}]/.test(t)))];
-      const hit=titles.length?await byTitle(titles):{};
-      let found=false;
-      names.forEach(n=>{if(db[n]&&(db[n].u||db[n].off))return;const u=hit[n]||hit[kata(n)]||'';db[n]={u,t:Date.now()};if(u)found=true});
-      keep();if(found)redraw();
-    }catch(e){ /* つながらない時は次に表示した時にまた探す */ }
-    busy=false;if(want.size)run();
-  }
   function redraw(){
     const a=document.activeElement;
     if(typeof window.mochiRender==='function'&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))window.mochiRender();
@@ -139,12 +107,10 @@
     if(!r.ok)return [];
     return ((await r.json()).products||[]).map(p=>p.image_front_small_url).filter(safe);
   }
-  /* kind: 'food' / 'makeup' / 'clothes'。種類ごとに合う検索先だけを使う */
+  /* kind: 'makeup' / 'clothes'。種類ごとに合う検索先だけを使う */
   async function candidates(name,kind){
-    const pages=()=>wiki({generator:'search',gsrsearch:name,gsrlimit:'6'}).then(q=>Object.values(q.pages||{}).sort((a,b)=>a.index-b.index).map(p=>p.thumbnail&&p.thumbnail.source).filter(safe));
     const jobs=[rakuten(name,8,kind),yahoo(name,8,kind),
-      kind==='food'?facts('world.openfoodfacts.org',name):kind==='makeup'?facts('world.openbeautyfacts.org',name):Promise.resolve([]),
-      kind==='food'?pages():Promise.resolve([])];
+      kind==='makeup'?facts('world.openbeautyfacts.org',name):Promise.resolve([])];
     const res=await Promise.allSettled(jobs);
     const lists=res.map(x=>x.status==='fulfilled'?x.value:[]);
     const err=res.slice(0,2).filter(x=>x.status==='rejected').map(x=>x.reason.message+' の検索でエラーになりました').join(' / ');
@@ -153,13 +119,12 @@
     const mix=[];for(let i=0;i<8;i++)lists.forEach(l=>{if(l[i])mix.push(l[i])});
     return {list:[...new Set(mix)].slice(0,12),err,keys:!!rkeys()||fromYahoo,fromYahoo};
   }
-  function kindOf(name,food){
-    if(food)return 'food';
+  function kindOf(name){
     try{const g=(JSON.parse(localStorage.getItem('mochimono-app')||'{}').goods||[]).find(x=>x.name===name);return g&&g.kind==='makeup'?'makeup':'clothes'}catch(e){return 'clothes'}
   }
 
   /* 詳細画面に「画像を探す」を足す */
-  function addBox(body,food){
+  function addBox(body){
     if(body.querySelector('.pbox'))return;
     const title=body.querySelector('.fd-title'), h=title&&title.querySelector('h2');
     if(!h)return;
@@ -177,7 +142,7 @@
     }
     async function search(b){
       b.disabled=true;b.textContent='探しています…';
-      const {list,err,keys,fromYahoo}=await candidates(name,kindOf(name,food));
+      const {list,err,keys,fromYahoo}=await candidates(name,kindOf(name));
       box.textContent='';
       if(err){const s=document.createElement('p');s.className='muted';s.textContent=err;box.appendChild(s)}
       list.forEach(u=>{const p=document.createElement('button');p.type='button';p.className='pick';p.innerHTML=tag(u);p.onclick=e=>{e.stopPropagation();set(u)};box.appendChild(p)});
@@ -191,9 +156,9 @@
     }
     start();title.after(box);
   }
-  document.addEventListener('DOMContentLoaded',()=>[['fd-body',true],['gd-body',false]].forEach(([id,food])=>{
+  document.addEventListener('DOMContentLoaded',()=>['gd-body'].forEach(id=>{
     const body=document.getElementById(id);
-    if(body)new MutationObserver(()=>addBox(body,food)).observe(body,{childList:true});
+    if(body)new MutationObserver(()=>addBox(body)).observe(body,{childList:true});
   }));
   /* Yahoo の画像を使う時はクレジットを表示する */
   function credit(){
