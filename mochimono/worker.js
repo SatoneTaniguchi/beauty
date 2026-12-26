@@ -91,6 +91,9 @@ function listRow(page) {
     price: p['価格'] ? p['価格'].number : null,
     link: (p.URL && p.URL.url) || '',
     cover: fileUrl(page.cover),
+    rating: ((p['評価'] && p['評価'].select && p['評価'].select.name) || '').length,
+    memo: plain(p['感想'] && p['感想'].rich_text),
+    brand: plain(p['ブランド'] && p['ブランド'].rich_text),
   };
 }
 /* 写真を取ってくるのは、お店とブランドの商品ページだけ */
@@ -210,12 +213,14 @@ const TOOLS = {
     try { await addThumbs(env, rows); } catch (e) { /* 小さい画像が使えなくても一覧は返す */ }
     return { results: rows, has_more: j.has_more, next_cursor: j.next_cursor };
   },
-  async 'list-update'(env, { page_id, status, freq, qty }) {
+  async 'list-update'(env, { page_id, status, freq, qty, rating, memo }) {
     await listPage(env, page_id);
     const props = {};
     if (status !== undefined) { if (!STATUSES.includes(status)) throw fail(400, '状態が不正です'); props['ステータス'] = { status: { name: status } }; }
     if (freq !== undefined) { if (freq && !FREQS.includes(freq)) throw fail(400, '使用頻度が不正です'); props['使用頻度'] = { select: freq ? { name: freq } : null }; }
     if (qty !== undefined) props['個数'] = { number: Math.max(0, Math.min(999, Math.round(Number(qty)) || 0)) };
+    if (rating !== undefined) { const n = Math.max(0, Math.min(5, Math.round(Number(rating)) || 0)); props['評価'] = { select: n ? { name: '♡'.repeat(n) } : null }; }
+    if (memo !== undefined) props['感想'] = { rich_text: chunks(String(memo).slice(0, 2000)) };
     await notion(env, 'PATCH', '/pages/' + page_id, { properties: props });
     return {};
   },
@@ -236,7 +241,7 @@ const TOOLS = {
     return { row: listRow(await notion(env, 'GET', '/pages/' + r.id)) };
   },
   /* 内容と画像の編集。写真は Notion に保存して、ページのカバー画像にする */
-  async 'list-edit'(env, { page_id, name, type, sub, places, price, url, photo, imageUrl, removeImage }) {
+  async 'list-edit'(env, { page_id, brand, name, type, sub, places, price, url, photo, imageUrl, removeImage }) {
     await listPage(env, page_id);
     const props = {}, body = {};
     if (name !== undefined) {
@@ -250,6 +255,7 @@ const TOOLS = {
       props['種類'] = { select: { name: type } };
       props[SUBS[type]] = { select: { name: sub } };
     }
+    if (brand !== undefined) props['ブランド'] = { rich_text: chunks(String(brand).trim().slice(0, 100)) };
     if (Array.isArray(places)) props['保管場所'] = { multi_select: places.map(x => String(x).trim().slice(0, 100)).filter(Boolean).slice(0, 10).map(x => ({ name: x })) };
     if (price !== undefined) props['価格'] = { number: price === null || price === '' ? null : Math.max(0, Math.round(Number(price)) || 0) };
     if (url !== undefined) {

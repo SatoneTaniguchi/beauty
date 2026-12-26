@@ -57,7 +57,7 @@
     if(k==='makeup')rows=rows.filter(r=>big(r)===3);
     if(k==='clothes')rows=rows.filter(r=>big(r)===6);
     if(freq&&k==='makeup')rows=rows.filter(r=>(r.freq||'未設定')===freq);
-    if(q){const n=q.toLowerCase();rows=rows.filter(r=>(r.name+' '+r.cat+' '+r.places.join(' ')).toLowerCase().includes(n))}
+    if(q){const n=q.toLowerCase();rows=rows.filter(r=>(r.name+' '+brandOf(r)+' '+r.cat+' '+r.places.join(' ')).toLowerCase().includes(n))}
     return rows;
   }
 
@@ -165,6 +165,7 @@
       ${f('imageUrl','または画像のURL','url')}
       ${r.cover&&!draft.removeImage?`<button class="btn small" data-mact="noimg">付けた画像を外す</button>`:''}
       ${f('name','名前','text')}
+      ${f('brand','ブランド','text')}
       <div class="field"><label for="ml-e-kind">種類(いま: ${esc(subName(r))})</label><select id="ml-e-kind" data-mf="kind"><option value="">変えない</option>${typeOptions()}</select></div>
       ${f('places','保管場所(複数は「、」で区切る)','text')}
       ${f('price','価格','number',' inputmode="numeric" min="0"')}
@@ -172,7 +173,7 @@
       ${note?`<p class="msg bad">${esc(note)}</p>`:''}
       <div class="two"><button class="btn" data-mact="cancel"${saving?' disabled':''}>やめる</button><button class="btn primary" data-mact="apply" data-id="${esc(r.id)}"${saving?' disabled':''}>${saving?'保存中…':'保存する'}</button></div></div>`;
   }
-  const startDraft=r=>({id:r.id,name:r.name,kind:'',places:r.places.join('、'),price:r.price==null?'':String(r.price),url:r.link,imageUrl:'',photo:'',removeImage:false});
+  const startDraft=r=>({id:r.id,name:r.name,brand:r.brand||'',kind:'',places:r.places.join('、'),price:r.price==null?'':String(r.price),url:r.link,imageUrl:'',photo:'',removeImage:false});
   /* 写真は長い辺 1200px の JPEG に縮めて送る */
   function shrink(file){
     return new Promise((ok,ng)=>{
@@ -185,7 +186,7 @@
   }
   async function apply(r){
     const d=draft, before=startDraft(r), body={page_id:r.id};
-    ['name','price','url'].forEach(k=>{if(d[k].trim()!==before[k])body[k]=d[k].trim()});
+    ['name','brand','price','url'].forEach(k=>{if(d[k].trim()!==before[k])body[k]=d[k].trim()});
     if(d.places!==before.places)body.places=d.places.split(/[、,，]/).map(x=>x.trim()).filter(Boolean);
     if(d.kind){const [type,sub]=d.kind.split('|');body.type=type;body.sub=sub}
     if(d.photo)body.photo=d.photo;else if(d.imageUrl.trim())body.imageUrl=d.imageUrl.trim();else if(d.removeImage)body.removeImage=true;
@@ -199,14 +200,31 @@
     }catch(e){note='保存できませんでした: '+e.message}
     saving=false;redraw();
   }
+  const HEART='<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-8-4.8-8-10.6A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.4C20 15.2 12 20 12 20z"/></svg>';
+  const rateH=r=>`<span class="lbl">評価</span><div class="ml-rate">${[1,2,3,4,5].map(n=>`<button data-mact="rate" data-id="${esc(r.id)}" data-v="${n}" class="${n<=(r.rating||0)?'on':''}" aria-label="評価${n}" aria-pressed="${r.rating===n}">${HEART}</button>`).join('')}</div>
+    <textarea class="ml-q ml-memo" data-mmemo="${esc(r.id)}" rows="2" placeholder="感想(また買う? 使い心地など)" aria-label="感想">${esc(r.memo||'')}</textarea>`;
+  /* ブランド: 欄に書いてあればそれ、無ければ「商品名／ブランド」「ブランド / 商品名」の形から読む */
+  function brandOf(r){
+    if(r.brand)return r.brand;
+    const n=String(r.name||''),i=n.lastIndexOf('／');
+    if(i>0)return n.slice(i+1).trim();
+    const m=n.match(/^([^\/]{1,30}?) \/ /);return m?m[1].trim():'';
+  }
+  /* ブランドを別に出すので、名前からは外す */
+  function itemName(r){
+    const b=brandOf(r);let n=nameOf(r);
+    if(b){n=n.split('／'+b).join('');if(n.startsWith(b+' / '))n=n.slice(b.length+3);else if(n.startsWith(b+' '))n=n.slice(b.length+1)}
+    return n.trim()||nameOf(r);
+  }
   function itemH(r){
     const on=sel===r.id;
-    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" aria-expanded="${on}">${pic(r)}<span class="ml-name">${esc(nameOf(r))}</span></button>`;
+    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" aria-expanded="${on}">${pic(r)}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span></button>`;
     if(on&&draft&&draft.id===r.id)return h+editForm(r);
     if(on){
       const link=/^https?:\/\//.test(r.link)?`<a class="nslink" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">商品ページ</a>`:'';
       const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':''].filter(Boolean).join(' ・ ');
-      h+=`<div class="ml-panel">${bigPic(src(r))}<b class="ml-full">${esc(nameOf(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}`;
+      h+=`<div class="ml-panel">${bigPic(src(r))}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}`;
+      if(r.status!=='欲しい！')h+=rateH(r);
       if(r.status==='持ち物リスト'){
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
         <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>
@@ -285,6 +303,7 @@
     else if(a==='freq'&&r)update(r,{freq:r.freq===v?'':v});
     else if(a==='qty'&&r)update(r,{qty:Math.max(1,(r.qty==null?1:r.qty)+Number(v))});
     else if(a==='status'&&r){if(v==='捨てた'&&!window.confirm(`「${nameOf(r)}」を過去フォルダに移しますか?`))return;update(r,{status:v})}
+    else if(a==='rate'&&r)update(r,{rating:r.rating===Number(v)?0:Number(v)});
     else if(a==='past'){past=!past;sel=null;draft=null;adding=false;note='';redraw()}
     else if(a==='repeat'&&r)update(r,{status:'持ち物リスト',qty:1});
     else if(a==='reload'){imgs={};keep(IMG,imgs);load(statusOf(cur),true);redraw()}
@@ -302,6 +321,7 @@
       redraw();
     }
   });
+  document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.mmemo,r=id&&find(id);if(r)update(r,{memo:e.target.value.trim()})});
   document.addEventListener('input',e=>{if(e.target.id==='ml-q'){q=e.target.value.trim();paint()}});
   document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.mf;if(k&&draft)draft[k]=e.target.value});
   document.addEventListener('change',async e=>{
