@@ -47,7 +47,8 @@
     }catch(e){errors[status]=e.message}
     loading[status]=false;redraw();
   }
-  const statusOf=k=>k==='want'?'欲しい！':'持ち物リスト';
+  let past=false; /* 過去フォルダ(Notion のステータス「捨てた」)を見ている */
+  const statusOf=k=>k==='want'?'欲しい！':past?'捨てた':'持ち物リスト';
   const nameOf=r=>(r.short||r.name||'').trim()||'(名前なし)';
   const big=r=>Number(String(r.cat||'9')[0])||9;
   const subName=r=>String(r.cat||'').split('｜')[1]||'その他';
@@ -209,8 +210,9 @@
       if(r.status==='持ち物リスト'){
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
         <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>
-        <button class="btn small crit" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">捨てた</button>`;
-      }else h+=`<div class="two"><button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button><button class="btn small" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">やめた(捨てたへ)</button></div>`;
+        <button class="btn small crit" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">過去フォルダへ</button>`;
+      }else if(r.status==='捨てた')h+=`<button class="btn primary" data-mact="repeat" data-id="${esc(r.id)}">🔁 リピート(持ち物に戻す)</button>`;
+      else h+=`<div class="two"><button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button><button class="btn small" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">やめた(過去へ)</button></div>`;
       h+=`<button class="btn small" data-mact="edit" data-id="${esc(r.id)}">画像・内容を編集</button>`;
       h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div></div>`;
     }
@@ -242,12 +244,12 @@
       <div class="two"><button class="btn" data-mact="add">やめる</button><button class="btn primary" data-mact="save">追加する</button></div></div>`;
   }
   function view(k){
-    if(k!==cur){cur=k;draft=null;sel=null;adding=false;note='';q='';freq=''}
+    if(k!==cur){cur=k;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
     const s=statusOf(k);
     setTimeout(()=>{load(s);watch()},0);
     if(!token())return `<div class="card"><h2>Notionとつなぎます</h2><input type="password" id="ml-token" class="ml-q" placeholder="合言葉" autocomplete="off" aria-label="合言葉"><button class="btn primary" data-mact="token">つなぐ</button></div>`;
-    const title={all:'持ち物',makeup:'メイク',clothes:'洋服',want:'欲しい物'}[k];
-    let h=`<div class="head2"><h2>${title} <span class="num">${data[s]?rowsFor(k).length:'…'}</span> 点</h2><button class="btn primary small" data-mact="add">+ 追加</button></div>`;
+    const title=(past?'過去の':'')+{all:'持ち物',makeup:'メイク',clothes:'洋服',want:'欲しい物'}[k];
+    let h=`<div class="head2"><h2>${title} <span class="num">${data[s]?rowsFor(k).length:'…'}</span> 点</h2>${k==='want'?'<button class="btn primary small" data-mact="add">+ 追加</button>':past?'<button class="btn small" data-mact="past">← 戻る</button>':'<div class="hbtns"><button class="btn small" data-mact="past">📁 過去</button><button class="btn primary small" data-mact="add">+ 追加</button></div>'}</div>`;
     if(adding)h+=addForm();
     h+=`<input type="search" id="ml-q" class="ml-q" placeholder="名前・場所で検索" value="${esc(q)}" autocomplete="off">`;
     if(k==='makeup')h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;
@@ -282,7 +284,9 @@
     else if(a==='filter'){freq=v;redraw()}
     else if(a==='freq'&&r)update(r,{freq:r.freq===v?'':v});
     else if(a==='qty'&&r)update(r,{qty:Math.max(1,(r.qty==null?1:r.qty)+Number(v))});
-    else if(a==='status'&&r){if(v==='捨てた'&&!window.confirm(`「${nameOf(r)}」を「捨てた」に移しますか?`))return;update(r,{status:v})}
+    else if(a==='status'&&r){if(v==='捨てた'&&!window.confirm(`「${nameOf(r)}」を過去フォルダに移しますか?`))return;update(r,{status:v})}
+    else if(a==='past'){past=!past;sel=null;draft=null;adding=false;note='';redraw()}
+    else if(a==='repeat'&&r)update(r,{status:'持ち物リスト',qty:1});
     else if(a==='reload'){imgs={};keep(IMG,imgs);load(statusOf(cur),true);redraw()}
     else if(a==='add'){adding=!adding;redraw()}
     else if(a==='token'){const i=document.getElementById('ml-token'),t=((i&&i.value)||'').trim();if(t){try{localStorage.setItem('mochimono-token',t)}catch(x){}if(window.mochiNsStart)window.mochiNsStart();redraw()}}
