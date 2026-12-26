@@ -77,6 +77,7 @@ const baum=S(E(16,16,13.500,13.500,'#a9652c')+E(16,16,11,11,'#f4cd7a')+E(16,16,4
 const scone=S(P('M16 4l13 22q-13 5-26 0z','#d9a358','stroke="#9a6a2a" stroke-width="1" stroke-linejoin="round"')+L('M14 11l-6 11','#eec382',2.200));
 const jelly=cup(P('M8 15h16l-1.800 12q-.2 1-1.200 1h-10q-1 0-1.200-1z','#f79ac0')+E(13,19,1.500,3,'#ffd3e6')+E(16,12,9,2,'#fbc4da'));
 const I={can,pork_bara,pork_loin,beef,tori_mune,tori_momo,sausage,wedge,slice,kona,creamcheese,babycheese,margarine,shiitake,shimeji,enoki,hijiki,mozuku,mekabu,wakame,cabbage,moyashi,paprika,takuan,kimchi,beans,satoimo,quail,karaage,nanban,korokke,meatball,hamburg,fry,sabamiso,nikujaga,chikuzen,taco,risotto,roux,ricepack,gyozaskin,manju,baum,scone,jelly,
+  grain:pack('雑穀','#a0703a'),flour:pack('粉','#8a9aa6'),furikake:pack('ふりかけ','#c9901a'),nori:S(R(7,5,18,22,2,'#26382c')+L('M11 10h6','#5f7a66',2.200)),mochi:S(E(16,21,13,8,'#fffdf5',OL)+E(16,14,8,6,'#fffdf5',OL)),
   pumpkin:soup('#f2a93a'),vegsoup:soup('#cfe0a0'),
   pastasauce:jar('#d6402f',tomato(16,19.500,4.500)),
   soy:bottle('#3a1c10','#c9302c','醤油'),mirin:bottle('#e7a93c','#c9302c','みりん',4),ponzu:bottle('#b07a1c','#3f8a3a','ぽん酢',3.900),oyster:bottle('#2e1a0c','#f2b632','牡蠣'),
@@ -137,11 +138,17 @@ const RULES=[
   [/キャベツ|レタス/,'cabbage'],[/ほうれん草|小松菜/,'🥬'],[/白菜|はくさい/,'svg:hakusai'],[/大根|だいこん/,'svg:daikon'],[/もやし|豆苗/,'moyashi'],[/サラダ/,'🥗'],
   [/納豆/,'svg:natto'],[/豆腐|とうふ/,'svg:tofu'],[/油揚げ|厚揚げ/,'svg:aburaage'],[/大豆|豆水煮|ビーンズ/,'beans'],[/こんにゃく|しらたき/,'svg:konnyaku'],
   [/ばなな|バナナ/,'🍌'],[/りんご|林檎/,'🍎'],[/みかん|蜜柑/,'🍊'],[/いちご|苺/,'🍓'],
+  [/十穀|雑穀|五穀|穀米|玄米$|白米|無洗米|もち麦|押し麦/,'grain'],[/味噌|みそ/,'svg:miso'],[/砂糖|てんさい糖|きび糖/,'svg:sugar'],[/塩$|^塩/,'🧂'],
+  [/小麦粉|薄力粉|強力粉/,'flour'],[/片栗粉/,'svg:katakuri'],[/パン粉/,'svg:panko'],[/コンソメ/,'svg:consomme'],[/鶏ガラ|がらスープ/,'svg:torigara'],[/めんつゆ/,'svg:mentsuyu'],[/ジャム/,'svg:jam'],[/はちみつ|蜂蜜|ハチミツ/,'🍯'],[/わさび/,'svg:wasabi'],[/からし|マスタード/,'svg:karashi'],
+  [/シリアル|グラノーラ|オートミール/,'svg:cereal'],[/ホットケーキ|パンケーキ/,'🥞'],[/海苔|のり$/,'nori'],[/ふりかけ/,'furikake'],[/もち$|餅/,'mochi'],[/えび|エビ|海老/,'🦐'],
   [/パン$|食パン/,'🍞'],[/ごはん|ご飯|^米$/,'ricepack'],[/うどん|そば$|ラーメン|麺/,'🍜'],[/お茶|茶$|コーヒー|ジュース/,'🥤']];
 window.MochiFoodIcon=name=>{
   const n=String(name||'').replace(/\s*[-|｜]\s*(Google\s*検索|商品紹介|無印良品|冷凍食品).*$/i,'');
   const hit=RULES.find(x=>x[0].test(n));
-  if(!hit)return '';
+  if(!hit){ /* 絵が決まらない物は、名前の頭を書いた袋にする */
+    const t=[...n.replace(/無印良品|冷凍|レトルト|[\s<>&"'「」【】()（）]/g,'')].slice(0,3).join('');
+    return t?wrap(pack(t,'#5f93b5')):'';
+  }
   let k=hit[1], svg=I[k];
   if(window.MochiSmooth(k))return window.MochiSmooth(k);
   if(k==='mince')svg=/あいびき|合い/.test(n)?mince('合','#8a4a3a'):/鶏|とり/.test(n)?mince('鶏','#c2701c'):/豚/.test(n)?mince('豚','#c4566a'):/牛/.test(n)?mince('牛','#9c2f2f'):mince('肉','#8a4a3a');
