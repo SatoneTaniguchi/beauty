@@ -81,7 +81,7 @@ const I={can,pork_bara,pork_loin,beef,tori_mune,tori_momo,sausage,wedge,slice,ko
   pumpkin:soup('#f2a93a'),vegsoup:soup('#cfe0a0'),
   pastasauce:jar('#d6402f',tomato(16,19.500,4.500)),
   soy:bottle('#3a1c10','#c9302c','醤油'),mirin:bottle('#e7a93c','#c9302c','みりん',4),ponzu:bottle('#b07a1c','#3f8a3a','ぽん酢',3.900),oyster:bottle('#2e1a0c','#f2b632','牡蠣'),
-  olive:bottle('#9aab2e','#4a5a18','OLIVE',3.600),dressing:bottle('#f3e2b0','#c9302c','ドレ'),sauce:bottle('#7a3a1c','#c9302c','たれ'),
+  olive:bottle('#9aab2e','#4a5a18','OLIVE',3.600),dressing:bottle('#f3e2b0','#c9302c','ドレ'),sauce:bottle('#7a3a1c','#c9302c','たれ'),vinegar:bottle('#f0d98a','#3f74b5','酢'),tuna:S(E(16,11,11,4,'#cfd6da',OL)+R(5,11,22,12,0,'#3f74b5')+E(16,23,11,3.500,'#b9c2c7')+T('ツナ',16,20,7,'#fff')),bakingp:pack('BP','#c9302c'),sakucchi:pack('焼菓子','#a5672f'),
   lemon:S(R(13,3,6,5,1,'#3f8a3a')+P('M16 7q12 6 11 13q-1 10-11 10T5 20q-1-7 11-13z','#ffe03a','stroke="#c9a400" stroke-width="1"')+T('レモン',16,22,5.500)),
   tartar:S(P('M11 2h10v5H11z','#c9302c')+P('M10 7h12l3 19q0 4-9 4t-9-4z','#fff4c4',OL)+T('タルタル',16,19,4.200)),
   bbq:S(E(16,13,13,5,'#fff',OL)+P('M3 13q1 14 13 14t13-14q-3 6-13 6T3 13z','#d9433a')+E(16,13,10,3.500,'#8a2a14')+T('BBQ',16,24.500,5,'#fff')),
@@ -146,6 +146,7 @@ window.MochiSmooth=ref=>{
   return smooth[k]?wrap(smooth[k]):'';
 };
 const RULES=[
+  [/シーチキン|ツナ/,'tuna'],[/ベーキング/,'bakingp'],[/^お?酢$/,'vinegar'],[/サクッチ/,'sakucchi'],
   [/パスタソース|トマトソース|ミートソース/,'pastasauce'],[/ホールトマト|トマト缶|カットトマト/,'can'],[/缶詰|缶$/,'🥫'],
   [/パスタ|スパゲ|ボロネーゼ|アラビアータ|ペペロンチーノ/,'🍝'],[/タコライス/,'taco'],[/カレールー|カレーの素|シチューの素/,'roux'],[/ハヤシ|カレー/,'🍛'],[/リゾット|グラタン|ドリア/,'risotto'],
   [/かぼちゃ.*(ポタージュ|スープ)|ポタージュ/,'pumpkin'],[/スープ|味噌汁|みそ汁/,'vegsoup'],
