@@ -92,16 +92,20 @@ function listRow(page) {
     cover: fileUrl(page.cover),
   };
 }
-/* 商品ページから商品画像を探す(Notion のページに画像が無い時) */
+/* 写真を取ってくるのは、お店とブランドの商品ページだけ */
+const SHOPS = ('amazon.co.jp amzn.asia shopping.yahoo.co.jp lohaco.yahoo.co.jp rakuten.co.jp zozo.jp muji.com daisonet.com shein.com ikea.com nitori-net.jp cainz.com francfranc.com askul.co.jp yodobashi.com edion.com matsukiyo.co.jp nidrug.co.jp gyomusuper.jp qoo10.jp buyma.com ' +
+  'lipscosme.com cosme.net cosme.com stylekorean.com koreadepart.com shiseido.co.jp isehan.co.jp kiehls.jp etvos.com uzu.team wonjungyobeauty.jp muice.jp anccibrush.jp queen-eyes.com beautifulskin.jp suisavon.jp aras-jp.com ' +
+  'armuje.com rili.tokyo palcloset.jp grail.bz n7-jp.com junonline.jp milaowen.com uneven.tokyo sixty-percent.com acka.shop amrofficial.com lagunamoon.net muguetofficial.store suzette-shop.jp shop.grapee.jp joint-space.co.jp tkj.jp kokubo.co.jp kikkoman.co.jp maruha-nichiro.co.jp daiichisankyo-hc.co.jp okusurinavi.shop').split(' ');
+const isShop = u => { try { const h = new URL(u).hostname; return SHOPS.some(d => h === d || h.endsWith('.' + d)); } catch (e) { return false; } };
+/* 商品ページから商品画像を探す */
 async function shopImage(link) {
-  if (!/^https?:\/\//.test(link || '')) return '';
+  if (!/^https?:\/\//.test(link || '') || !isShop(link)) return '';
   try {
     const host = new URL(link).hostname;
     const asin = /(^|\.)amazon\.co\.jp$/.test(host) && link.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})/);
     if (asin) return `https://images-na.ssl-images-amazon.com/images/P/${asin[1]}.09.LZZZZZZZ.jpg`;
-    if (/(^|\.)google\./.test(host)) return '';
-    const r = await fetch(link, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; mochimono/1.0)', 'Accept': 'text/html', 'Accept-Language': 'ja' }, signal: AbortSignal.timeout(6000) });
-    if (!r.ok || !(r.headers.get('content-type') || '').includes('html') || !r.body) return '';
+    const r = await fetch(link, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; mochimono/1.0)', 'Accept': 'text/html', 'Accept-Language': 'ja' }, signal: AbortSignal.timeout(4000) });
+    if (!r.ok || !isShop(r.url || link) || !(r.headers.get('content-type') || '').includes('html') || !r.body) return '';
     const reader = r.body.getReader(), dec = new TextDecoder();
     let html = '';
     while (html.length < 400000) { const { done, value } = await reader.read(); if (done) break; html += dec.decode(value, { stream: true }); }
@@ -153,18 +157,22 @@ const TOOLS = {
     const r = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: LIST }, properties: props });
     return { row: listRow(await notion(env, 'GET', '/pages/' + r.id)) };
   },
-  /* ページに貼ってある最初の画像、無ければ商品ページの画像。Notion に保存した画像の URL は1時間で切れる */
-  async 'list-images'(env, { ids }) {
+  /* 一覧の画像。速いので先に商品ページから取り、無ければ Notion のページに貼ってある最初の画像。
+     Notion に保存した画像の URL は1時間で切れる */
+  async 'list-images'(env, { items, ids }) {
+    const list = Array.isArray(items) ? items : (Array.isArray(ids) ? ids : []).map(id => ({ id }));
     const out = {};
-    for (const id of (Array.isArray(ids) ? ids : []).slice(0, 5)) {
+    await Promise.all(list.slice(0, 8).map(async ({ id, link }) => {
       try {
+        const shop = await shopImage(link);
+        if (shop) { out[id] = { u: shop, temp: false }; return; }
         const page = await listPage(env, id);
         const j = await notion(env, 'GET', `/blocks/${id}/children?page_size=20`);
         const b = j.results.find(x => x.type === 'image');
         const u = b ? fileUrl(b.image) : '';
-        out[id] = u.startsWith('https://') ? { u, temp: !!b.image.file } : { u: await shopImage(page.properties.URL && page.properties.URL.url), temp: false };
-      } catch (e) { if (e.status === 403 || e.status === 400) throw e; }
-    }
+        out[id] = u.startsWith('https://') ? { u, temp: !!b.image.file } : { u: items ? '' : await shopImage(page.properties.URL && page.properties.URL.url), temp: false };
+      } catch (e) { /* この1件は次に表示した時にまた試す */ }
+    }));
     return { images: out };
   },
   /* Yahoo!ショッピングの商品画像(ブラウザから直接は呼べないのでここで中継) */

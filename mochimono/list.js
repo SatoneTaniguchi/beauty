@@ -1,7 +1,9 @@
 /* Notion の「want to ＆ property list」をそのまま表示・更新する画面(持ち物・メイク・洋服・欲しい物)。
    データの本体は Notion。端末には表示を速くするための写しだけを持つ。 */
 (function(){
-  const API='https://mochimono-api.fituni19taniguchi.workers.dev/', CACHE='mochimono-list', IMG='mochimono-listimg2';
+  const API='https://mochimono-api.fituni19taniguchi.workers.dev/', CACHE='mochimono-list', IMG='mochimono-listimg3';
+  /* Amazon の画像は URL が商品番号で決まるので、サーバーに聞かずに出せる */
+  const amazon=u=>{const m=/^https?:\/\/(?:www\.)?amazon\.co\.jp\/.*?(?:dp|gp\/product)\/([A-Z0-9]{10})/.exec(u||'');return m?`https://images-na.ssl-images-amazon.com/images/P/${m[1]}.09.LZZZZZZZ.jpg`:''};
   const BIG={1:'食べもの',2:'キッチン用品',3:'メイク',4:'スキンケア',5:'ヘア・ボディ',6:'服・身につける',7:'日用品',8:'家具・家電',9:'未分類'};
   const ICON={1:'🍚',2:'🍳',3:'💄',4:'🧴',5:'🛁',6:'👗',7:'🧻',8:'🛋️',9:'📦'};
   const FREQS=['1軍','たまに','使ってない'];
@@ -65,29 +67,39 @@
     if(big(r)===1)return glyph;   // 食べ物は写真を出さない
     if(/^https:\/\//.test(r.cover||''))return `<img class="ml-pic" src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
     const c=imgs[r.id];
+    const az=!(c&&c.skip)&&amazon(r.link);
+    if(az&&!fresh(c))return `<img class="ml-pic" data-maz="${esc(r.id)}" src="${esc(az)}" alt="" loading="lazy">`;
     if(!fresh(c))return `<span class="ml-pic glyph" data-mimg="${esc(r.id)}" aria-hidden="true">${ICON[big(r)]}</span>`;
     if(c.u)return `<img class="ml-pic" data-mbroken="${esc(r.id)}" src="${esc(c.u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
     const b=big(r);
     if(window.MochiImg&&(b===3||b===4||b===6)){const h=window.MochiImg.show(nameOf(r).slice(0,40),b===6?'clothes':'makeup',glyph);return h===glyph?glyph:`<span class="ml-pic">${h}</span>`}
     return glyph;
   }
-  let io=null, queue=new Set(), busy=false, wait=null;
+  let io=null, wait=null, running=0;
+  const queue=new Set(), inflight=new Set();
   function watch(){
     const els=document.querySelectorAll('[data-mimg]');if(!els.length)return;
     if(!('IntersectionObserver'in window))return;
     if(io)io.disconnect();
-    io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){queue.add(e.target.dataset.mimg);io.unobserve(e.target)}});clearTimeout(wait);wait=setTimeout(fetchImgs,200)},{rootMargin:'200px'});
+    /* 画面の少し先まで、早めに取っておく */
+    io=new IntersectionObserver(es=>{es.forEach(e=>{const id=e.target.dataset.mimg;if(e.isIntersecting&&!inflight.has(id)){queue.add(id);io.unobserve(e.target)}});clearTimeout(wait);wait=setTimeout(pump,50)},{rootMargin:'1500px'});
     els.forEach(el=>io.observe(el));
   }
+  function pump(){while(running<3&&queue.size&&token())fetchImgs()}
   async function fetchImgs(){
-    if(busy||!queue.size||!token())return;busy=true;
-    const ids=[...queue].slice(0,5);
+    running++;
+    const ids=[...queue].slice(0,8);ids.forEach(i=>{queue.delete(i);inflight.add(i)});
     try{
-      const j=await api('list-images',{ids});
-      Object.entries(j.images||{}).forEach(([id,v])=>imgs[id]={u:v.u,temp:v.temp,t:Date.now()});
+      const items=ids.map(id=>{const r=find(id);return {id,link:r&&!(imgs[id]&&imgs[id].skip)?r.link:''}});
+      const j=await api('list-images',{items});
+      Object.entries(j.images||{}).forEach(([id,v])=>{
+        imgs[id]={u:v.u,temp:v.temp,t:Date.now()};
+        const r=find(id);if(r)document.querySelectorAll(`[data-mimg="${id}"]`).forEach(el=>el.outerHTML=pic(r));
+      });
       const n=Object.keys(imgs);if(n.length>1500)n.slice(0,500).forEach(k=>delete imgs[k]);
-      keep(IMG,imgs);ids.forEach(i=>queue.delete(i));busy=false;paint();if(queue.size)fetchImgs();
-    }catch(e){ids.forEach(i=>queue.delete(i));busy=false}
+      keep(IMG,imgs);
+    }catch(e){}
+    ids.forEach(i=>inflight.delete(i));running--;pump();
   }
 
   function itemH(r){
@@ -185,8 +197,10 @@
   /* 期限切れなどで読めない画像は、取り直す */
   document.addEventListener('error',e=>{const id=e.target&&e.target.dataset&&e.target.dataset.mbroken;if(id){imgs[id]={u:'',t:Date.now()};keep(IMG,imgs);paint()}},true);
 
-  /* 画像が無い時に返る 1px の画像は、絵文字に戻す */
-  document.addEventListener('load',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.mbroken&&t.naturalWidth<=1){imgs[t.dataset.mbroken]={u:'',t:Date.now()};keep(IMG,imgs);paint()}},true);
+  /* Amazon に画像が無い時(1px の画像が返る)は、Notion のページの画像を探す */
+  const noAmazon=t=>{const id=t&&t.dataset&&t.dataset.maz;if(id){imgs[id]={skip:1,t:0};keep(IMG,imgs);paint()}};
+  document.addEventListener('load',e=>{const t=e.target;if(t&&t.naturalWidth<=1)noAmazon(t)},true);
+  document.addEventListener('error',e=>noAmazon(e.target),true);
 
   const style=document.createElement('style');
   style.textContent=`.ml-q{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);margin:6px 0}
