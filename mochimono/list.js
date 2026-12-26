@@ -66,7 +66,7 @@
   }
 
   /* 画像: Notion のページに貼ってある画像 → 無ければ商品検索(images.js) → 絵文字 */
-  const fresh=c=>c&&Date.now()-c.t<(c.temp?50*60e3:7*864e5);
+  const fresh=c=>c&&Date.now()-c.t<(c.temp?50*60e3:c.u?7*864e5:10*60e3);
   function pic(r){
     const glyph=`<span class="ml-pic glyph" aria-hidden="true">${ICON[big(r)]}</span>`;
     if(r.thumb)return `<img class="ml-pic" data-mthumb="${esc(r.id)}" src="${esc(API+r.thumb)}" alt="" loading="lazy">`;
