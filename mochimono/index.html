@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612270520';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612270555';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612270520"></script><script src="images.js?v=202612270520"></script><script src="cosme.js?v=202612270520"></script><script src="foodicons.js?v=202612270520"></script>
-<script src="list.js?v=202612270520"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612270555"></script><script src="images.js?v=202612270555"></script><script src="cosme.js?v=202612270555"></script><script src="foodicons.js?v=202612270555"></script>
+<script src="list.js?v=202612270555"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -1653,6 +1653,7 @@ function renderFd(){
   if(f.sea){
     $('#fd-body').innerHTML=`<div class="fd-title">${icon(f)}${stickerOf(foodRef(f))?`<span class="istk">${stickerOf(foodRef(f))}</span>`:''}<h2 id="fe-title">${esc(f.name)}</h2></div>${nsLink(f.sea?'sea':'food',f.id)}${kindOf(f)&&kindOf(f)!==f.name?`<p class="kindl">種類: <b>${esc(kindOf(f))}</b></p>`:''}
       <p class="muted">${d>=9999?'期限の目安なし':'開封後の目安: '+md(f.exp)+'('+dueText(d)+')'}${f.added?' ・ 登録 '+md(f.added):''}</p>
+      <div class="field"><label for="fe-brand">ブランド</label><input type="text" id="fe-brand" value="${esc(f.brand||'')}" autocomplete="off"></div>
       <div class="field"><span class="lbl">残り</span>${lvH(f)}</div>
       <div class="field"><label for="fe-exp">開封後の目安(変えられます)</label><input type="date" id="fe-exp" value="${esc(f.exp||'')}"></div>
       <div class="field"><span class="lbl">置き場所</span><div class="seg two">${[['fr','冷蔵庫'],['pt','常温']].map(([a,l])=>`<button data-act="foodArea" data-a="${a}" aria-pressed="${(f.area==='pt')===(a==='pt')}">${l}</button>`).join('')}</div></div>
@@ -1663,6 +1664,7 @@ function renderFd(){
   }
   $('#fd-body').innerHTML=`<div class="fd-title">${icon(f)}${stickerOf(foodRef(f))?`<span class="istk">${stickerOf(foodRef(f))}</span>`:''}<h2 id="fe-title">${esc(f.name)}</h2></div>${nsLink(f.sea?'sea':'food',f.id)}${kindOf(f)&&kindOf(f)!==f.name?`<p class="kindl">種類: <b>${esc(kindOf(f))}</b></p>`:''}<p class="muted">${KIND[f.kind]||'食べきりの目安'}: ${md(f.exp)}(${dueText(d)})${f.added?' ・ 登録 '+md(f.added):''}</p>
     <div class="field"><label for="fe-exp">${mk?'食べきりの目安(作った日から冷蔵3日。変えられます)':'期限(パッケージの日付に合わせて変えられます)'}</label><input type="date" id="fe-exp" value="${esc(f.exp)}"></div>
+    <div class="field"><label for="fe-brand">ブランド</label><input type="text" id="fe-brand" value="${esc(f.brand||'')}" autocomplete="off"></div>
     <div class="field"><span class="lbl">しまう場所</span><div class="seg">${['fr','fz','pt'].map(a=>`<button data-act="foodArea" data-a="${a}" aria-pressed="${f.area===a}">${AREA[a]}</button>`).join('')}</div></div>
     <div class="field"><span class="lbl">${mk?'残り(食)':'数'}</span><div class="stepper"><button data-act="fqty" data-d="-1" aria-label="1つ減らす">−</button><span class="num">${f.qty||1}${mk?'食':''}</span><button data-act="fqty" data-d="1" aria-label="1つ増やす">+</button></div></div>
     <p class="msg ok" id="fe-msg" role="status"></p>
@@ -2219,6 +2221,7 @@ document.addEventListener('change',e=>{
   if(gg&&e.target.id==='ge-exp'){gg.exp=e.target.value||'';save();render()}
   if(gg&&e.target.id==='ge-price'){gg.price=parseInt(String(e.target.value).replace(/[^\d]/g,''),10)||0;save();render()}
   if(gg&&e.target.id==='ge-url'){const u=e.target.value.trim();gg.url=safeUrl(u)?u:'';save();render();const a=$('#ge-link');if(a){a.hidden=!gg.url;a.href=gg.url||'#'}}
+  if(e.target.id==='fe-brand'){const f=S.foods.find(x=>x.id===ui.fsel);if(f){f.brand=e.target.value.trim();save();render()}}
   if(e.target.id==='fe-exp'){const f=S.foods.find(x=>x.id===ui.fsel);if(f&&e.target.value){f.exp=e.target.value;save();renderFd();render()}}
 });
 function fcApply(){
@@ -2368,13 +2371,13 @@ const nBool=v=>v===true||v==='__YES__'||v==='Yes'||v==='true';
 /* 表ごとの対応: list=アプリ側の一覧, to=Notionの列へ, from=Notionの行からアプリの形へ, add=新しく足す */
 const NSC={
   food:{list:()=>S.foods.filter(f=>!f.sea),
-    to:f=>({名前:f.name,分類:N_CAT[catOf(f)]||'その他',場所:N_AREA[f.area]||'冷蔵室','date:期限:start':f.exp||null,期限の種類:N_KIND[f.kind]||'目安',数:f.qty||1,'date:買った日:start':f.added||null}),
-    from:r=>({name:nTxt(r['名前']).trim(),cat:N_CATR[r['分類']]||undefined,area:N_AREAR[r['場所']]||'fr',exp:nDate(r,'期限'),kind:N_KINDR[r['期限の種類']]||'目安',qty:Math.max(1,nNum(r['数'])||1),added:nDate(r,'買った日')}),
+    to:f=>({...(f.brand===undefined?{}:{ブランド:f.brand}),名前:f.name,分類:N_CAT[catOf(f)]||'その他',場所:N_AREA[f.area]||'冷蔵室','date:期限:start':f.exp||null,期限の種類:N_KIND[f.kind]||'目安',数:f.qty||1,'date:買った日:start':f.added||null}),
+    from:r=>({brand:nTxt(r['ブランド']),name:nTxt(r['名前']).trim(),cat:N_CATR[r['分類']]||undefined,area:N_AREAR[r['場所']]||'fr',exp:nDate(r,'期限'),kind:N_KINDR[r['期限の種類']]||'目安',qty:Math.max(1,nNum(r['数'])||1),added:nDate(r,'買った日')}),
     add:o=>{const g=guessFood(o.name);S.foods.push(Object.assign({id:uid(),icon:null,frz:g.frz||30,cat:o.cat||g.cat,added:o.added||ymd(day0())},o,{cat:o.cat||g.cat,exp:o.exp||plusDays(g.days),added:o.added||ymd(day0())}))},
     del:id=>{S.foods=S.foods.filter(f=>f.id!==id)}},
   sea:{list:()=>S.foods.filter(f=>f.sea),
-    to:f=>({名前:f.name,残り:N_LV[f.level||'full'],場所:f.area==='pt'?'常温':'冷蔵室','date:期限:start':f.exp||null,'date:買った日:start':f.added||null}),
-    from:r=>({name:nTxt(r['名前']).trim(),level:N_LVR[r['残り']]||'full',area:N_AREAR[r['場所']]||'fr',exp:nDate(r,'期限'),added:nDate(r,'買った日')}),
+    to:f=>({...(f.brand===undefined?{}:{ブランド:f.brand}),名前:f.name,残り:N_LV[f.level||'full'],場所:f.area==='pt'?'常温':'冷蔵室','date:期限:start':f.exp||null,'date:買った日:start':f.added||null}),
+    from:r=>({brand:nTxt(r['ブランド']),name:nTxt(r['名前']).trim(),level:N_LVR[r['残り']]||'full',area:N_AREAR[r['場所']]||'fr',exp:nDate(r,'期限'),added:nDate(r,'買った日')}),
     add:o=>{S.foods.push(Object.assign({id:uid(),icon:null,sea:true,cat:'sea',kind:'目安',qty:1,frz:30,added:ymd(day0())},o,{added:o.added||ymd(day0())}))},
     del:id=>{S.foods=S.foods.filter(f=>f.id!==id)}},
   item:{list:()=>S.items,
