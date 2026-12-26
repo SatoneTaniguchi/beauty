@@ -20,7 +20,7 @@
   const data=read(CACHE,{});           // {状態:{rows,t}}
   let imgs=read(IMG,{});               // {ページID:{u,t,temp}}
   const loading={}, errors={};
-  let sel=null, q='', freq='', adding=false, cur='all', note='';
+  let draft=null, saving=false, sel=null, q='', freq='', adding=false, cur='all', note='';
   const token=()=>{try{return localStorage.getItem('mochimono-token')||''}catch(e){return''}};
   async function api(tool,input){
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','x-app-token':encodeURIComponent(token())},body:JSON.stringify({tool,input})});
@@ -64,8 +64,8 @@
   const fresh=c=>c&&Date.now()-c.t<(c.temp?50*60e3:7*864e5);
   function pic(r){
     const glyph=`<span class="ml-pic glyph" aria-hidden="true">${ICON[big(r)]}</span>`;
-    if(big(r)===1)return glyph;   // 食べ物は写真を出さない
-    if(/^https:\/\//.test(r.cover||''))return `<img class="ml-pic" src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
+    if(/^https:\/\//.test(r.cover||''))return `<img class="ml-pic" data-mcover="${esc(r.id)}" src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
+    if(big(r)===1)return glyph;   // 食べ物は自動の写真を出さない
     const c=imgs[r.id];
     const az=!(c&&c.skip)&&amazon(r.link);
     if(az&&!fresh(c))return `<img class="ml-pic" data-maz="${esc(r.id)}" src="${esc(az)}" alt="" loading="lazy">`;
@@ -104,18 +104,77 @@
     ids.forEach(i=>inflight.delete(i));running--;pump();
   }
 
+  /* 詳細に出す大きい画像 */
+  function src(r){
+    if(/^https:\/\//.test(r.cover||''))return r.cover;
+    if(big(r)===1)return '';
+    const c=imgs[r.id];
+    return (c&&c.u)||(!(c&&c.skip)&&amazon(r.link))||'';
+  }
+  const bigPic=u=>u?`<button class="ml-big" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"><span>タップで拡大</span></button>`:'';
+  function zoom(u){
+    const d=document.createElement('div');d.className='ml-zoom';
+    d.innerHTML=`<img src="${esc(u)}" alt="" referrerpolicy="no-referrer"><button type="button">閉じる</button>`;
+    d.onclick=e=>{if(e.target.tagName==='IMG')d.classList.toggle('x2');else d.remove()};
+    document.body.appendChild(d);
+  }
+  const typeOptions=()=>Object.entries(SUBS).map(([t,l])=>`<optgroup label="${t}">${l.map(x=>`<option value="${t}|${x}"${draft.kind===t+'|'+x?' selected':''}>${x}</option>`).join('')}</optgroup>`).join('');
+  function editForm(r){
+    const f=(k,label,type,extra='')=>`<div class="field"><label for="ml-e-${k}">${label}</label><input type="${type}" id="ml-e-${k}" data-mf="${k}" value="${esc(draft[k])}" autocomplete="off"${extra}></div>`;
+    const preview=draft.photo?'data:image/jpeg;base64,'+draft.photo:draft.removeImage?'':src(r);
+    return `<div class="ml-panel ml-add">${preview?bigPic(preview):''}
+      <div class="field"><label for="ml-e-photo">写真を選ぶ(撮る)</label><input type="file" id="ml-e-photo" accept="image/*"></div>
+      ${f('imageUrl','または画像のURL','url')}
+      ${r.cover&&!draft.removeImage?`<button class="btn small" data-mact="noimg">付けた画像を外す</button>`:''}
+      ${f('name','名前','text')}
+      <div class="field"><label for="ml-e-kind">種類(いま: ${esc(subName(r))})</label><select id="ml-e-kind" data-mf="kind"><option value="">変えない</option>${typeOptions()}</select></div>
+      ${f('places','保管場所(複数は「、」で区切る)','text')}
+      ${f('price','価格','number',' inputmode="numeric" min="0"')}
+      ${f('url','商品ページのURL','url')}
+      ${note?`<p class="msg bad">${esc(note)}</p>`:''}
+      <div class="two"><button class="btn" data-mact="cancel"${saving?' disabled':''}>やめる</button><button class="btn primary" data-mact="apply" data-id="${esc(r.id)}"${saving?' disabled':''}>${saving?'保存中…':'保存する'}</button></div></div>`;
+  }
+  const startDraft=r=>({id:r.id,name:r.name,kind:'',places:r.places.join('、'),price:r.price==null?'':String(r.price),url:r.link,imageUrl:'',photo:'',removeImage:false});
+  /* 写真は長い辺 1200px の JPEG に縮めて送る */
+  function shrink(file){
+    return new Promise((ok,ng)=>{
+      const u=URL.createObjectURL(file), im=new Image();
+      im.onload=()=>{const k=Math.min(1,1200/Math.max(im.width,im.height)), c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+        const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.82).split(',')[1])};
+      im.onerror=()=>{URL.revokeObjectURL(u);ng(new Error('この写真は読み込めませんでした'))};
+      im.src=u;
+    });
+  }
+  async function apply(r){
+    const d=draft, before=startDraft(r), body={page_id:r.id};
+    ['name','price','url'].forEach(k=>{if(d[k].trim()!==before[k])body[k]=d[k].trim()});
+    if(d.places!==before.places)body.places=d.places.split(/[、,，]/).map(x=>x.trim()).filter(Boolean);
+    if(d.kind){const [type,sub]=d.kind.split('|');body.type=type;body.sub=sub}
+    if(d.photo)body.photo=d.photo;else if(d.imageUrl.trim())body.imageUrl=d.imageUrl.trim();else if(d.removeImage)body.removeImage=true;
+    if(Object.keys(body).length===1){draft=null;paint();return}
+    saving=true;note='';paint();
+    try{
+      const j=await api('list-edit',body), rows=data[r.status].rows, i=rows.findIndex(x=>x.id===r.id);
+      if(i>=0)rows[i]=j.row;
+      if(body.url!==undefined||body.removeImage){delete imgs[r.id];keep(IMG,imgs)}
+      keep(CACHE,data);draft=null;
+    }catch(e){note='保存できませんでした: '+e.message}
+    saving=false;redraw();
+  }
   function itemH(r){
     const on=sel===r.id;
     let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" aria-expanded="${on}">${pic(r)}<span class="ml-name">${esc(nameOf(r))}</span></button>`;
+    if(on&&draft&&draft.id===r.id)return h+editForm(r);
     if(on){
       const link=/^https?:\/\//.test(r.link)?`<a class="nslink" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">商品ページ</a>`:'';
       const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':''].filter(Boolean).join(' ・ ');
-      h+=`<div class="ml-panel"><b class="ml-full">${esc(nameOf(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}`;
+      h+=`<div class="ml-panel">${bigPic(src(r))}<b class="ml-full">${esc(nameOf(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}`;
       if(r.status==='持ち物リスト'){
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
         <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>
         <button class="btn small crit" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">捨てた</button>`;
       }else h+=`<div class="two"><button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button><button class="btn small" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">やめた(捨てたへ)</button></div>`;
+      h+=`<button class="btn small" data-mact="edit" data-id="${esc(r.id)}">画像・内容を編集</button>`;
       h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div></div>`;
     }
     return h;
@@ -146,7 +205,7 @@
       <div class="two"><button class="btn" data-mact="add">やめる</button><button class="btn primary" data-mact="save">追加する</button></div></div>`;
   }
   function view(k){
-    if(k!==cur){cur=k;sel=null;adding=false;note='';q='';freq=''}
+    if(k!==cur){cur=k;draft=null;sel=null;adding=false;note='';q='';freq=''}
     const s=statusOf(k);
     setTimeout(()=>{load(s);watch()},0);
     if(!token())return `<div class="card"><h2>Notionとつなぎます</h2><button class="btn primary" data-mact="token">合言葉を入力</button></div>`;
@@ -175,7 +234,12 @@
   document.addEventListener('click',async e=>{
     const el=e.target.closest('[data-mact]');if(!el)return;
     const a=el.dataset.mact, id=el.dataset.id, v=el.dataset.v, r=id&&find(id);
-    if(a==='sel'){sel=sel===id?null:id;paint()}
+    if(a==='sel'){sel=sel===id?null:id;draft=null;note='';paint()}
+    else if(a==='zoom')zoom(v);
+    else if(a==='edit'&&r){draft=startDraft(r);note='';paint()}
+    else if(a==='cancel'){draft=null;note='';paint()}
+    else if(a==='noimg'&&draft){draft.removeImage=true;draft.photo='';draft.imageUrl='';paint()}
+    else if(a==='apply'&&r&&draft)apply(r);
     else if(a==='filter'){freq=v;redraw()}
     else if(a==='freq'&&r)update(r,{freq:r.freq===v?'':v});
     else if(a==='qty'&&r)update(r,{qty:Math.max(1,(r.qty==null?1:r.qty)+Number(v))});
@@ -196,6 +260,16 @@
     }
   });
   document.addEventListener('input',e=>{if(e.target.id==='ml-q'){q=e.target.value.trim();paint()}});
+  document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.mf;if(k&&draft)draft[k]=e.target.value});
+  document.addEventListener('change',async e=>{
+    if(e.target.id!=='ml-e-photo'||!draft||!e.target.files[0])return;
+    const d=draft;
+    try{d.photo=await shrink(e.target.files[0]);d.removeImage=false;note=''}catch(x){note=x.message}
+    if(draft===d)paint();
+  });
+  /* Notion の画像の URL は1時間で切れるので、読めなければ読み直す */
+  const retried=new Set();
+  document.addEventListener('error',e=>{const id=e.target&&e.target.dataset&&e.target.dataset.mcover;if(id&&!retried.has(id)){retried.add(id);load(statusOf(cur),true)}},true);
   /* 期限切れなどで読めない画像は、取り直す */
   document.addEventListener('error',e=>{const id=e.target&&e.target.dataset&&e.target.dataset.mbroken;if(id){imgs[id]={u:'',t:Date.now()};keep(IMG,imgs);paint()}},true);
 
@@ -214,8 +288,15 @@
 .ml-cell.on .ml-pic{outline:2px solid var(--ink)}
 .ml-pic{width:100%;aspect-ratio:1;border-radius:10px;object-fit:cover;background:var(--sunk);display:flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden}
 .ml-pic .pimg{width:100%;height:100%}
+.ml-pic.glyph{width:100%;height:auto;min-width:0;border-radius:10px;font-size:24px}
 .ml-name{font-size:10px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
 .ml-meta{font-size:.75rem;color:var(--ink-2)}
+.ml-big{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;padding:0;font:inherit;font-size:.7rem;color:var(--ink-2)}
+.ml-big img{width:100%;max-height:300px;object-fit:contain;border-radius:12px;background:#fff}
+.ml-zoom{position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.92);overflow:auto;display:flex}
+.ml-zoom img{margin:auto;max-width:100%;max-height:100%;object-fit:contain}
+.ml-zoom.x2 img{max-width:none;max-height:none;width:220%}
+.ml-zoom button{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 24px);font:inherit;font-weight:700;border:0;border-radius:99px;padding:10px 28px;background:#fff;color:#153F57}
 .ml-full{font-size:.85rem}
 .ml-panel{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--surface);border:1.5px solid var(--line);border-radius:14px}
 .ml-links{display:flex;gap:8px;flex-wrap:wrap}

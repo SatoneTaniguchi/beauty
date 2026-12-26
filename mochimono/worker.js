@@ -157,6 +157,44 @@ const TOOLS = {
     const r = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: LIST }, properties: props });
     return { row: listRow(await notion(env, 'GET', '/pages/' + r.id)) };
   },
+  /* 内容と画像の編集。写真は Notion に保存して、ページのカバー画像にする */
+  async 'list-edit'(env, { page_id, name, type, sub, places, price, url, photo, imageUrl, removeImage }) {
+    await listPage(env, page_id);
+    const props = {}, body = {};
+    if (name !== undefined) {
+      name = String(name).trim().slice(0, 200);
+      if (!name) throw fail(400, '名前を入れてください');
+      props['名前'] = { title: chunks(name) };
+    }
+    if (Object.hasOwn(SUBS, type)) {
+      const schema = (await notion(env, 'GET', '/data_sources/' + LIST)).properties;
+      if (!schema[SUBS[type]].select.options.some(o => o.name === sub)) throw fail(400, '種類が不正です');
+      props['種類'] = { select: { name: type } };
+      props[SUBS[type]] = { select: { name: sub } };
+    }
+    if (Array.isArray(places)) props['保管場所'] = { multi_select: places.map(x => String(x).trim().slice(0, 100)).filter(Boolean).slice(0, 10).map(x => ({ name: x })) };
+    if (price !== undefined) props['価格'] = { number: price === null || price === '' ? null : Math.max(0, Math.round(Number(price)) || 0) };
+    if (url !== undefined) {
+      if (url && !/^https?:\/\//.test(url)) throw fail(400, 'URL は https:// で始めてください');
+      props.URL = { url: url ? String(url).slice(0, 2000) : null };
+    }
+    if (photo) {
+      if (String(photo).length > 5e6) throw fail(400, '写真が大きすぎます');
+      const bytes = Uint8Array.from(atob(String(photo)), c => c.charCodeAt(0));
+      const up = await notion(env, 'POST', '/file_uploads', { filename: 'photo.jpg', content_type: 'image/jpeg' });
+      const form = new FormData();
+      form.append('file', new Blob([bytes], { type: 'image/jpeg' }), 'photo.jpg');
+      const r = await fetch(`https://api.notion.com/v1/file_uploads/${up.id}/send`, { method: 'POST', headers: { Authorization: 'Bearer ' + env.NOTION_SECRET, 'Notion-Version': '2025-09-03' }, body: form });
+      if (!r.ok) throw fail(502, '写真を保存できませんでした(' + r.status + ')');
+      body.cover = { type: 'file_upload', file_upload: { id: up.id } };
+    } else if (imageUrl) {
+      if (!/^https:\/\//.test(imageUrl)) throw fail(400, '画像の URL は https:// で始めてください');
+      body.cover = { type: 'external', external: { url: String(imageUrl).slice(0, 2000) } };
+    } else if (removeImage) body.cover = null;
+    if (Object.keys(props).length) body.properties = props;
+    await notion(env, 'PATCH', '/pages/' + page_id, body);
+    return { row: listRow(await notion(env, 'GET', '/pages/' + page_id)) };
+  },
   /* 一覧の画像。速いので先に商品ページから取り、無ければ Notion のページに貼ってある最初の画像。
      Notion に保存した画像の URL は1時間で切れる */
   async 'list-images'(env, { items, ids }) {
