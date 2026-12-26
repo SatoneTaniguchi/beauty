@@ -2166,7 +2166,7 @@ document.addEventListener('click',e=>{
       const w=el.dataset.w==='1',snap=JSON.stringify({foods:S.foods,waste:S.waste}),day=ymd(day0());
       const picked=S.foods.filter(f=>ui.sel&&ui.sel.has(f.id));
       if(w)picked.forEach(f=>S.waste.push({name:f.name,qty:f.qty||1,date:day}));
-      if(S.waste.length>300)S.waste=S.waste.slice(-300);
+      
       S.foods=S.foods.filter(f=>!(ui.sel&&ui.sel.has(f.id)));
       ui.sel=null;save();render();
       toast(`${picked.length}件を${w?'捨てた物として記録して':''}消しました。`,undoFrom(snap));break}
@@ -2178,7 +2178,7 @@ document.addEventListener('click',e=>{
       else{const snap=JSON.stringify({foods:S.foods,waste:S.waste});S.foods=S.foods.filter(x=>x.id!==f.id);save();closeSheets();render();toast(`${f.name}を食べ切りました。`,undoFrom(snap))}
       break}
     case 'fdone':S.foods=S.foods.filter(x=>x.id!==ui.fsel);save();closeSheets();render();break;
-    case 'fwaste':{const f=S.foods.find(x=>x.id===ui.fsel);if(f){S.waste.push({name:f.name,qty:f.qty||1,date:ymd(day0())});if(S.waste.length>300)S.waste=S.waste.slice(-300)}
+    case 'fwaste':{const f=S.foods.find(x=>x.id===ui.fsel);if(f){S.waste.push({name:f.name,qty:f.qty||1,date:ymd(day0())})}
       S.foods=S.foods.filter(x=>x.id!==ui.fsel);save();closeSheets();render();break}
   }
 });
@@ -2310,7 +2310,8 @@ const NS_DS={
   food:'collection://43d61552-809a-8195-b410-000ba51c89bb',sea:'collection://43d61552-809a-8169-839e-000bef9e2408',
   item:'collection://43d61552-809a-815b-ba01-000b046d8812',makeup:'collection://43d61552-809a-8134-a28b-000b65822a37',
   clothes:'collection://43d61552-809a-81de-bbf0-000b4ef60dcb',want:'collection://43d61552-809a-8186-9975-000bdc928f03',
-  loss:'collection://43d61552-809a-81d9-a739-000b73a91985',recipe:'collection://43d61552-809a-81b6-a427-000b8d704b54'
+  loss:'collection://43d61552-809a-81d9-a739-000b73a91985',recipe:'collection://43d61552-809a-81b6-a427-000b8d704b54',
+  waste:'collection://44261552-809a-8195-a058-000b649552bd',pref:'collection://44261552-809a-810c-a104-000b3f87c047'
 };
 const NS_HOME='https://app.notion.com/p/43d61552809a81d986b5c70c5bba216f';
 const NSK='mochimono-notion';
@@ -2362,6 +2363,17 @@ const NSC={
     from:r=>({name:nTxt(r['名前']).trim(),yen:nNum(r['金額']),place:nTxt(r['なくした場所']),date:nDate(r,'日付')}),
     add:o=>{S.losses.push(Object.assign({id:uid()},o,{date:o.date||ymd(day0())}))},
     del:id=>{S.losses=S.losses.filter(l=>l.id!==id)}},
+  /* 端末だけに残る記録を作らない: 捨てた記録と好みも Notion へ */
+  waste:{list:()=>{let n=0;S.waste.forEach(w=>{if(!w.id){w.id=uid();n++}});if(n)lsWrite();return S.waste},
+    to:w=>({名前:w.name,数:w.qty||1,'date:日付:start':w.date||null}),
+    from:r=>({name:nTxt(r['名前']).trim(),qty:Math.max(1,nNum(r['数'])||1),date:nDate(r,'日付')}),
+    add:o=>{S.waste.push(Object.assign({id:uid()},o,{date:o.date||ymd(day0())}))},
+    del:id=>{S.waste=S.waste.filter(w=>w.id!==id)}},
+  pref:{list:()=>S.prefs&&S.prefs.ppl?[Object.assign(S.prefs,{id:'prefs'})]:[],
+    to:p=>({名前:'好み',人数:p.ppl||2,好き:p.like||'',苦手:p.dislike||'',平日の時間:p.time||'',メモ:p.memo||''}),
+    from:r=>({name:nTxt(r['名前']).trim(),ppl:nNum(r['人数'])||2,like:nTxt(r['好き']),dislike:nTxt(r['苦手']),time:nTxt(r['平日の時間']),memo:nTxt(r['メモ'])}),
+    add:o=>{S.prefs=Object.assign({id:'prefs'},o)},
+    del:()=>{S.prefs={}}},
   recipe:{list:()=>ui.recipes,
     to:r=>({名前:r.name,材料:(Array.isArray(r.ings)?r.ings:[]).join('\n'),作り方:r.steps||'',評価:r.stars?'★'.repeat(Math.min(3,r.stars)):null,出典:r.src||'','userDefined:URL':r.url||null,'date:追加した日:start':r.added||null,メモ:r.memo||''}),
     from:r=>({name:nTxt(r['名前']).trim(),ings:nTxt(r['材料']).split('\n').map(x=>x.trim()).filter(Boolean),steps:nTxt(r['作り方']),stars:nTxt(r['評価']).length,src:nTxt(r['出典']),url:nTxt(r['URL']||r['userDefined:URL']),added:nDate(r,'追加した日'),memo:nTxt(r['メモ'])}),
