@@ -319,6 +319,26 @@
     }catch(e){window.alert('捨てられませんでした: '+e.message)}
     redraw();
   }
+  /* 食材欄: アイコンの長押しで捨てる。指が動いたら(スクロール)やめる */
+  let press=null, swallow=0;
+  const endPress=()=>{if(press){clearTimeout(press.t);press=null}};
+  document.addEventListener('pointerdown',e=>{
+    endPress();swallow=0;
+    const el=e.target.closest&&e.target.closest('.ml-grid.food .ml-cell[data-id]');
+    if(!el||e.button>0)return;
+    const id=el.dataset.id;
+    press={x:e.clientX,y:e.clientY,t:setTimeout(()=>{
+      press=null;const r=find(id);if(!r)return;
+      try{navigator.vibrate&&navigator.vibrate(20)}catch(_){}
+      if(plainFood(r))toss(r);
+      else if(window.confirm(`「${nameOf(r)}」を過去フォルダに移しますか?`))update(r,{status:'捨てた'});
+      swallow=Date.now()+700; /* 指を離した時に詳細が開かないように */
+    },550)};
+  });
+  document.addEventListener('pointermove',e=>{if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>8)endPress()});
+  ['pointerup','pointercancel','scroll'].forEach(t=>document.addEventListener(t,endPress,true));
+  window.addEventListener('click',e=>{if(Date.now()<swallow&&e.target.closest&&e.target.closest('.ml-grid.food .ml-cell')){e.preventDefault();e.stopImmediatePropagation()}swallow=0},true);
+  document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('.ml-grid.food .ml-cell'))e.preventDefault()});
   const foodRows=()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===1);
   function food(filter){
     setTimeout(()=>load('持ち物リスト'),0);
@@ -432,6 +452,7 @@
 .ml-panel{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--surface);border:1.5px solid var(--line);border-radius:14px}
 .ml-links{display:flex;gap:8px;flex-wrap:wrap}
 .comp .ml-grid.food{grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px 4px}
+.comp .ml-grid.food .ml-cell{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .comp .ml-grid.food .ml-name{font-size:8.5px}
 .comp .ml-grid.food .ml-pic{border-radius:9px;font-size:18px}
 .ml-pic.glyph.food .ticon{font-size:1.25rem;line-height:1}
