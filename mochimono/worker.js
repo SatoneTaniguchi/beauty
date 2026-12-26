@@ -94,6 +94,7 @@ function listRow(page) {
     cover: fileUrl(page.cover),
     rating: ((p['評価'] && p['評価'].select && p['評価'].select.name) || '').length,
     memo: plain(p['感想'] && p['感想'].rich_text),
+    ingredients: plain(p['成分'] && p['成分'].rich_text),
     brand: plain(p['ブランド'] && p['ブランド'].rich_text),
   };
 }
@@ -214,7 +215,7 @@ const TOOLS = {
     try { await addThumbs(env, rows); } catch (e) { /* 小さい画像が使えなくても一覧は返す */ }
     return { results: rows, has_more: j.has_more, next_cursor: j.next_cursor };
   },
-  async 'list-update'(env, { page_id, status, freq, qty, rating, memo }) {
+  async 'list-update'(env, { page_id, status, freq, qty, rating, memo, ingredients }) {
     await listPage(env, page_id);
     const props = {};
     if (status !== undefined) { if (!STATUSES.includes(status)) throw fail(400, '状態が不正です'); props['ステータス'] = { status: { name: status } }; }
@@ -222,6 +223,7 @@ const TOOLS = {
     if (qty !== undefined) props['個数'] = { number: Math.max(0, Math.min(999, Math.round(Number(qty)) || 0)) };
     if (rating !== undefined) { const n = Math.max(0, Math.min(5, Math.round(Number(rating)) || 0)); props['評価'] = { select: n ? { name: '♡'.repeat(n) } : null }; }
     if (memo !== undefined) props['感想'] = { rich_text: chunks(String(memo).slice(0, 2000)) };
+    if (ingredients !== undefined) props['成分'] = { rich_text: chunks(String(ingredients).slice(0, 6000)) };
     await notion(env, 'PATCH', '/pages/' + page_id, { properties: props });
     return {};
   },
