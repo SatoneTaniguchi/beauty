@@ -97,6 +97,8 @@ function listRow(page) {
     ingredients: plain(p['成分'] && p['成分'].rich_text),
     brand: plain(p['ブランド'] && p['ブランド'].rich_text),
     ext: plain(p['外部評価'] && p['外部評価'].rich_text),
+    added: page.created_time || '',
+    exp: (p['期限'] && p['期限'].date && p['期限'].date.start) || '',
   };
 }
 /* 写真を取ってくるのは、お店とブランドの商品ページだけ */
