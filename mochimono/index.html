@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612270325';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612270340';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612270325"></script><script src="images.js?v=202612270325"></script><script src="cosme.js?v=202612270325"></script><script src="foodicons.js?v=202612270325"></script>
-<script src="list.js?v=202612270325"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612270340"></script><script src="images.js?v=202612270340"></script><script src="cosme.js?v=202612270340"></script><script src="foodicons.js?v=202612270340"></script>
+<script src="list.js?v=202612270340"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -702,6 +702,7 @@ function lev(a,b,mx=1){if(Math.abs(a.length-b.length)>mx)return 9;const d=[...Ar
 function stickerOf(ref){ref=String(ref||'');if(ref.startsWith('mince:'))return ref.slice(6);const b=ref.split('|');return b.length===2?b[1]:''}
 function ICO(ref){
   if(!ref)return '';ref=String(ref);
+  const sm=window.MochiSmooth&&window.MochiSmooth(ref);if(sm)return sm;
   if(ref.startsWith('mince:'))return minceH(ref.slice(6));
   if(ref.startsWith('svg:'))return `<span class="ticon svgi" aria-hidden="true">${SVGI[ref.slice(4)]||''}</span>`;
   const b=ref.split('|');
@@ -1439,7 +1440,7 @@ function carryIco(name){
 }
 /* 肉・魚は動物で統一。ひき肉は専用アイコン+動物の印 */
 const MINCE_SVG='<svg viewBox="2.5 8.5 27 20" aria-hidden="true"><rect x="3" y="21" width="26" height="6.5" rx="3.2" fill="#C9D0D9"/><path d="M5 22.5C5 15.5 10 11 16 11s11 4.5 11 11.5z" fill="#E0707B"/><g fill="none" stroke="#F7B9BE" stroke-width="1.5" stroke-linecap="round"><path d="M8.5 19q1.6-1.8 3.2 0"/><path d="M13.5 15.6q1.6-1.8 3.2 0"/><path d="M18.6 18.6q1.6-1.8 3.2 0"/><path d="M12 21q1.4-1.4 2.8 0"/><path d="M17.5 14.2q1.2-1.2 2.4 0"/><path d="M21.6 21.2q1.3-1.4 2.6 0"/></g><g fill="#B9475A"><circle cx="11.2" cy="16.4" r=".9"/><circle cx="20.6" cy="16.2" r=".9"/><circle cx="16.4" cy="19.6" r=".9"/><circle cx="9.6" cy="21.2" r=".8"/></g></svg>';
-function minceH(){return `<span class="ticon mince" aria-hidden="true">${MINCE_SVG}</span>`}
+function minceH(a){const sm=window.MochiSmooth&&window.MochiSmooth('mince:'+(a||''));if(sm)return sm;return `<span class="ticon mince" aria-hidden="true">${MINCE_SVG}</span>`}
 const KW=L=>L.map(fold1);
 const W_NOT=KW(['ぎゅうにゅう','とうにゅう','みるく','ちーず','ばたー','よーぐると','たんさん','にんにく','梅肉','うめにく','ばいにく','ちゅーぶ']);
 const W_MINCE=KW(['ひき','みんち']),W_AIBIKI=KW(['あいびき','あいひき']);

@@ -9,6 +9,8 @@ const L=(d,c,w=1.4)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w
 const T=(t,x,y,s,c='#4a3426')=>`<text x="${x}" y="${y}" font-size="${s}" font-weight="700" text-anchor="middle" fill="${c}" font-family="sans-serif">${t}</text>`;
 const OL='stroke="#7a5a45" stroke-width=".8"';
 const tag=(t,c)=>`<circle cx="25" cy="25" r="6" fill="#fff" stroke="${c}" stroke-width="1.2"/>`+T(t,25,27.7,7.5,c);
+/* 約束: 点々・穴・粒・小さい形の集まりは描かない(苦手な人がいる)。つるっとした大きい形と文字だけにする */
+const pack=(t,c)=>S(P('M7 5h18l1.500 23q0 2-2 2h-17q-2 0-2-2z','#fff',OL)+R(7,3,18,4,1,c)+R(8,12,16,11,2,c)+T(t,16,20,t.length>2?4.600:6,'#fff'));
 /* 調味料の瓶・パック・缶 */
 const bottle=(liq,cap,t,fs=5)=>S(R(13,2,6,4,1,cap)+P('M13.5 6h5v4q4.500 3 4.500 7v11q0 2-2 2h-10q-2 0-2-2V17q0-4 4.500-7z',liq,OL)+R(10,17,12,9,1.5,'#fffdf7')+T(t,16,23.300,fs));
 const carton=(c,t,fs=6)=>S(P('M8 11l4-7h8l4 7z','#eef3f6',OL)+R(8,11,16,19,1,'#fff',OL)+R(8,16,16,10,0,c)+T(t,16,23.300,fs,'#fff'));
@@ -26,53 +28,53 @@ const pork_loin=slab('豚','#c4566a',P('M4 15q1-9 12-9t13 8q1 12-12 12T4 15z','#
 const beef=slab('牛','#9c2f2f',P('M3 14q5-8 12-3t13-1q3 7-4 11t-9 1q-12 4-12-8z','#b93a3f')+L('M7 15q4-3 8 0t8-1M9 21q5-2 9 0','#f6d3cf',1.600));
 const tori_mune=slab('鶏','#c2701c',P('M4 21q0-9 11-13t13 3q1 11-11 14T4 21z','#f6c3b4',OL)+L('M9 20q6-7 14-8','#fbe3da',1.500));
 const tori_momo=slab('鶏','#c2701c',P('M4 14q5-8 14-6t10 9q-2 10-13 9T4 14z','#eea294',OL)+P('M6 12q6-6 15-3q5 2 6 6q-7-3-11-1t-10-2z','#f4d392'));
-const mince=(t,c)=>slab(t,c,E(16,24,14,4.500,'#dfe6ea')+P('M4 23q1-13 12-14t12 14q-12 4-24 0z','#e47f86')+L('M9 18q2-2 4 0t4 0t5 1M8 22q2-2 4 0t4 0t4 0t4 0M13 13q2-1 4 1','#fbe0dc',1.300));
+const mince=(t,c)=>slab(t,c,E(16,24,14,4.500,'#dfe6ea')+P('M4 23q1-13 12-14t12 14q-12 4-24 0z','#e47f86')+L('M9 18q4-5 10-4','#f4b9bd',2.200));
 const sausage=S(L('M5 20q4-13 17-12','#c4552f',7.500)+L('M10 27q13 2 18-10','#d96a3c',7.500)+L('M7 17q3-6 9-7M15 25q6 0 9-5','#f6a57c',1.200));
 /* 乳製品 */
-const wedge=S(P('M3 13l17-8 9 8z','#ffe27a',OL)+R(3,13,26,13,1,'#f8c93c',OL)+E(10,19,2.400,2.400,'#d99b14')+E(20,22,1.800,1.800,'#d99b14')+E(23,17,1.400,1.400,'#d99b14'));
+const wedge=S(P('M3 13l17-8 9 8z','#ffe58f',OL)+R(3,13,26,13,1,'#f8c93c',OL)+L('M6 17h12','#fde08a',2));
 const slice=S(R(8,4,21,19,2,'#f3bd2f')+R(5.500,7,21,19,2,'#f8cd48')+R(3,10,21,19,2,'#ffdf6e',OL));
 const kona=S(R(10,3,12,6,2,'#3f8a5a')+R(8,9,16,21,3,'#fbf3d8',OL)+R(8,15,16,9,0,'#3f8a5a')+T('粉',16,22,7,'#fff'));
 const creamcheese=S(P('M3 13l7-6h19l-6 6z','#eef1f3',OL)+R(3,13,20,13,1,'#fff',OL)+P('M23 13l6-6v13l-6 6z','#dbe2e6',OL)+R(3,17,20,5,0,'#3f74b5')+T('Cream',13,21.200,4.500,'#fff'));
-const babycheese=S([[3,15],[17,15],[10,4]].map(([x,y])=>R(x,y,12,12,2,'#d9dfe3',OL)+R(x,y+4,12,4.500,0,'#e2533f')).join(''));
+const babycheese=S(R(6,8,20,18,3,'#d9dfe3',OL)+R(6,13,20,8,0,'#e2533f'));
 const margarine=S(P('M4 12h24l-3 16q-.3 2-2 2H9q-1.700 0-2-2z','#ffd94f',OL)+E(16,12,13,4,'#fff6c9',OL)+L('M9 12q4-3 8 0t7 0','#e8c63d',1.500)+R(10,18,12,7,1,'#fff')+T('ソフト',16,23,4));
 /* きのこ・海藻 */
 const shiitake=S(R(12,15,8,13,3,'#ecd9bd',OL)+P('M3 17q0-13 13-13t13 13q-13 5-26 0z','#7d4f30')+L('M16 7v7M12.500 8.500l7 4M19.500 8.500l-7 4','#e8d3b4',1.600));
-const shimeji=S([[8,11],[17,7],[24,13],[13,15]].map(([x,y])=>L(`M${x} ${y}Q${x} 24 16 29`,'#f0e6d2',3.500)+P(`M${x-5} ${y+1}q0-6 5-6t5 6q-5 2-10 0z`,'#a5774c')).join(''));
-const enoki=S([5,9,13,17,21,25].map((x,i)=>L(`M16 28Q${x+1} 20 ${x} ${i%2?6:9}`,'#e3cf9b',1.800)+E(x,i%2?6:9,2.300,1.900,'#f6e6b8',OL)).join('')+R(11,24,10,6,2,'#cdb27a'));
-const hijiki=cup(L('M9 13l5 3M12 10l2 6M17 9l-1 7M22 11l-5 4M19 13l5 1M10 17l8-2M15 12l6 5M8 15l5-1','#1f1c1a',1.900),'#fff');
-const mozuku=cup(L('M8 14q4-6 8 0t8 0M9 18q4 5 7 0t8 1M11 22q3-4 6 0t5-1M12 11q3 4 7 0','#8a6a2b',1.300),'#fdf6e3');
-const mekabu=cup(P('M7 16q0-6 4-4q0-5 5-3q4-3 5 2q5-1 4 5q2 4-3 4q-2 3-6 1q-5 3-6-1q-4 0-3-4z','#5c8f3e')+L('M11 15q2-2 3 1t3-1t4 1','#a9cf7a'),'#fff');
+const shimeji=S(R(12.500,15,7,14,3,'#f0e6d2',OL)+P('M6 17q0-11 10-11t10 11q-10 4-20 0z','#b5895c'));
+const enoki=pack('えのき','#b89a54');
+const hijiki=pack('ひじき','#2f2b28');
+const mozuku=pack('もずく','#8a6a2b');
+const mekabu=pack('めかぶ','#5c8f3e');
 const wakame=S(P('M15 30q-9-6-5-12q-5-5 1-9q-1-6 6-7q5 4 3 8q6 3 1 9q4 6-3 11z','#2f6b47')+L('M15 29q3-12 2-24','#8fc09a',1.500));
 /* 野菜・漬物・豆 */
 const cabbage=S(E(16,17,13,12,'#9ccc65',OL)+P('M4 17q2 11 12 11t12-11q-6 8-12 6t-12-6z','#7cb342')+L('M16 27q-1-10 0-20M16 17q-4-5-9-5M16 20q5-4 9-9','#e8f5d5',1.300));
-const moyashi=S([[6,6,16,28],[13,3,13,27],[21,5,11,29],[27,10,13,27]].map(([x,y,a,b])=>L(`M${a} ${b}Q${x+3} 18 ${x} ${y}`,'#cfc7ac',3)+L(`M${a} ${b}Q${x+3} 18 ${x} ${y}`,'#fffdf2',1.800)+E(x,y,2.500,2,'#f2cf4a')).join(''));
+const moyashi=pack('もやし','#c9a420');
 const paprika=S(P('M16 9q-13-4-12 9q1 12 7 11q5-2 10 0q6 1 7-11q1-13-12-9z','#e8442f')+L('M16 10q-2 8 0 17','#b92d1d')+L('M16 9q0-4 4-6','#3f8a3a',3));
-const takuan=S([[11,21],[18,17.500],[23,12.500]].map(([x,y])=>E(x,y,8,7,'#f7d23e','stroke="#c99a12" stroke-width="1.200"')+E(x,y,3.500,3,'none','stroke="#e3b521" stroke-width=".8"')).join(''));
+const takuan=S(E(12,19,9,8,'#f7d23e','stroke="#c99a12" stroke-width="1.200"')+E(21,14,8,7,'#ffe06a','stroke="#c99a12" stroke-width="1.200"'));
 const kimchi=cup(P('M7 14l5-5 4 4 5-5 4 7-4 5H10z','#e2452b')+L('M10 14l4 3M17 12l3 5M22 14l-2 4','#ffd9a8',1.500),'#fff');
-const beans=S([[9,11],[20,9],[25,18],[14,18],[7,23],[19,26]].map(([x,y])=>E(x,y,5,4.300,'#efd59a','stroke="#b08a45" stroke-width="1"')).join(''));
-const satoimo=S(E(16,17,9,11.500,'#9a6f4c')+L('M8 12q8 3 16 0M7 18q9 3 18 0M9 24q7 2.500 14 0','#6d4a30'));
-const quail=S([[10,19],[22,19],[16,10]].map(([x,y])=>E(x,y,6,7.500,'#efe3c8',OL)+E(x-2,y-2,1.500,1.200,'#7a5a3a')+E(x+2,y+1,1.800,1.400,'#7a5a3a')+E(x-1,y+4,1,1,'#7a5a3a')).join(''));
+const beans=pack('大豆','#b08a45');
+const satoimo=S(E(16,17,9,11.500,'#9a6f4c')+L('M12 12q1-3 4-4','#c49a75',2.200));
+const quail=S(E(16,18,9.500,11.500,'#e9d9b8',OL)+L('M11 15q1-4 4-5','#fbf3df',2.200)+tag('う','#8a6a3a'));
 /* 料理 */
 const lumps=(pts,f,c)=>pts.map(([x,y])=>P(`M${x-6} ${y}q-1-5 4-5q3-3 6 1q4 1 2 5q0 4-5 4q-6 1-7-5z`,f,`stroke="${c}" stroke-width="1"`)).join('');
-const karaage=plate(lumps([[10,21],[21,21],[15.500,14]],'#c98228','#8f5412'));
-const nanban=plate(lumps([[10,21],[21,20],[16,15]],'#c98228','#8f5412')+P('M9 15q3-6 9-4t6 6q-3 3-5 0q-2 4-5 1q-4 2-5-3z','#fff8d8','stroke="#d8c679" stroke-width=".8"'));
-const korokke=plate(E(11,20,8,5.500,'#d79a3c','stroke="#9a6517" stroke-width="1"')+E(21,17,8,5.500,'#e0a646','stroke="#9a6517" stroke-width="1"')+L('M8 19l1 1M13 21l1-1M19 15l1 1M24 18l1-1M20 19h1','#fbe0a6',1.300));
-const meatball=plate([[9,20],[17,22],[24,19],[13,14],[20,13]].map(([x,y])=>E(x,y,4.800,4.800,'#8c3f1f')+E(x-1.500,y-1.800,1.400,1,'#d98a5c')).join(''));
+const karaage=plate(lumps([[11,20],[21,18]],'#c98228','#8f5412'));
+const nanban=plate(E(16,19,12,6,'#c98228')+P('M9 17q3-6 9-4t6 6q-5 3-15-2z','#fff8d8'));
+const korokke=plate(E(11,20,8,5.500,'#d79a3c','stroke="#9a6517" stroke-width="1"')+E(21,17,8,5.500,'#e0a646','stroke="#9a6517" stroke-width="1"'));
+const meatball=plate(E(11,18,6.500,6.500,'#8c3f1f')+E(22,19,6,6,'#8c3f1f'));
 const hamburg=plate(E(16,19,11,6.500,'#7c4522')+P('M8 17q8-7 16 0q-2 3-4 1q-2 4-5 1q-4 3-7-2z','#5b1f10')+E(27,23,2,2,'#e8892c')+E(5,22,2.500,1.800,'#5a9a3c'));
 const fry=plate(P('M4 20q8-10 20-4l5-4-1 8 1 7-5-4q-12 7-20-3z','#d9a045','stroke="#9a6517" stroke-width="1"')+P('M9 17q5-4 10-1q-2 4-4 2q-3 3-6-1z','#fff8d8'));
 const sabamiso=plate(P('M4 20q6-9 24-5q-3 10-13 10T4 20z','#8a4a22')+L('M9 19q7-4 15-3M12 22q5-2 9-2','#c98a4a',1.600)+L('M13 13l5 3M17 12l4 3','#f0e2b0',1.200));
-const nikujaga=bowl('#c99a55',E(11,13,4.500,3.800,'#f2d283',OL)+E(20,14,4,3.500,'#f2d283',OL)+E(16,11,3,2.500,'#ee7c2b')+L('M7 14q4 3 7 1M19 11q4-1 6 2','#8c3f1f',2)+E(24,15,1.800,1.300,'#5a9a3c'));
-const chikuzen=bowl('#a96f35',E(11,13,4.500,3.800,'#ecd6ad',OL)+[[10,12],[12.500,13],[9.500,14]].map(([x,y])=>E(x,y,.9,.8,'#8a6a45')).join('')+E(20,13,4,3,'#ee7c2b')+R(14,9,5,5,1,'#5b3a22')+E(17,16,2,1.400,'#5a9a3c'),'#4f6b5a');
+const nikujaga=bowl('#c99a55',E(11,13,4.500,3.800,'#f2d283',OL)+E(20,13,4.500,3.500,'#ee7c2b'));
+const chikuzen=bowl('#a96f35',E(11,13,4.500,3.800,'#ecd6ad',OL)+E(20,13,4.500,3.500,'#ee7c2b'),'#4f6b5a');
 const soup=c=>bowl(c,E(13,14,2,1,'#fff8e0')+L('M18 15l3-1','#5a9a3c',1.500)+L('M11 8q-2-2 0-4M16 8q-2-2 0-4M21 8q-2-2 0-4','#9fb8c6'));
 const taco=plate(E(16,19,12,6,'#fffaf0')+L('M6 19q3-5 7-3M20 24q6 0 7-5','#6aa84f',3.500)+P('M9 19q3-8 11-6t4 7q-7 4-15-1z','#9a4d24')+E(13,17,2,1.800,'#e5432f')+E(20,16,2,1.800,'#e5432f')+L('M13 21l3-4M17 21l4-3','#ffd24a',1.500));
-const risotto=bowl('#e8714a',[[10,14],[14,16],[18,13],[22,15],[16,12]].map(([x,y])=>E(x,y,1.800,1,'#fbe3c0')).join('')+E(16,15,1.500,1,'#5a9a3c'),'#c9a27a');
-const roux=S(P('M3 12h26l-3 15H6z','#f4f7f9',OL)+[[7,13],[17,13],[7,19.500],[17,19.500]].map(([x,y])=>R(x,y,8,5.500,1,'#8a4a1f','stroke="#5e2f10" stroke-width=".8"')).join('')+R(8,3,16,7,1.500,'#f2b632')+T('カレー',16,8.500,4.500));
-const ricepack=S(P('M4 14h24l-3 13q-.4 2-2.500 2h-13q-2.100 0-2.500-2z','#fff',OL)+E(16,14,12,4.500,'#fffdf5',OL)+[[10,13],[14,12],[18,14],[22,13],[15,15]].map(([x,y])=>E(x,y,1.600,.9,'#e7dfc8')).join('')+T('ごはん',16,23.500,5.500));
-const gyozaskin=S([22,19,16,13].map(y=>E(16,y,12,7,'#fbeec8','stroke="#cfae6a" stroke-width="1"')).join('')+T('皮',16,15.500,7,'#a8833a'));
+const risotto=bowl('#e8714a',L('M9 15q5-4 10-1','#f5a284',2.200),'#c9a27a');
+const roux=S(P('M3 12h26l-3 15H6z','#f4f7f9',OL)+R(7,15,18,9,2,'#8a4a1f')+R(8,3,16,7,1.500,'#f2b632')+T('カレー',16,8.500,4.500));
+const ricepack=S(P('M4 14h24l-3 13q-.4 2-2.500 2h-13q-2.100 0-2.500-2z','#fff',OL)+E(16,14,12,4.500,'#fffdf5',OL)+T('ごはん',16,23.500,5.500));
+const gyozaskin=S(E(16,19,13,9,'#e8d19a')+E(16,16,13,9,'#fbeec8','stroke="#cfae6a" stroke-width="1"')+T('皮',16,18.500,7,'#a8833a'));
 /* お菓子 */
 const manju=S(E(16,26,13,3,'#e4d3b8')+P('M5 24q0-16 11-16t11 16q-11 4-22 0z','#a9673a')+E(13,13,3,1.800,'#c98a5a'));
-const baum=S(E(16,16,13.500,13.500,'#a9652c')+E(16,16,11.500,11.500,'#f4cd7a')+E(16,16,8.500,8.500,'none','stroke="#cf9540" stroke-width="1.200"')+E(16,16,4.500,4.500,'#fff','stroke="#a9652c" stroke-width="1.500"'));
-const scone=S(P('M16 4l13 22q-13 5-26 0z','#d9a358','stroke="#9a6a2a" stroke-width="1" stroke-linejoin="round"')+[[14,13],[19,17],[11,21],[17,23],[23,23]].map(([x,y])=>E(x,y,1.900,1.600,'#4a2a18')).join(''));
+const baum=S(E(16,16,13.500,13.500,'#a9652c')+E(16,16,11,11,'#f4cd7a')+E(16,16,4.500,4.500,'#fff'));
+const scone=S(P('M16 4l13 22q-13 5-26 0z','#d9a358','stroke="#9a6a2a" stroke-width="1" stroke-linejoin="round"')+L('M14 11l-6 11','#eec382',2.200));
 const jelly=cup(P('M8 15h16l-1.800 12q-.2 1-1.200 1h-10q-1 0-1.200-1z','#f79ac0')+E(13,19,1.500,3,'#ffd3e6')+E(16,12,9,2,'#fbc4da'));
 const I={can,pork_bara,pork_loin,beef,tori_mune,tori_momo,sausage,wedge,slice,kona,creamcheese,babycheese,margarine,shiitake,shimeji,enoki,hijiki,mozuku,mekabu,wakame,cabbage,moyashi,paprika,takuan,kimchi,beans,satoimo,quail,karaage,nanban,korokke,meatball,hamburg,fry,sabamiso,nikujaga,chikuzen,taco,risotto,roux,ricepack,gyozaskin,manju,baum,scone,jelly,
   pumpkin:soup('#f2a93a'),vegsoup:soup('#cfe0a0'),
@@ -80,9 +82,43 @@ const I={can,pork_bara,pork_loin,beef,tori_mune,tori_momo,sausage,wedge,slice,ko
   soy:bottle('#3a1c10','#c9302c','醤油'),mirin:bottle('#e7a93c','#c9302c','みりん',4),ponzu:bottle('#b07a1c','#3f8a3a','ぽん酢',3.900),oyster:bottle('#2e1a0c','#f2b632','牡蠣'),
   olive:bottle('#9aab2e','#4a5a18','OLIVE',3.600),dressing:bottle('#f3e2b0','#c9302c','ドレ'),sauce:bottle('#7a3a1c','#c9302c','たれ'),
   lemon:S(R(13,3,6,5,1,'#3f8a3a')+P('M16 7q12 6 11 13q-1 10-11 10T5 20q-1-7 11-13z','#ffe03a','stroke="#c9a400" stroke-width="1"')+T('レモン',16,22,5.500)),
-  tartar:S(P('M11 2h10v5H11z','#c9302c')+P('M10 7h12l3 19q0 4-9 4t-9-4z','#fff4c4',OL)+T('タルタル',16,19,4.200)+E(13,24,1,1,'#6aa84f')+E(19,23,1,1,'#e8892c')),
+  tartar:S(P('M11 2h10v5H11z','#c9302c')+P('M10 7h12l3 19q0 4-9 4t-9-4z','#fff4c4',OL)+T('タルタル',16,19,4.200)),
   bbq:S(E(16,13,13,5,'#fff',OL)+P('M3 13q1 14 13 14t13-14q-3 6-13 6T3 13z','#d9433a')+E(16,13,10,3.500,'#8a2a14')+T('BBQ',16,24.500,5,'#fff')),
   milk:carton('#3f74b5','牛乳'),soymilk:carton('#5a9a3c','豆乳'),cream:carton('#c9527a','生ク')};
+const bowlrice=top=>bowl('#fffdf5',top,'#5f93b5');
+const smooth={
+  '🧀':wedge,
+  '🥦':S(R(13,17,6,12,2.500,'#a5c96a')+P('M4 16q0-12 12-12t12 12q-2 5-12 5T4 16z','#4f8f3a')+L('M9 11q3-4 8-4','#86bb6a',2.200)),
+  '🍓':S(P('M16 30Q4 21 5 13q2-6 11-4q9-2 11 4q1 8-11 17z','#e8394a')+P('M9 9l7 2 7-2-4-1 1-4-4 3-4-3 1 4z','#4a9a3a')+L('M9 14q1-2 4-2','#f7919a',2)),
+  '🍚':bowlrice(P('M6 14q2-8 10-8t10 8q-10 4-20 0z','#fffdf5',OL)),
+  '🍙':S(P('M16 4q4 0 12 18q2 7-5 7H9q-7 0-5-7Q12 4 16 4z','#fffdf5',OL)+R(11,20,10,9,1,'#2f4034')),
+  '🍛':plate(E(11,19,9,6,'#fffaf0',OL)+P('M15 14q14-1 14 7q-8 7-17 3q4-4 3-10z','#c9861f')),
+  '🌽':S(P('M16 3q8 6 6 22q-6 4-12 0q-2-16 6-22z','#ffd93b')+P('M6 14q2 12 10 16q-12 1-10-16zM26 14q-2 12-10 16q12 1 10-16z','#7cb342')),
+  '🍪':S(E(16,16,12.500,12.500,'#d9a358','stroke="#9a6a2a" stroke-width="1"')+L('M10 12q2-3 6-3','#eec382',2.200)),
+  '🍣':plate(R(7,17,18,7,3.500,'#fffdf5',OL)+P('M5 17q11-10 22 0q-2 3-11 2t-11-2z','#f08a5d')),
+  '🍕':S(P('M5 8q11-6 22 0L16 30z','#f8c93c')+L('M5 8q11-6 22 0','#c98a3a',3.500)),
+  '🥒':S(L('M7 25q14-2 19-18','#4f8f3a',7.500)+L('M9 22q9-3 13-11','#8fc06a',1.800)),
+  '🍔':S(P('M4 13q1-9 12-9t12 9z','#d9973f')+R(3,14,26,3,1.500,'#7cb342')+R(4,18,24,5,2,'#7c4522')+P('M4 24h24q0 5-5 5H9q-5 0-5-5z','#d9973f')),
+  '🥔':S(E(16,17,12.500,10,'#d3a96a','transform="rotate(-20 16 17)"')+L('M9 15q2-4 7-5','#ead0a0',2.200)),
+  '🍊':S(E(16,18,12,11,'#f59a23')+P('M16 7q4-4 8-2q-3 5-8 2z','#4a9a3a')+L('M9 15q1-3 4-4','#fbc57a',2.200)),
+  '🍋':S(P('M3 17q3-10 13-10t13 10q-3 10-13 10T3 17z','#ffe03a')+L('M9 14q2-3 6-3','#fff3a6',2.200)),
+  '🍐':S(P('M16 5q5 0 5 9q6 3 5 9q-2 7-10 7t-10-7q-1-6 5-9q0-9 5-9z','#c6d65a')+L('M16 6V2','#6d4a30',2)),
+  '🍇':pack('ぶどう','#7a4a9a'),'🫐':pack('ベリー','#3f4f8a'),'🥝':pack('キウイ','#6a8f2a'),'🍉':pack('すいか','#3f8a5a'),'🍈':pack('メロン','#6fa35a'),'🍍':pack('パイン','#c9901a'),
+  '🌾':pack('米','#b08a45'),'🫛':pack('豆','#4f8f3a'),'🐙':pack('たこ','#c4566a'),'🦑':pack('いか','#8a6a8a'),'🦪':pack('かき','#6f8290'),'🥗':pack('サラダ','#5a9a3c'),'🥘':pack('おかず','#b5652a'),
+  '🍄':shimeji,'🍿':pack('菓子','#c9302c'),'🫧':pack('洗剤','#3f74b5'),'🧽':S(R(4,9,24,15,4,'#ffd94f')+R(4,20,24,6,2,'#5a9a3c')),'🧂':S(P('M10 10h12l2 18q0 2-2 2H10q-2 0-2-2z','#fff',OL)+R(10,4,12,6,2,'#3f74b5')+T('塩',16,23,8)),
+  'svg:konnyaku':S(R(5,9,22,15,3,'#8f8b86')+L('M9 13h8','#b7b3ad',2.200)),
+  'svg:natto':pack('納豆','#b08a45'),'svg:cereal':pack('シリアル','#c9861f'),'svg:consomme':pack('コンソメ','#c9861f'),'svg:pepper':pack('こしょう','#5a5550'),'svg:sponge':pack('パフ','#c9788a'),
+  '🥣':bowl('#fbe3b0',L('M11 14q4-3 9-1','#fff3d6',2.200)),'🍱':pack('弁当','#b5452f'),
+  'svg:packrice':pack('ごはん','#8a9aa6'),
+  'svg:aburaage':S(R(4,9,24,15,4,'#e0a646','stroke="#9a6517" stroke-width="1"')+L('M8 14q5-3 11-2','#f4cd7a',2.200)),
+  'svg:eyeshadow':S(R(3,8,26,17,3,'#3a2e33')+R(6,11,9,11,1.500,'#e8b9a6')+R(17,11,9,11,1.500,'#a8705a'))};
+const wrap=svg=>`<span class="ticon svgi" aria-hidden="true">${svg}</span>`;
+window.MochiSmooth=ref=>{
+  const r=String(ref||'');
+  if(r.startsWith('mince:')){const a=r.slice(6);return wrap(a.includes('🐔')?mince('鶏','#c2701c'):a.includes('🐮')&&a.includes('🐷')?mince('合','#8a4a3a'):a.includes('🐷')?mince('豚','#c4566a'):a.includes('🐮')?mince('牛','#9c2f2f'):mince('肉','#8a4a3a'))}
+  const k=r.split('|')[0].replace(/\uFE0F/g,'');
+  return smooth[k]?wrap(smooth[k]):'';
+};
 const RULES=[
   [/パスタソース|トマトソース|ミートソース/,'pastasauce'],[/ホールトマト|トマト缶|カットトマト/,'can'],[/缶詰|缶$/,'🥫'],
   [/パスタ|スパゲ|ボロネーゼ|アラビアータ|ペペロンチーノ/,'🍝'],[/タコライス/,'taco'],[/カレールー|カレーの素|シチューの素/,'roux'],[/ハヤシ|カレー/,'🍛'],[/リゾット|グラタン|ドリア/,'risotto'],
@@ -107,6 +143,7 @@ window.MochiFoodIcon=name=>{
   const hit=RULES.find(x=>x[0].test(n));
   if(!hit)return '';
   let k=hit[1], svg=I[k];
+  if(window.MochiSmooth(k))return window.MochiSmooth(k);
   if(k==='mince')svg=/あいびき|合い/.test(n)?mince('合','#8a4a3a'):/鶏|とり/.test(n)?mince('鶏','#c2701c'):/豚/.test(n)?mince('豚','#c4566a'):/牛/.test(n)?mince('牛','#9c2f2f'):mince('肉','#8a4a3a');
   if(svg)return `<span class="ticon svgi" aria-hidden="true">${svg}</span>`;
   return window.MochiIco?window.MochiIco(k):'';
