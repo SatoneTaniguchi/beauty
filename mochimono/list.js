@@ -5,7 +5,7 @@
   /* Amazon の画像は URL が商品番号で決まるので、サーバーに聞かずに出せる */
   const amazon=u=>{const m=/^https?:\/\/(?:www\.)?amazon\.co\.jp\/.*?(?:dp|gp\/product)\/([A-Z0-9]{10})/.exec(u||'');return m?`https://images-na.ssl-images-amazon.com/images/P/${m[1]}.09.LZZZZZZZ.jpg`:''};
   const BIG={1:'食べもの',2:'キッチン用品',3:'メイク',4:'スキンケア',5:'ヘア・ボディ',6:'服・身につける',7:'日用品',8:'家具・家電',9:'未分類'};
-  const ICON={1:'🍚',2:'🍳',3:'💄',4:'🧴',5:'🛁',6:'👗',7:'🧻',8:'🛋️',9:'📦'};
+  const ICON={1:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M8 20h8"/><path d="M9 4v3M13 3v4"/></svg>',2:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z"/><path d="M2 12h3M19 12h3M8 10a4 3 0 0 1 8 0"/></svg>',3:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 13h6v8H9z"/><path d="M10 13V7l4-3v9"/></svg>',4:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4H9z"/><rect x="6" y="7" width="12" height="14" rx="3"/></svg>',5:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h8v9a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2z"/><path d="M12 10V5h-3M12 5h3"/></svg>',6:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 7l2 4 2-1v10h10V10l2 1 2-4-6-3a3 3 0 0 1-6 0z"/></svg>',7:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9" cy="7" rx="5" ry="3"/><path d="M4 7v10c0 1.7 2.2 3 5 3s5-1.3 5-3V7M14 17h6V7"/></svg>',8:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v6H3z"/><path d="M6 18v2M18 18v2"/></svg>',9:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>'};
   const FREQS=['1軍','たまに','使ってない'];
   const SUBS={
     'メイク用品':['ベースメイク','アイブロウ','マスカラ','カラコン','アイシャドウ','アイライナー','ハイライト・チーク・シェーディング','リップ','スペシャルケア','メイク道具','ネイル','香水'],
@@ -211,7 +211,7 @@
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
         <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>
         <button class="btn small crit" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">過去フォルダへ</button>`;
-      }else if(r.status==='捨てた')h+=`<button class="btn primary" data-mact="repeat" data-id="${esc(r.id)}">🔁 リピート(持ち物に戻す)</button>`;
+      }else if(r.status==='捨てた')h+=`<button class="btn primary" data-mact="repeat" data-id="${esc(r.id)}"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3"/><path d="M4 12V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v3a3 3 0 0 1-3 3H4"/></svg> リピート(持ち物に戻す)</button>`;
       else h+=`<div class="two"><button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button><button class="btn small" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">やめた(過去へ)</button></div>`;
       h+=`<button class="btn small" data-mact="edit" data-id="${esc(r.id)}">画像・内容を編集</button>`;
       h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div></div>`;
@@ -233,7 +233,7 @@
     if(!rows.length)return h+'<p class="muted">ありません。</p>';
     if(k==='makeup'||k==='clothes')return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>grid(l))).join('');
     const m=new Map();rows.forEach(r=>{const b=big(r);if(!m.has(b))m.set(b,[]);m.get(b).push(r)});
-    return h+[...m.keys()].sort().map(b=>{const l=m.get(b);return group(k+b,ICON[b]+' '+BIG[b],l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))}).join('');
+    return h+[...m.keys()].sort().map(b=>{const l=m.get(b);return group(k+b,BIG[b],l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))}).join('');
   }
   function addForm(){
     const def=cur==='makeup'?'メイク用品':cur==='clothes'?'洋服':'';
@@ -249,7 +249,7 @@
     setTimeout(()=>{load(s);watch()},0);
     if(!token())return `<div class="card"><h2>Notionとつなぎます</h2><input type="password" id="ml-token" class="ml-q" placeholder="合言葉" autocomplete="off" aria-label="合言葉"><button class="btn primary" data-mact="token">つなぐ</button></div>`;
     const title=(past?'過去の':'')+{all:'持ち物',makeup:'メイク',clothes:'洋服',want:'欲しい物'}[k];
-    let h=`<div class="head2"><h2>${title} <span class="num">${data[s]?rowsFor(k).length:'…'}</span> 点</h2>${k==='want'?'<button class="btn primary small" data-mact="add">+ 追加</button>':past?'<button class="btn small" data-mact="past">← 戻る</button>':'<div class="hbtns"><button class="btn small" data-mact="past">📁 過去</button><button class="btn primary small" data-mact="add">+ 追加</button></div>'}</div>`;
+    let h=`<div class="head2"><h2>${title} <span class="num">${data[s]?rowsFor(k).length:'…'}</span> 点</h2>${k==='want'?'<button class="btn primary small" data-mact="add">+ 追加</button>':past?'<button class="btn small" data-mact="past">← 戻る</button>':'<div class="hbtns"><button class="btn small" data-mact="past"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg> 過去</button><button class="btn primary small" data-mact="add">+ 追加</button></div>'}</div>`;
     if(adding)h+=addForm();
     h+=`<input type="search" id="ml-q" class="ml-q" placeholder="名前・場所で検索" value="${esc(q)}" autocomplete="off">`;
     if(k==='makeup')h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;

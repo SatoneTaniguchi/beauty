@@ -495,6 +495,8 @@ input:focus{border-color:var(--pop)}
 .comp-pt .cgrp:last-child{margin-bottom:0;padding-bottom:4px}
 .comp-pt .cgrp:last-child::after{display:none}
 .comp-pt .empty-s{min-height:44px;margin:0;padding:8px 4px}
+.li{width:1.15em;height:1.15em;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+span.ml-pic.glyph .li{width:28px;height:28px;vertical-align:middle;stroke-width:1.5;color:var(--pop-ink)}
 </style>
 
 <div class="wrap">
@@ -1582,7 +1584,7 @@ function viewFood(){
   if(ui.fview==='sea')return viewSea();
   if(ui.fview==='recipe')return viewRecipes();
   const F=S.foods.filter(f=>!f.sea);
-  let h=fviewSeg()+`<div class="head2"><h2>食材 <span class="num">${F.length}</span> 点</h2><div class="hbtns">${F.length?'<button class="btn small" data-act="rOpen" aria-label="今あるもので何つくる?">🍳 何つくる?</button>':''}<button class="btn primary small" data-act="foodAdd">+ 買った食材</button></div></div>`;
+  let h=fviewSeg()+`<div class="head2"><h2>食材 <span class="num">${F.length}</span> 点</h2><div class="hbtns">${F.length?'<button class="btn small" data-act="rOpen" aria-label="今あるもので何つくる?"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="12" r="7"/><path d="M17 12h5"/><circle cx="10" cy="12" r="2.5"/></svg> 何つくる?</button>':''}<button class="btn primary small" data-act="foodAdd">+ 買った食材</button></div></div>`;
   if(!F.length){
     h+=`<div class="card"><h2>買ってきた食材をタップで登録しましょう</h2><p class="muted">卵や牛乳などを選ぶだけで、しまう場所と期限の目安が自動で入ります。期限が近い物から目立つように並びます。</p><button class="btn primary" data-act="foodAdd">食材を追加する</button></div>`;
   }else{
@@ -2358,7 +2360,7 @@ const nsPid=u=>{const m=String(u||'').match(/([0-9a-f]{32})(?:\?|$)/i);return m?
 function nsSet(st){NS.st=st;syncText()}
 function nsLink(c,id){
   const k=nsKey(c,id),p=NS.ph[k];if(!p||!p.u||!/^https:\/\//.test(p.u))return '';
-  return `<a class="nslink" href="${esc(p.u)}" target="_blank" rel="noopener noreferrer">📷 ${p.n?`写真(${p.n}枚)を見る`:'写真を追加'} ・ Notionで開く</a>`;
+  return `<a class="nslink" href="${esc(p.u)}" target="_blank" rel="noopener noreferrer"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> ${p.n?`写真(${p.n}枚)を見る`:'写真を追加'} ・ Notionで開く</a>`;
 }
 async function nsCall(tool,input){const r=await NS.mcp.callTool(NSV,tool,input,{cache:false});return r.payload}
 async function nsRows(ds){
