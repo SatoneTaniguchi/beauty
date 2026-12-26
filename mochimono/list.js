@@ -311,7 +311,7 @@
     /* 同じ名前は1つだけ出す(Notion の行は消さない)。貼った画像がある方を残す */
     const uniq=new Map();
     rows.forEach(r=>{const k=sameKey(nameOf(r))+'|'+areaOf(r),o=uniq.get(k);if(!o||(!(o.thumb||o.cover)&&(r.thumb||r.cover))||r.id===sel)uniq.set(k,r)});
-    const html=bySub([...uniq.values()]).sort((a,b)=>FOODSUB.indexOf(a[0])-FOODSUB.indexOf(b[0])).map(([name,l])=>`<div class="cgrp"><span class="cgl">${esc(name)}</span>${grid(l)}</div>`).join('');
+    const html=bySub([...uniq.values()]).sort((a,b)=>FOODSUB.indexOf(a[0])-FOODSUB.indexOf(b[0])).map(([name,l])=>`<div class="cgrp"><span class="cgl">${esc(name)}</span><div class="ml-grid food">${list(l)}</div></div>`).join('');
     return {n:uniq.size,html,names:[...uniq.values()].map(nameOf)};
   }
 
@@ -415,8 +415,11 @@
 .ml-full{font-size:.85rem}
 .ml-panel{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--surface);border:1.5px solid var(--line);border-radius:14px}
 .ml-links{display:flex;gap:8px;flex-wrap:wrap}
-.ml-pic.glyph.food .ticon{font-size:1.7rem;line-height:1}
-.ml-pic.glyph.food .svgi svg{width:1.25em;height:1.25em}
+.comp .ml-grid.food{grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px 4px}
+.comp .ml-grid.food .ml-name{font-size:8.5px}
+.comp .ml-grid.food .ml-pic{border-radius:9px;font-size:18px}
+.ml-pic.glyph.food .ticon{font-size:1.25rem;line-height:1}
+.ml-pic.glyph.food .svgi svg{width:1.4em;height:1.4em}
 .ml-top{display:flex;gap:10px;align-items:flex-start}
 .ml-thumb{flex:none;width:84px;height:84px;padding:0;border:0;border-radius:12px;background:#fff;overflow:hidden}
 .ml-thumb img{width:100%;height:100%;object-fit:contain}
