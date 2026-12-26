@@ -28,9 +28,9 @@
     if(!r.ok)throw new Error(j.error||('エラー '+r.status));
     return j;
   }
-  const redraw=()=>{const a=document.activeElement;if(a&&/^ml-/.test(a.id)&&/^(INPUT|SELECT)$/.test(a.tagName)){paint();return}if(window.mochiRender)window.mochiRender()};
+  const redraw=()=>{const a=document.activeElement;if(a&&/^ml-/.test(a.id)&&/^(INPUT|SELECT)$/.test(a.tagName)){if(document.getElementById('ml-body'))paint();return}if(window.mochiRender)window.mochiRender()};
   /* 入力中は画面全体を描き直さず、一覧だけ差し替える */
-  const paint=()=>{const el=document.getElementById('ml-body');if(el){el.innerHTML=body(cur);watch()}};
+  const paint=()=>{const el=document.getElementById('ml-body');if(el){el.innerHTML=body(cur);watch()}else if(window.mochiRender)window.mochiRender()};
 
   async function load(status,force){
     const c=data[status];
@@ -56,6 +56,7 @@
     let rows=((data[statusOf(k)]||{}).rows||[]);
     if(k==='makeup')rows=rows.filter(r=>big(r)===3);
     if(k==='clothes')rows=rows.filter(r=>big(r)===6);
+    if(k==='all'&&!past)rows=rows.filter(r=>big(r)!==1); /* 食べものは食材タブに出す */
     if(freq&&k==='makeup')rows=rows.filter(r=>(r.freq||'未設定')===freq);
     if(q){const n=q.toLowerCase();rows=rows.filter(r=>(r.name+' '+brandOf(r)+' '+r.cat+' '+r.places.join(' ')).toLowerCase().includes(n))}
     return rows;
@@ -273,8 +274,24 @@
     if(k==='makeup')h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;
     return h+`<div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
   }
+  /* 食材タブ用: 持ち物リストの食べものを、置き場所ごとに分ける */
+  const FOODSUB=['冷蔵・生鮮','惣菜・作ったもの','冷凍','常備・乾物・レトルト','おやつ・飲み物','調味料'];
+  function areaOf(r){
+    const s=subName(r);
+    if(s==='冷凍'||/冷凍/.test(r.name))return 'fz';
+    if(s==='冷蔵・生鮮'||s==='惣菜・作ったもの'||r.places.includes('冷蔵庫/冷凍庫'))return 'fr';
+    return 'pt';
+  }
+  const foodRows=()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===1);
+  function food(filter){
+    setTimeout(()=>load('持ち物リスト'),0);
+    const rows=foodRows().filter(r=>filter(areaOf(r),subName(r)==='調味料',r));
+    const html=bySub(rows).sort((a,b)=>FOODSUB.indexOf(a[0])-FOODSUB.indexOf(b[0])).map(([name,l])=>`<div class="cgrp"><span class="cgl">${esc(name)}</span>${grid(l)}</div>`).join('');
+    return {n:rows.length,html,names:rows.map(nameOf)};
+  }
+
   /* Cloudflare の控え用: 一覧を渡す/空の端末に戻す */
-  window.MochiList={view,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
+  window.MochiList={view,food,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
 
   const find=id=>{for(const s in data){const r=data[s].rows.find(x=>x.id===id);if(r)return r}return null};
   async function update(r,change){

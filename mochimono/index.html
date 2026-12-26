@@ -504,6 +504,9 @@ span.ml-pic.glyph .li{width:28px;height:28px;vertical-align:middle;stroke-width:
 .ml-memo{border-radius:14px;resize:vertical;min-height:56px}
 .ml-brand{font-size:.56rem;font-weight:700;color:var(--pop-ink);max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.3}
 .ml-panel .ml-brand{font-size:.76rem}
+.comp .ml-grid{grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:6px 5px}
+.comp .ml-grid .ml-pic .li{width:18px;height:18px}
+.comp .ml-name{font-size:.5rem}
 </style>
 
 <div class="wrap">
@@ -1560,11 +1563,14 @@ function catOf(f){
   let c=(p&&p.cat)||(f.cat&&f.cat!=='etc'?f.cat:guessFood(f.name).cat);
   return CATL.some(([k])=>k===c)?c:'他';
 }
+/* 持ち物リスト(Notion)の食べもの。調味料は「調味料」に出す */
+function listFood(f){return window.MochiList&&MochiList.food?MochiList.food(f):{n:0,html:'',names:[]}}
 function compH(a){
   const list=S.foods.filter(f=>!f.sea&&(f.area===a||(a==='fr'&&f.area==='vg'))).sort((x,y)=>daysLeft(x.exp)-daysLeft(y.exp));
   const groups=CATL.map(([k,l])=>[l,list.filter(f=>catOf(f)===k)]).filter(g=>g[1].length);
-  return `<div class="comp comp-${a}" data-area="${a}"><div class="comp-h"><span>${a==='pt'?'常温保管':AREA[a]}</span><span class="num">${list.length}</span></div>
-    ${list.length?`<div class="comp-body">${groups.map(([l,g])=>`<div class="cgrp"><span class="cgl">${l}</span><div class="tiles">${g.map(tileH).join('')}</div></div>`).join('')}</div>`:'<p class="empty-s">空です。ここへアイコンを動かせます</p>'}</div>`;
+  const L=listFood((x,sea)=>!sea&&x===a);
+  return `<div class="comp comp-${a}" data-area="${a}"><div class="comp-h"><span>${a==='pt'?'常温保管':AREA[a]}</span><span class="num">${list.length+L.n}</span></div>
+    ${list.length||L.n?`<div class="comp-body">${groups.map(([l,g])=>`<div class="cgrp"><span class="cgl">${l}</span><div class="tiles">${g.map(tileH).join('')}</div></div>`).join('')}${L.html}</div>`:'<p class="empty-s">空です。ここへアイコンを動かせます</p>'}</div>`;
 }
 function fviewSeg(){
   const v=ui.fview||'food';
@@ -1580,21 +1586,26 @@ function seaRow(f){
 function viewSea(){
   const L=S.foods.filter(f=>f.sea).sort((a,b)=>a.name.localeCompare(b.name,'ja'));
   let h=fviewSeg()+`<div class="head2"><h2>調味料 <span class="num">${L.length}</span> 点</h2><button class="btn primary small" data-act="foodAdd" data-m="sea">+ 調味料</button></div>`;
+  const N=listFood((x,sea)=>sea);
+  h=h.replace(`<span class="num">${L.length}</span>`,`<span class="num">${L.length+N.n}</span>`);
+  const more=N.n?`<h3 class="zone-h"><span>持ち物リストの調味料</span><span class="num">${N.n}</span></h3>${N.html}`:'';
+  if(!L.length&&N.n)return h+more;
   if(!L.length)return h+`<div class="card"><h2>家にある調味料を登録しましょう</h2><p class="muted">醤油やみりんなどをタップで登録できます。残りを「ある・少ない・ない」で付けておくと、買い足す物がまとまって見えます。</p><button class="btn primary" data-act="foodAdd" data-m="sea">調味料を追加する</button></div>`;
   const need=L.filter(f=>f.level==='out'||f.level==='low');
   if(need.length)h+=`<div class="card"><h2>買い足す</h2><div class="chips">${need.map(f=>`<span class="nchip ${f.level}">${esc(f.name)}${f.level==='low'?'(少ない)':''}</span>`).join('')}</div></div>`;
   const grp=(t,list)=>`<h3 class="zone-h"><span>${t}</span><span class="num">${list.length}</span></h3>${list.length?`<div class="slist">${list.map(seaRow).join('')}</div>`:'<p class="empty-s">ありません</p>'}`;
-  h+=grp('冷蔵庫',L.filter(f=>f.area!=='pt'))+grp('常温',L.filter(f=>f.area==='pt'));
+  h+=grp('冷蔵庫',L.filter(f=>f.area!=='pt'))+grp('常温',L.filter(f=>f.area==='pt'))+more;
   return h;
 }
 function viewFood(){
   if(ui.fview==='sea')return viewSea();
   if(ui.fview==='recipe')return viewRecipes();
   const F=S.foods.filter(f=>!f.sea);
-  let h=fviewSeg()+`<div class="head2"><h2>食材 <span class="num">${F.length}</span> 点</h2><div class="hbtns">${F.length?'<button class="btn small" data-act="rOpen" aria-label="今あるもので何つくる?"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="12" r="7"/><path d="M17 12h5"/><circle cx="10" cy="12" r="2.5"/></svg> 何つくる?</button>':''}<button class="btn primary small" data-act="foodAdd">+ 買った食材</button></div></div>`;
-  if(!F.length){
+  const N=listFood((x,sea)=>!sea).n;
+  let h=fviewSeg()+`<div class="head2"><h2>食材 <span class="num">${F.length+N}</span> 点</h2><div class="hbtns">${F.length+N?'<button class="btn small" data-act="rOpen" aria-label="今あるもので何つくる?"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="12" r="7"/><path d="M17 12h5"/><circle cx="10" cy="12" r="2.5"/></svg> 何つくる?</button>':''}<button class="btn primary small" data-act="foodAdd">+ 買った食材</button></div></div>`;
+  if(!F.length&&!N){
     h+=`<div class="card"><h2>買ってきた食材をタップで登録しましょう</h2><p class="muted">卵や牛乳などを選ぶだけで、しまう場所と期限の目安が自動で入ります。期限が近い物から目立つように並びます。</p><button class="btn primary" data-act="foodAdd">食材を追加する</button></div>`;
-  }else{
+  }else if(F.length){
     const ex=F.filter(f=>daysLeft(f.exp)<0).length,soon=F.filter(f=>{const d=daysLeft(f.exp);return d>=0&&d<=2}).length;
     const urg=F.filter(f=>daysLeft(f.exp)<=2).sort((x,y)=>daysLeft(x.exp)-daysLeft(y.exp));
     h+=urg.length?`<div class="urgent"><div class="comp-h"><span>早めに使う${ex?`(期限切れ ${ex})`:''}</span><span class="num">${urg.length}</span></div><div class="tiles">${urg.map(tileH).join('')}</div></div>`
@@ -1945,6 +1956,7 @@ function foodLine(f){
 function listBlock(){
   const P=pantry();
   return `【食材(期限が近い順)】\n${P.foods.length?P.foods.map(foodLine).join('\n'):'- なし'}\n\n【調味料(家にある)】\n${P.seaHave.length?P.seaHave.map(f=>f.name+(kindNote(f)?'〔'+kindNote(f)+'〕':'')+(f.level==='low'?'(少ない)':'')).join('、'):'登録なし(基本的な調味料はあるものとする)'}`
+    +(listFood(()=>true).n?`\n\n【持ち物リストにある食べもの・調味料】\n${listFood(()=>true).names.join('、')}`:'')
     +(P.seaOut.length?`\n\n【調味料(切れている)】\n${P.seaOut.map(f=>f.name).join('、')}`:'');
 }
 function rConds(){
