@@ -267,6 +267,7 @@
       /* 小さい画像の横に、ブランド・名前・評価を並べる */
       h+=`<div class="ml-panel ml-detail"><div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
       h+=expH(r);
+      if(window.MochiShelf&&[3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=MochiShelf.detail(r,subName(r));
       if(window.MochiWear&&big(r)===6&&r.status==='持ち物リスト')h+=MochiWear.detail(r);
       if(rate)h+=rate.slice(rate.indexOf('<textarea')).replace('rows="2"','rows="1"');
       h+=extH(r);
@@ -290,6 +291,8 @@
   function body(k){
     const s=statusOf(k), rows=rowsFor(k);
     let h='';
+    if(window.MochiShelf&&!past&&(k==='makeup'||k==='skin'||(k==='all'&&!shop))&&data[s])
+      h+=MochiShelf.banner(rowsFor(k).filter(r=>[3,4,5].includes(big(r))),{sub:subName,name:itemName,thumb:pic});
     if(note)h+=`<p class="msg bad">${esc(note)}</p>`;
     if(errors[s])h+=`<p class="msg bad">読み込めませんでした: ${esc(errors[s])}</p><button class="btn small" data-mact="reload">もう一度</button>`;
     if(!data[s])return h+(loading[s]?'<p class="muted">Notionから読み込み中…</p>':'');
@@ -519,6 +522,7 @@
 
   if(window.MochiWear)MochiWear.init({api,redraw:()=>paint(),find:id=>find(id),letgo:r=>update(r,{freq:r.freq==='手放し候補'?'':'手放し候補'}),open:r=>{report=false;sel=r.id;draft=null;redraw();setTimeout(()=>{const el=document.querySelector(`[data-mact="sel"][data-id="${r.id}"]`);if(el)el.scrollIntoView({block:'center'})},50)}});
 
+  if(window.MochiShelf)MochiShelf.init({api,redraw:()=>paint(),find:id=>find(id),discard:r=>{if(window.confirm(`「${nameOf(r)}」を過去フォルダに移しますか?`))update(r,{status:'捨てた'})}});
   if(window.MochiBuy)MochiBuy.init({api,redraw:()=>paint()});
 
   const style=document.createElement('style');
