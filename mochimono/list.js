@@ -68,14 +68,16 @@
   /* 画像: Notion のページに貼ってある画像 → 無ければ商品検索(images.js) → 絵文字 */
   const fresh=c=>c&&Date.now()-c.t<(c.temp?50*60e3:c.u?7*864e5:10*60e3);
   function pic(r){
-    const glyph=`<span class="ml-pic glyph" aria-hidden="true">${ICON[big(r)]}</span>`;
+    /* 食べ物で写真が無い時はイラスト。注文の履歴から入った物(購入日がある)だけ写真を出す */
+    const food=big(r)===1&&window.MochiFoodIcon&&window.MochiFoodIcon(nameOf(r));
+    const glyph=`<span class="ml-pic glyph${food?' food':''}" aria-hidden="true">${food||ICON[big(r)]}</span>`;
     if(r.thumb)return `<img class="ml-pic" data-mthumb="${esc(r.id)}" src="${esc(API+r.thumb)}" alt="" loading="lazy">`;
     if(/^https:\/\//.test(r.cover||''))return `<img class="ml-pic" data-mcover="${esc(r.id)}" src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
-    if(big(r)===1){const h=window.MochiFoodIcon&&window.MochiFoodIcon(nameOf(r));return h?`<span class="ml-pic glyph food" aria-hidden="true">${h}</span>`:glyph}   // 食べ物は写真を探さず、イラストを出す
+    if(big(r)===1&&!r.bought)return glyph;
     const c=imgs[r.id];
     const az=!(c&&c.skip)&&amazon(r.link);
     if(az&&!fresh(c))return `<img class="ml-pic" data-maz="${esc(r.id)}" src="${esc(az)}" alt="" loading="lazy">`;
-    if(!fresh(c))return `<span class="ml-pic glyph" data-mimg="${esc(r.id)}" aria-hidden="true">${ICON[big(r)]}</span>`;
+    if(!fresh(c))return glyph.replace('<span ',`<span data-mimg="${esc(r.id)}" `);
     if(c.u)return `<img class="ml-pic" data-mbroken="${esc(r.id)}" src="${esc(c.u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
     const b=big(r);
     if(window.MochiImg&&(b===3||b===4||b===6)){const h=window.MochiImg.show(nameOf(r).slice(0,40),b===6?'clothes':'makeup',glyph);return h===glyph?glyph:`<span class="ml-pic">${h}</span>`}
@@ -149,7 +151,7 @@
   /* 詳細に出す大きい画像 */
   function src(r){
     if(/^https:\/\//.test(r.cover||''))return r.cover;
-    if(big(r)===1)return '';
+    if(big(r)===1&&!r.bought)return '';
     const c=imgs[r.id];
     return (c&&fresh(c)&&c.u)||(!(c&&c.skip)&&amazon(r.link))||(r.thumb?API+r.thumb:'');
   }
@@ -224,6 +226,12 @@
   const HEART='<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-8-4.8-8-10.6A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.4C20 15.2 12 20 12 20z"/></svg>';
   const rateH=r=>`<span class="lbl">評価</span><div class="ml-rate">${[1,2,3,4,5].map(n=>`<button data-mact="rate" data-id="${esc(r.id)}" data-v="${n}" class="${n<=(r.rating||0)?'on':''}" aria-label="評価${n}" aria-pressed="${r.rating===n}">${HEART}</button>`).join('')}</div>
     <textarea class="ml-q ml-memo" data-mmemo="${esc(r.id)}" rows="2" placeholder="感想(また買う? 使い心地など)" aria-label="感想">${esc(r.memo||'')}</textarea>`;
+  /* 食べ物のレビュー: ブランドがある物・注文の履歴から入った物は、3つから選ぶ(保存は評価のハート 5・3・1) */
+  const TASTE=[[5,'また買う'],[3,'ふつう'],[1,'もういい']];
+  const reviewable=r=>!!(r.bought||brandOf(r)||r.rating||r.memo);
+  const tasteOf=r=>!r.rating?'未評価':r.rating>=4?'また買う':r.rating>=2?'ふつう':'もういい';
+  const tasteH=r=>`<span class="lbl">評価</span><div class="fcats multi">${TASTE.map(([n,l])=>`<button data-mact="rate" data-id="${esc(r.id)}" data-v="${n}" aria-pressed="${r.rating===n}">${l}</button>`).join('')}</div>
+    <textarea class="ml-q ml-memo" data-mmemo="${esc(r.id)}" rows="2" placeholder="感想(味・また買う? など)" aria-label="感想">${esc(r.memo||'')}</textarea>`;
   /* ブランド: 欄に書いてあればそれ、無ければ「商品名／ブランド」「ブランド / 商品名」の形から読む */
   function brandOf(r){
     if(r.brand)return r.brand;
@@ -294,13 +302,13 @@
     /* 上の「最近着た服」と下の一覧の両方に出る服は、タップした方だけ開く */
     const spot=typeof where==='string'?where:'';
     const on=sel===r.id&&selSpot===spot;
-    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" data-spot="${spot}" aria-expanded="${on}">${pic(r)}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span>${cellDate(r)}</button>`;
+    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" data-spot="${spot}" aria-expanded="${on}">${pic(r)}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span>${cellDate(r)}${spot==='rv'?`<span class="ml-exp">${tasteOf(r)}</span>`:''}</button>`;
     if(on&&draft&&draft.id===r.id)return h+editForm(r);
     if(on){
       const link=/^https?:\/\//.test(r.link)?`<a class="nslink" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">商品ページ</a>`:'';
       const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':'',r.added?(r.bought?'購入 ':'追加 ')+ymdS(r.added):''].filter(Boolean).join(' ・ ');
-      const u=src(r), rate=r.status==='欲しい！'?'':big(r)!==1?rateH(r):
-        /* 食材はハートの評価を出さず、美味しかったブランドなどのメモだけにする */
+      const u=src(r), rate=r.status==='欲しい！'?'':big(r)!==1?rateH(r):reviewable(r)?tasteH(r):
+        /* メーカーの分からない食材は、メモだけにする */
         `<textarea class="ml-q ml-memo" data-mmemo="${esc(r.id)}" rows="2" placeholder="美味しかったブランドなどメモ" aria-label="ブランドのメモ">${esc(r.memo||'')}</textarea>`;
       /* 小さい画像の横に、ブランド・名前・評価を並べる */
       h+=`<div class="ml-panel ml-detail"><div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
@@ -313,7 +321,7 @@
       if(r.status==='持ち物リスト'){
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
         <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>
-        ${plainFood(r)?`<button class="btn small crit" data-mact="toss" data-id="${esc(r.id)}">捨てる</button>`:`<button class="btn small crit" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">過去フォルダへ</button>`}`;
+        ${plainFood(r)?`<button class="btn small crit" data-mact="toss" data-id="${esc(r.id)}">捨てる</button>`:`<button class="btn small crit" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">${big(r)===1?'食べ終わった(レビューに残す)':'過去フォルダへ'}</button>`}`;
       }else if(r.status==='捨てた')h+=`<button class="btn primary" data-mact="repeat" data-id="${esc(r.id)}"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3"/><path d="M4 12V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v3a3 3 0 0 1-3 3H4"/></svg> リピート(持ち物に戻す)</button>`;
       else h+=`<div class="two"><button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button><button class="btn small" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">やめた(過去へ)</button></div>`;
       h+=`<button class="btn small" data-mact="edit" data-id="${esc(r.id)}">画像・内容を編集</button>`;
@@ -414,7 +422,7 @@
     return t;
   };
   /* メーカーもメモも写真も無い食材は、過去フォルダに残さず捨てる(Notion のゴミ箱。戻せる) */
-  const plainFood=r=>big(r)===1&&![brandOf(r),r.memo,r.rating,r.link,r.thumb,r.cover,r.ext,r.ingredients].some(Boolean);
+  const plainFood=r=>big(r)===1&&![r.bought,brandOf(r),r.memo,r.rating,r.link,r.thumb,r.cover,r.ext,r.ingredients].some(Boolean);
   /* 画面で1つにまとめている同じ食材は、一緒に捨てる(残すと次の1つがまた出てくる) */
   const twins=r=>{const key=x=>sameKey(nameOf(x))+'|'+areaOf(x);return ((data['持ち物リスト']||{}).rows||[]).filter(x=>plainFood(x)&&key(x)===key(r)).slice(0,20)};
   async function toss(r){
@@ -458,7 +466,7 @@
     if(bin)drop(r);
     else if(!moved){
       if(plainFood(r))toss(r);
-      else if(window.confirm(`「${nameOf(r)}」を過去フォルダに移しますか?`))update(r,{status:'捨てた'});
+      else if(window.confirm(`「${nameOf(r)}」をレビューに移しますか?`))update(r,{status:'捨てた'});
     }
   });
   ['pointercancel','scroll'].forEach(t=>document.addEventListener(t,()=>{if(!press||!press.held||t==='pointercancel')endPress()},true));
@@ -470,7 +478,7 @@
   function drop(r){
     if(!plainFood(r)){ /* ブランドや写真がある物は過去フォルダへ */
       update(r,{status:'捨てた'});
-      window.MochiToast&&MochiToast(`${nameOf(r)}を過去フォルダに移しました。`,()=>update(r,{status:'持ち物リスト'}));return}
+      window.MochiToast&&MochiToast(`${nameOf(r)}をレビューに移しました。`,()=>update(r,{status:'持ち物リスト'}));return}
     const c=data['持ち物リスト'], gone=twins(r);if(!gone.length)return;
     const ids=gone.map(x=>x.id);
     c.rows=c.rows.filter(x=>!ids.includes(x.id));keep(CACHE,data);sel=null;redraw();
@@ -486,8 +494,9 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden)[...waiting].forEach(j=>j.go())});
   const foodRows=()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===1);
   function food(filter){
-    setTimeout(()=>load('持ち物リスト'),0);
-    const rows=foodRows().filter(r=>filter(areaOf(r),subName(r)==='調味料',r));
+    setTimeout(()=>{load('持ち物リスト');watch()},0);
+    /* 冷蔵庫に出すのは、注文の履歴から分かる物(購入日がある物)。手で入れた食材は食材の表にある */
+    const rows=foodRows().filter(r=>r.bought).filter(r=>filter(areaOf(r),subName(r)==='調味料',r));
     /* 同じ名前は1つだけ出す(Notion の行は消さない)。貼った画像がある方を残す */
     const uniq=new Map();
     rows.forEach(r=>{const k=sameKey(nameOf(r))+'|'+areaOf(r),o=uniq.get(k);if(!o||(!(o.thumb||o.cover)&&(r.thumb||r.cover))||r.id===sel)uniq.set(k,r)});
@@ -495,8 +504,35 @@
     return {n:uniq.size,html,names:[...uniq.values()].map(nameOf)};
   }
 
+  /* 食材タブの「レビュー」: 今ある物と食べ終わった物のうち、ブランドや購入が分かる食べ物 */
+  function review(){
+    setTimeout(()=>{load('持ち物リスト');load('捨てた');watch()},0);
+    if(!token())return '<p class="muted">持ち物タブで合言葉を入れると表示されます。</p>';
+    const of=s=>((data[s]||{}).rows||[]).filter(r=>big(r)===1&&reviewable(r));
+    const part1=(title,l)=>l.length?`<h3 class="zone-h"><span>${title}</span><span class="num">${l.length}</span></h3><div class="ml-grid">${l.slice().sort((a,b)=>String(b.added||'').localeCompare(String(a.added||''))).map(r=>itemH(r,'rv')).join('')}</div>`:'';
+    const done=of('捨てた'), now=of('持ち物リスト');
+    let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
+    if(!data['持ち物リスト']||!data['捨てた'])h+='<p class="muted">Notionから読み込み中…</p>';
+    else if(!done.length&&!now.length)h+='<p class="muted">まだありません。</p>';
+    return h+part1('食べ終わった物',done)+part1('今ある物',now);
+  }
+  /* 手で入れた食材でブランドがある物は、使い切った時にレビューへ残す */
+  async function keepReview(f){
+    const brand=String((f&&f.brand)||'').trim();
+    if(!brand||f.sea||!token())return;
+    try{
+      await load('捨てた',true);
+      const rows=(data['捨てた']||{}).rows;
+      if(!rows||rows.some(r=>r.name===f.name&&brandOf(r)===brand))return;
+      const sub={fz:'冷凍食品',pt:'乾物'}[f.area]||'生物';
+      const j=await api('list-create',{name:f.name,status:'捨てた',type:'キッチン',sub});
+      const e=await api('list-edit',{page_id:j.row.id,brand,bought:String(f.added||'').slice(0,10)||todayStr()});
+      rows.push(e.row);keep(CACHE,data);redraw();
+    }catch(e){window.MochiToast&&window.MochiToast('レビューに残せませんでした: '+e.message)}
+  }
+
   /* Cloudflare の控え用: 一覧を渡す/空の端末に戻す */
-  window.MochiList={view,food,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
+  window.MochiList={view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
 
   const find=id=>{for(const s in data){const r=data[s].rows.find(x=>x.id===id);if(r)return r}return null};
   async function update(r,change){
@@ -546,7 +582,7 @@
     else if(a==='shop'){shop=!!v;sel=null;draft=null;redraw()}
     else if(a==='freq'&&r)update(r,{freq:r.freq===v?'':v});
     else if(a==='qty'&&r)update(r,{qty:Math.max(1,(r.qty==null?1:r.qty)+Number(v))});
-    else if(a==='status'&&r){if(v==='捨てた'&&!window.confirm(`「${nameOf(r)}」を過去フォルダに移しますか?`))return;update(r,{status:v})}
+    else if(a==='status'&&r){if(v==='捨てた'&&!window.confirm(`「${nameOf(r)}」を${big(r)===1?'レビュー':'過去フォルダ'}に移しますか?`))return;update(r,{status:v})}
     else if(a==='toss'&&r)toss(r);
     else if(a==='rate'&&r)update(r,{rating:r.rating===Number(v)?0:Number(v)});
     else if(a==='past'){past=!past;sel=null;draft=null;adding=false;note='';redraw()}
