@@ -338,7 +338,7 @@
   function body(k){
     const s=statusOf(k); let rows=rowsFor(k);
     let h='';
-    if(window.MochiShelf&&!past&&(k==='makeup'||k==='skin'||(k==='all'&&!shop))&&data[s])
+    if(window.MochiShelf&&!past&&!order&&(k==='makeup'||k==='skin'||(k==='all'&&!shop))&&data[s])
       h+=MochiShelf.banner(rowsFor(k).filter(r=>[3,4,5].includes(big(r))),{sub:subName,name:itemName,thumb:pic});
     if(note)h+=`<p class="msg bad">${esc(note)}</p>`;
     if(errors[s])h+=`<p class="msg bad">読み込めませんでした: ${esc(errors[s])}</p><button class="btn small" data-mact="reload">もう一度</button>`;
@@ -351,7 +351,9 @@
     }
     if(!rows.length)return h+'<p class="muted">ありません。</p>';
     if(k==='clothes'&&report==='coord'&&!past&&window.MochiWear)return h+MochiWear.coord(clothesOf('持ち物リスト'),{sub:subName,name:itemName,thumb:pic,past:clothesOf('捨てた')});
-    if(k==='clothes'&&window.MochiWear){
+    if(order&&k!=='want'&&!(k==='clothes'&&report&&!past)){
+      /* 並べ替え中はカテゴリのボタンを出さない */
+    }else if(k==='clothes'&&window.MochiWear){
       h+=MochiWear.chips(rows,subName);rows=rows.filter(MochiWear.match);
     }else if(k!=='clothes'){
       /* 服のほかのタブも、カテゴリでしぼれるようにする(「すべて」と「欲しい物」は大きい分類) */
@@ -367,7 +369,7 @@
     if(order&&k!=='want'){
       if(rows.some(r=>r.added===undefined))return h+'<p class="muted">追加日を読み込んでいます…</p>';
       const l=byAdded(rows);
-      return h+(l.length?`<div class="ml-grid">${l.map(r=>itemH(r)).join('')}</div>`:`<p class="muted">${freq||part?`「${esc([freq,part].filter(Boolean).join('・'))}」の中に、`:''}直近3ヶ月に追加したものはありません。</p>`);
+      return h+(l.length?`<p class="muted">${l.length}点</p><div class="ml-grid">${l.map(r=>itemH(r)).join('')}</div>`:`<p class="muted">${freq||part?`「${esc([freq,part].filter(Boolean).join('・'))}」の中に、`:''}直近3ヶ月に追加したものはありません。</p>`);
     }
     if(k==='clothes'&&!past&&window.MochiWear){
       const l=MochiWear.recent(rows,14);
@@ -399,8 +401,8 @@
     if(k==='clothes'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['coord','コーデ'],['1','分析']].map(([v,l])=>`<button data-mact="report" data-v="${v}" aria-pressed="${report===v}">${l}</button>`).join('')}</div>`;
     if(k!=='want'&&!(k==='makeup'&&pouch&&!past)&&!(k==='clothes'&&report&&!past)&&!(k==='all'&&shop&&!past))h+=`<div class="fcats multi cattabs">${ORDERS.map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
     if(k==='makeup'&&!past)h+=`<div class="fcats multi cattabs">${[['','メイク全部'],['1','外出用ポーチ'+(data[s]?' '+cosmetics().filter(inPouch).length:'')]].map(([v,l])=>`<button data-mact="pouch" data-v="${v}" aria-pressed="${pouch===!!v}">${l}</button>`).join('')}</div>`;
-    if(hasFreq(k)&&!(k==='makeup'&&pouch&&!past))h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;
-    if(k==='makeup'&&window.MochiCosme&&data[s])h+=MochiCosme.common(data[s].rows.filter(r=>[3,4,5].includes(big(r))));
+    if(hasFreq(k)&&!order&&!(k==='makeup'&&pouch&&!past))h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;
+    if(k==='makeup'&&!order&&window.MochiCosme&&data[s])h+=MochiCosme.common(data[s].rows.filter(r=>[3,4,5].includes(big(r))));
     return h+`<div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
   }
   /* 食材タブ用: 持ち物リストの食べものを、置き場所ごとに分ける */
