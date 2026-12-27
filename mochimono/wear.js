@@ -92,6 +92,7 @@
   }
 
   /* 分析画面。h は一覧側の部品 {name, sub, thumb} */
+  let allSleep=false;
   let pick=null; /* {kind:'color'|'sub', v} 選んだ色・アイテムの持ち物を出す */
   function analysis(rows,h){
     setTimeout(()=>load(),0);
@@ -106,11 +107,38 @@
     const worn=rows.filter(r=>total(r)>0).sort((a,b)=>total(b)-total(a));
     const cheap=rows.filter(r=>total(r)>0&&r.price).sort((a,b)=>a.price/total(a)-b.price/total(b));
     const priced=rows.filter(r=>r.price!=null), sum=priced.reduce((s,r)=>s+r.price,0);
+    const cells=list=>`<div class="ml-grid wr-grid">${list.map(h.cell).join('')}</div>`;
+    const lastOf=r=>rec(r).dates.slice().sort().pop()||'';
+    /* 眠っている服: 3か月着た記録が無い。持ち始めて3か月たっていない服は入れない */
+    const d=new Date();d.setMonth(d.getMonth()-3);
+    const from=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const sleeping=rows.filter(r=>lastOf(r)<from&&!(r.added&&new Date(r.added)>d)).sort((a,b)=>lastOf(a).localeCompare(lastOf(b))||(b.price||0)-(a.price||0));
+    const sleep=sleeping.length?`<p class="wr-sub">3か月着た記録が無い服です(記録を始めたばかりの間は多めに出ます)。</p>
+      <div class="ml-grid wr-grid">${(allSleep?sleeping:sleeping.slice(0,10)).map(r=>`<div class="wr-sleep">${h.cell(r)}<button class="wr-let" data-wact="letgo" data-id="${esc(r.id)}" aria-pressed="${r.freq==='手放し候補'}">手放し候補</button></div>`).join('')}</div>
+      ${sleeping.length>10?`<button class="btn small wide" data-wact="allsleep">${allSleep?'少なく表示':'すべて見る('+sleeping.length+'点)'}</button>`:''}`:'<p class="muted">ありません。</p>';
+    /* 色×アイテム */
+    const cols=count(colorOf).map(x=>x[0]), subs=count(h.sub).map(x=>x[0]);
+    const at=(sub,c)=>rows.filter(r=>h.sub(r)===sub&&colorOf(r)===c);
+    let top=null;subs.forEach(sb=>cols.forEach(c=>{const n=at(sb,c).length;if(c&&n>1&&(!top||n>top.n))top={sb,c,n}}));
+    const cross=pick&&pick.kind==='cross'?JSON.parse(pick.v):null;
+    const table=`${top?`<p class="wr-sub">一番かぶっているのは「${esc(top.c)}の${esc(top.sb)}」で${top.n}点です。</p>`:''}
+      <div class="wr-scroll"><table class="wr-table"><tr><th></th>${cols.map(c=>`<th>${sw(c)}<small>${esc(c||'未設定')}</small></th>`).join('')}</tr>
+      ${subs.map(sb=>`<tr><th class="wr-th">${esc(sb)}</th>${cols.map(c=>{const n=at(sb,c).length,v=JSON.stringify([sb,c]);return `<td>${n?`<button data-wact="pick" data-k="cross" data-v="${esc(v)}" aria-pressed="${!!cross&&cross[0]===sb&&cross[1]===c}" aria-label="${esc(sb+' '+(c||'色が未設定')+' '+n+'点')}">${n}</button>`:''}</td>`}).join('')}</tr>`).join('')}</table></div>
+      ${cross?`<p class="wr-sub">${esc((cross[1]||'色が未設定')+' × '+cross[0])}</p>${cells(at(cross[0],cross[1]))}`:''}`;
+    /* ブランド別 */
+    const brands=count(h.brand).sort((a,b)=>(!a[0])-(!b[0])||b[1]-a[1]).map(([k,n])=>{
+      const l=rows.filter(r=>h.brand(r)===k), money=l.reduce((s,r)=>s+(r.price||0),0), wears=l.reduce((s,r)=>s+total(r),0);
+      const on=pick&&pick.kind==='brand'&&pick.v===k;
+      return `<button class="wr-brand${on?' on':''}" data-wact="pick" data-k="brand" data-v="${esc(k)}" aria-expanded="${!!on}"><span class="wr-k">${esc(k||'ブランド未入力')}</span><span>${n}点</span><span>${money?yen(money):'−'}</span><span>${wears}回</span></button>${on?cells(l):''}`;
+    }).join('');
     return `${error?`<p class="msg bad">${esc(error)}</p>`:''}
       <div class="wr-nums"><span>持っている数<b>${rows.length}</b></span><span>購入金額の合計<b>${yen(sum)}</b></span><span>着ていない<b>${rows.length-worn.length}</b></span></div>
       ${priced.length<rows.length?`<p class="wr-sub">金額が未入力の ${rows.length-priced.length} 点は、合計と「1回あたり」に入っていません。</p>`:''}
+      <h3 class="zone-h"><span>眠っている服</span><span class="num">${sleeping.length}</span></h3>${sleep}
       <h3 class="zone-h"><span>着た回数ランキング</span></h3>${rank(worn,r=>total(r)+'回')}
       <h3 class="zone-h"><span>1回あたりが安いランキング</span></h3>${rank(cheap,r=>yen(r.price/total(r))+'<small>/回</small>')}
+      <h3 class="zone-h"><span>色×アイテム</span></h3>${table}
+      <h3 class="zone-h"><span>ブランド別</span></h3><div class="wr-brand wr-head"><span class="wr-k">ブランド</span><span>数</span><span>金額</span><span>着た回数</span></div>${brands}
       <h3 class="zone-h"><span>色別の数</span></h3>${bars('color',count(colorOf),true)}
       <h3 class="zone-h"><span>アイテム別の数</span></h3>${bars('sub',count(h.sub),false)}`;
   }
@@ -125,6 +153,8 @@
       else if(a==='undo'&&r)save(r,x=>{if(x.dates.length){x.dates.sort();x.dates.pop()}else x.base=Math.max(0,x.base-1)});
       else if(a==='pick'){const k=el.dataset.k,v=el.dataset.v;pick=pick&&pick.kind===k&&pick.v===v?null:{kind:k,v};redraw()}
       else if(a==='open'&&r)o.open(r);
+      else if(a==='letgo'&&r)o.letgo(r);
+      else if(a==='allsleep'){allSleep=!allSleep;redraw()}
       else if(a==='reload'){error='';load(true)}
     });
     document.addEventListener('change',e=>{
@@ -155,7 +185,24 @@
 .wr-no{flex:none;width:1.6em;text-align:center}
 .wr-rank button .ml-pic.ml-pic{flex:none;width:40px;height:40px;font-size:18px}
 .wr-rank .wr-k{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.wr-v{flex:none;font-weight:800}`;
+.wr-v{flex:none;font-weight:800}
+.wr-sleep{display:flex;flex-direction:column;gap:3px;min-width:0}
+.wr-let{font:inherit;font-size:9px;padding:3px 0;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.wr-let[aria-pressed="true"]{background:#9fd0ee;font-weight:800}
+.wr-scroll{overflow-x:auto}
+.wr-table{border-collapse:collapse;font-size:11px}
+.wr-table th{font-weight:600;padding:3px;text-align:center;vertical-align:bottom}
+.wr-table th .wr-sw{display:block;margin:0 auto 2px}
+.wr-table th small{display:block;font-size:8px;width:4.6em;margin:0 auto;line-height:1.2}
+.wr-table .wr-th{text-align:left;vertical-align:middle;white-space:nowrap;position:sticky;left:0;background:var(--surface)}
+.wr-table td{text-align:center;padding:2px;border-top:1px solid var(--line)}
+.wr-table td button{font:inherit;font-weight:800;width:32px;height:28px;border:0;border-radius:8px;background:var(--sunk);color:var(--ink)}
+.wr-table td button[aria-pressed="true"]{background:#9fd0ee}
+.wr-brand{display:flex;gap:6px;width:100%;font:inherit;font-size:12px;color:var(--ink);background:none;border:0;border-bottom:1px solid var(--line);padding:7px 2px;text-align:left}
+.wr-brand span{flex:none;width:4.6em;text-align:right}
+.wr-brand .wr-k{flex:1;min-width:0;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wr-brand.on{font-weight:800}
+.wr-head{font-size:10px;font-weight:700}`;
   document.head.appendChild(style);
   window.MochiWear={init,detail,analysis};
 })();

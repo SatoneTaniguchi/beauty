@@ -293,7 +293,7 @@
     if(errors[s])h+=`<p class="msg bad">読み込めませんでした: ${esc(errors[s])}</p><button class="btn small" data-mact="reload">もう一度</button>`;
     if(!data[s])return h+(loading[s]?'<p class="muted">Notionから読み込み中…</p>':'');
     if(!rows.length)return h+'<p class="muted">ありません。</p>';
-    if(k==='clothes'&&report&&!past&&window.MochiWear)return h+MochiWear.analysis(rows,{sub:subName,name:itemName,thumb:pic,cell:r=>`<button class="ml-cell" data-wact="open" data-id="${esc(r.id)}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span></button>`});
+    if(k==='clothes'&&report&&!past&&window.MochiWear)return h+MochiWear.analysis(rows,{sub:subName,brand:brandOf,name:itemName,thumb:pic,cell:r=>`<button class="ml-cell" data-wact="open" data-id="${esc(r.id)}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span></button>`});
     if(order&&k!=='want'){
       if(rows.some(r=>r.added===undefined))return h+'<p class="muted">追加日を読み込んでいます…</p>';
       const l=byAdded(rows);
@@ -509,7 +509,7 @@
     const box=document.createElement('span');box.className='ml-pic lips';t.replaceWith(box);t.className='';box.appendChild(t);
   },true);
 
-  if(window.MochiWear)MochiWear.init({api,redraw:()=>paint(),find:id=>find(id),open:r=>{report=false;sel=r.id;draft=null;redraw();setTimeout(()=>{const el=document.querySelector(`[data-mact="sel"][data-id="${r.id}"]`);if(el)el.scrollIntoView({block:'center'})},50)}});
+  if(window.MochiWear)MochiWear.init({api,redraw:()=>paint(),find:id=>find(id),letgo:r=>update(r,{freq:r.freq==='手放し候補'?'':'手放し候補'}),open:r=>{report=false;sel=r.id;draft=null;redraw();setTimeout(()=>{const el=document.querySelector(`[data-mact="sel"][data-id="${r.id}"]`);if(el)el.scrollIntoView({block:'center'})},50)}});
 
   const style=document.createElement('style');
   style.textContent=`.ml-q{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);margin:6px 0}
