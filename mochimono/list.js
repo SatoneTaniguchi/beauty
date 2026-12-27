@@ -278,7 +278,7 @@
     return `${+m[1]}/${+m[2]}/${+m[3]}`};
   const expired=d=>{if(!d)return false;const t=new Date();t.setHours(0,0,0,0);return new Date(String(d).slice(0,10)+'T00:00:00')<t};
   const expH=r=>r.exp?`<span class="ml-exp${expired(r.exp)?' over':''}">期限 ${ymdS(r.exp)}</span>`:'';
-  const cellDate=r=>big(r)===1?'':expH(r)+(order&&r.added?`<span class="ml-exp">追加 ${ymdS(r.added)}</span>`:'');
+  const cellDate=r=>big(r)===1?'':expH(r)+(order&&r.added?`<span class="ml-exp">${r.bought?"購入":"追加"} ${ymdS(r.added)}</span>`:'');
   function byAdded(rows){
     let l=rows.filter(r=>r.added);
     if(order==='recent'){const from=new Date();from.setMonth(from.getMonth()-3);l=l.filter(r=>new Date(r.added)>=from)}
@@ -293,7 +293,7 @@
     if(on&&draft&&draft.id===r.id)return h+editForm(r);
     if(on){
       const link=/^https?:\/\//.test(r.link)?`<a class="nslink" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">商品ページ</a>`:'';
-      const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':'',r.added?'追加 '+ymdS(r.added):''].filter(Boolean).join(' ・ ');
+      const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':'',r.added?(r.bought?'購入 ':'追加 ')+ymdS(r.added):''].filter(Boolean).join(' ・ ');
       const u=src(r), rate=r.status==='欲しい！'?'':big(r)!==1?rateH(r):
         /* 食材はハートの評価を出さず、美味しかったブランドなどのメモだけにする */
         `<textarea class="ml-q ml-memo" data-mmemo="${esc(r.id)}" rows="2" placeholder="美味しかったブランドなどメモ" aria-label="ブランドのメモ">${esc(r.memo||'')}</textarea>`;
