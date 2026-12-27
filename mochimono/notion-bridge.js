@@ -6,7 +6,10 @@
   async function post(tool,input){
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','x-app-token':encodeURIComponent(get())},body:JSON.stringify({tool,input})});
     if(r.status===401){set('');throw {code:'needs_reauth'}} // 次に開いたとき、もう一度聞く
-    if(!r.ok)throw {code:'error',message:'サーバー '+r.status};
+    if(!r.ok){ // サーバーが返した理由も画面に出せるようにする
+      let why='';try{why=(await r.json()).error||''}catch(e){}
+      throw {code:'error',message:'サーバー '+r.status+' '+tool+(why?' '+why:'')};
+    }
     return r.json();
   }
   const mcp={async callTool(server,tool,input){
