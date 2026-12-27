@@ -285,7 +285,7 @@
   const clothesOf=s=>((data[s]||{}).rows||[]).filter(r=>big(r)===6);
   let shop=false; /* 買い物(家計簿)を出している */
   let order=''; /* '' カテゴリ / recent 直近3ヶ月 / new 新しい順 / old 古い順 */
-  const ORDERS=[['','カテゴリ'],['recent','最近追加(3ヶ月)'],['new','新しい順'],['old','古い順']];
+  const ORDERS=[['','種類ごと'],['recent','最近追加(3ヶ月)'],['new','新しい順'],['old','古い順']];
   const ymdS=d=>{const m=String(d||'').match(/^(\d{4})-(\d\d)-(\d\d)/);if(!m)return '';
     if(String(d).length>10){const t=new Date(d);return `${t.getFullYear()}/${t.getMonth()+1}/${t.getDate()}`}
     return `${+m[1]}/${+m[2]}/${+m[3]}`};
@@ -335,11 +335,19 @@
   const list=rows=>rows.slice().sort((a,b)=>(a.freq==='1軍'?0:1)-(b.freq==='1軍'?0:1)||nameOf(a).localeCompare(nameOf(b),'ja')).map(r=>itemH(r)).join('');
   const grid=rows=>`<div class="ml-grid">${list(rows)}</div>`;
   const bySub=rows=>{const m=new Map();rows.slice().sort((a,b)=>String(a.cat).localeCompare(String(b.cat),'ja')).forEach(r=>{const s=subName(r);if(!m.has(s))m.set(s,[]);m.get(s).push(r)});return [...m]};
-  function body(k){
+  /* 成分のまとめと棚卸しの案内は、一覧がすぐ見えるように下に置く */
+  function foot(k){
+    const s=statusOf(k);
+    if(past||!data[s]||(k==='makeup'&&pouch))return '';
+    let h='';
+    if(k==='makeup'&&window.MochiCosme)h+=MochiCosme.common(data[s].rows.filter(r=>[3,4,5].includes(big(r))));
+    if(window.MochiShelf&&(k==='makeup'||k==='skin'||(k==='all'&&!shop)))h+=MochiShelf.banner(rowsFor(k).filter(r=>[3,4,5].includes(big(r))),{sub:subName,name:itemName,thumb:pic});
+    return h;
+  }
+  const body=k=>list_(k)+foot(k);
+  function list_(k){
     const s=statusOf(k); let rows=rowsFor(k);
     let h='';
-    if(window.MochiShelf&&!past&&!order&&(k==='makeup'||k==='skin'||(k==='all'&&!shop))&&data[s])
-      h+=MochiShelf.banner(rowsFor(k).filter(r=>[3,4,5].includes(big(r))),{sub:subName,name:itemName,thumb:pic});
     if(note)h+=`<p class="msg bad">${esc(note)}</p>`;
     if(errors[s])h+=`<p class="msg bad">読み込めませんでした: ${esc(errors[s])}</p><button class="btn small" data-mact="reload">もう一度</button>`;
     if(!data[s])return h+(loading[s]?'<p class="muted">Notionから読み込み中…</p>':'');
@@ -349,11 +357,10 @@
       const items=['持ち物リスト','捨てた'].flatMap(x=>((data[x]||{}).rows||[]));
       return h+MochiBuy.view({items,name:itemName,brand:brandOf,thumb:pic});
     }
+    if(hasFreq(k))h+=`<select class="ml-sel" data-msel="freq" aria-label="使用頻度">${['',...FREQS,'未設定'].map(f=>`<option value="${f}"${freq===f?' selected':''}>${f||'使用頻度: すべて'}</option>`).join('')}</select>`;
     if(!rows.length)return h+'<p class="muted">ありません。</p>';
     if(k==='clothes'&&report==='coord'&&!past&&window.MochiWear)return h+MochiWear.coord(clothesOf('持ち物リスト'),{sub:subName,name:itemName,thumb:pic,past:clothesOf('捨てた')});
-    if(order&&k!=='want'&&!(k==='clothes'&&report&&!past)){
-      /* 並べ替え中はカテゴリのボタンを出さない */
-    }else if(k==='clothes'&&window.MochiWear){
+    if(k==='clothes'&&window.MochiWear){
       h+=MochiWear.chips(rows,subName);rows=rows.filter(MochiWear.match);
     }else if(k!=='clothes'){
       /* 服のほかのタブも、カテゴリでしぼれるようにする(「すべて」と「欲しい物」は大きい分類) */
@@ -361,7 +368,7 @@
       const names=[...new Set(rows.slice().sort((a,b)=>String(a.cat).localeCompare(String(b.cat),'ja')).map(of))];
       if(part&&!names.includes(part))part='';
       if(names.length>1||part){
-        h+=`<div class="fcats multi" role="group" aria-label="カテゴリ" style="margin:10px 0">${['',...names].map(n=>`<button data-mact="part" data-v="${esc(n)}" aria-pressed="${part===n}">${esc(n||'すべて')}</button>`).join('')}</div>`;
+        h+=`<select class="ml-sel" data-msel="part" aria-label="カテゴリ">${['',...names].map(n=>`<option value="${esc(n)}"${part===n?' selected':''}>${esc(n||'カテゴリ: すべて')}</option>`).join('')}</select>`;
         if(part)rows=rows.filter(r=>of(r)===part);
       }
     }
@@ -401,8 +408,6 @@
     if(k==='clothes'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['coord','コーデ'],['1','分析']].map(([v,l])=>`<button data-mact="report" data-v="${v}" aria-pressed="${report===v}">${l}</button>`).join('')}</div>`;
     if(k!=='want'&&!(k==='makeup'&&pouch&&!past)&&!(k==='clothes'&&report&&!past)&&!(k==='all'&&shop&&!past))h+=`<div class="fcats multi cattabs">${ORDERS.map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
     if(k==='makeup'&&!past)h+=`<div class="fcats multi cattabs">${[['','メイク全部'],['1','外出用ポーチ'+(data[s]?' '+cosmetics().filter(inPouch).length:'')]].map(([v,l])=>`<button data-mact="pouch" data-v="${v}" aria-pressed="${pouch===!!v}">${l}</button>`).join('')}</div>`;
-    if(hasFreq(k)&&!order&&!(k==='makeup'&&pouch&&!past))h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;
-    if(k==='makeup'&&!order&&window.MochiCosme&&data[s])h+=MochiCosme.common(data[s].rows.filter(r=>[3,4,5].includes(big(r))));
     return h+`<div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
   }
   /* 食材タブ用: 持ち物リストの食べものを、置き場所ごとに分ける */
@@ -604,6 +609,7 @@
       redraw();
     }
   });
+  document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.msel;if(!k)return;sel=null;draft=null;if(k==='freq'){freq=e.target.value;redraw()}else{part=e.target.value;paint()}});
   document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.mmemo,r=id&&find(id);if(r)update(r,{memo:e.target.value.trim()})});
   document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.ming,r=id&&find(id);if(r)update(r,{ingredients:e.target.value.trim()})});
   document.addEventListener('input',e=>{if(e.target.id==='ml-q'){q=e.target.value.trim();paint()}});
@@ -638,7 +644,9 @@
   if(window.MochiBuy)MochiBuy.init({api,redraw:()=>paint()});
 
   const style=document.createElement('style');
-  style.textContent=`.ml-q{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);margin:6px 0}
+  style.textContent=`.ml-sel{display:inline-block;width:calc(50% - 4px);margin:4px 8px 6px 0;box-sizing:border-box;font:inherit;font-size:16px;font-weight:700;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);vertical-align:top}
+.ml-sel:nth-of-type(2n){margin-right:0}
+.ml-q{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);margin:6px 0}
 .ml-group{margin:4px 0}
 .ml-head{display:flex;justify-content:space-between;margin:12px 2px 6px;font-size:.8rem;font-weight:900;color:var(--ink)}
 .ml-group .zone-h{font-size:.75rem;margin:8px 2px 4px}

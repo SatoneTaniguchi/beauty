@@ -167,7 +167,7 @@
     subOf=sub;
     const have=new Set(rows.map(groupOf));
     if(group&&!have.has(group))group='';
-    return `<div class="fcats multi" role="group" aria-label="カテゴリ" style="margin:10px 0">${['',...GROUPS.filter(g=>have.has(g))].map(g=>`<button data-wact="group" data-v="${g}" aria-pressed="${group===g}">${g||'すべて'}</button>`).join('')}</div>`;
+    return `<select class="ml-sel" data-wsel="group" aria-label="カテゴリ">${['',...GROUPS.filter(g=>have.has(g))].map(g=>`<option value="${g}"${group===g?' selected':''}>${g||'カテゴリ: すべて'}</option>`).join('')}</select>`;
   }
 
   /* ===== コーデのカレンダー =====
@@ -260,6 +260,7 @@
   /* 一覧側から呼ぶ: find は ID から服の行を返す。open は詳細を開く */
   function init(o){
     api=o.api;redraw=o.redraw;
+    document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.wsel==='group'){group=e.target.value;redraw()}});
     document.addEventListener('click',e=>{
       const el=e.target.closest&&e.target.closest('[data-wact]');if(!el)return;
       const a=el.dataset.wact, r=el.dataset.id&&o.find(el.dataset.id);
