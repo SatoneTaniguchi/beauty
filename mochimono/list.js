@@ -34,7 +34,7 @@
 
   async function load(status,force){
     const c=data[status];
-    if(loading[status]||!token()||(!force&&(errors[status]||(c&&Date.now()-c.t<5*60e3))))return;
+    if(loading[status]||!token()||(!force&&(errors[status]||(c&&Date.now()-c.t<5*60e3&&!c.rows.some(r=>r.created===undefined)))))return;
     loading[status]=true;errors[status]='';
     try{
       let rows=[],start;
@@ -291,12 +291,19 @@
     return `${+m[1]}/${+m[2]}/${+m[3]}`};
   const expired=d=>{if(!d)return false;const t=new Date();t.setHours(0,0,0,0);return new Date(String(d).slice(0,10)+'T00:00:00')<t};
   const expH=r=>r.exp?`<span class="ml-exp${expired(r.exp)?' over':''}">期限 ${ymdS(r.exp)}</span>`:'';
-  const cellDate=r=>big(r)===1?'':expH(r)+(order&&r.added?`<span class="ml-exp">${r.bought?"購入":"追加"} ${ymdS(r.added)}</span>`:'');
+  const cellDate=r=>big(r)===1?'':expH(r)+(!order||!r.added?'':order==='recent'?`<span class="ml-exp">追加 ${ymdS(addedAt(r))}</span>`:`<span class="ml-exp">${r.bought?"購入":"追加"} ${ymdS(r.added)}</span>`);
   const in3m=d=>{const from=new Date();from.setMonth(from.getMonth()-3);return !!d&&new Date(d)>=from};
   const addedAt=r=>r.created||r.added;
-  /* 最近追加は登録した日の順。ただし3ヶ月より前に買った物を後から登録した分は入れない */
-  const recentAdded=rows=>rows.filter(r=>in3m(addedAt(r))&&(!r.bought||in3m(r.added))).sort((a,b)=>String(addedAt(b)).localeCompare(String(addedAt(a))));
+  /* 最近追加は登録した日の順。いつ買った物でも、直近3ヶ月に登録した物は全部出す */
+  const recentAdded=rows=>rows.filter(r=>in3m(addedAt(r))).sort((a,b)=>String(addedAt(b)).localeCompare(String(addedAt(a))));
   const recentBought=rows=>rows.filter(r=>r.bought&&in3m(r.added)).sort((a,b)=>String(b.added).localeCompare(String(a.added)));
+  /* 「全て」の最近追加は、食べものも入れた全カテゴリ(カテゴリで絞っている時はその中だけ) */
+  function everyAdded(k,rows){
+    if(k!=='all'||past||part)return recentAdded(rows);
+    const n=q.toLowerCase();
+    const food=((data[statusOf(k)]||{}).rows||[]).filter(r=>big(r)===1&&(!n||(r.name+' '+brandOf(r)+' '+r.cat+' '+r.places.join(' ')).toLowerCase().includes(n)));
+    return recentAdded(rows.concat(food));
+  }
   function byAdded(rows){
     if(order==='recent')return recentAdded(rows);
     if(order==='bought')return recentBought(rows);
@@ -392,7 +399,7 @@
     if(k==='clothes'&&report&&!past&&window.MochiWear)return h+MochiWear.analysis(rows,{sub:subName,brand:brandOf,name:itemName,thumb:pic,cell:r=>`<button class="ml-cell" data-wact="open" data-id="${esc(r.id)}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span></button>`});
     if(order&&k!=='want'){
       if(rows.some(r=>r.added===undefined))return h+'<p class="muted">追加日を読み込んでいます…</p>';
-      const l=byAdded(rows);
+      const l=order==='recent'?everyAdded(k,rows):byAdded(rows);
       return h+(l.length?`<p class="muted">${l.length}点</p><div class="ml-grid">${l.map(r=>itemH(r)).join('')}</div>`:`<p class="muted">${freq||part?`「${esc([freq,part&&partName()].filter(Boolean).join('・'))}」の中に、`:''}直近3ヶ月に${order==='bought'?'購入':'追加'}したものはありません。</p>`);
     }
     if(k==='clothes'&&!past&&window.MochiWear){
@@ -401,7 +408,7 @@
     }
     /* 「全て」だけ、一番上に最近追加と最近購入を出す */
     if(k==='all'&&!past){
-      for(const [v,title,l] of [['recent','最近追加',recentAdded(rows)],['bought','最近購入',recentBought(rows)]]){
+      for(const [v,title,l] of [['recent','最近追加',everyAdded(k,rows)],['bought','最近購入',recentBought(rows)]]){
         if(l.length)h+=`<section class="ml-group"><h3 class="ml-head"><span>${title}</span><span class="num">${l.length}</span></h3><div class="ml-grid">${l.map(r=>itemH(r,v)).join('')}</div></section>`;
       }
     }
