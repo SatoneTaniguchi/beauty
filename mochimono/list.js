@@ -176,10 +176,14 @@
       ${f('places','保管場所(複数は「、」で区切る)','text')}
       ${f('price','価格','number',' inputmode="numeric" min="0"')}
       ${f('url','商品ページのURL','url')}
+      ${r.bought!==undefined?f('bought','購入日','date'):''}
       ${note?`<p class="msg bad">${esc(note)}</p>`:''}
       <div class="two"><button class="btn" data-mact="cancel"${saving?' disabled':''}>やめる</button><button class="btn primary" data-mact="apply" data-id="${esc(r.id)}"${saving?' disabled':''}>${saving?'保存中…':'保存する'}</button></div></div>`;
   }
-  const startDraft=r=>({id:r.id,name:r.name,brand:r.brand||'',kind:'',places:r.places.join('、'),price:r.price==null?'':String(r.price),url:r.link,imageUrl:'',photo:'',removeImage:false});
+  const startDraft=r=>({id:r.id,name:r.name,brand:r.brand||'',kind:'',places:r.places.join('、'),price:r.price==null?'':String(r.price),url:r.link,imageUrl:'',photo:'',removeImage:false,bought:r.bought?String(r.added).slice(0,10):''});
+  const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+  /* サーバーが購入日に対応している時だけ、入力欄を出す */
+  const canBuy=()=>Object.values(data).some(x=>x.rows.some(r=>r.bought!==undefined));
   /* 手で選ぶための Yahoo!ショッピング検索(勝手には付けない) */
   async function ysearch(){
     const d=draft;d.searching=true;note='';paint();
@@ -203,6 +207,7 @@
   async function apply(r){
     const d=draft, before=startDraft(r), body={page_id:r.id};
     ['name','brand','price','url'].forEach(k=>{if(d[k].trim()!==before[k])body[k]=d[k].trim()});
+    if(d.bought!==before.bought)body.bought=d.bought;
     if(d.places!==before.places)body.places=d.places.split(/[、,，]/).map(x=>x.trim()).filter(Boolean);
     if(d.kind){const [type,sub]=d.kind.split('|');body.type=type;body.sub=sub}
     if(d.photo)body.photo=d.photo;else if(d.imageUrl.trim())body.imageUrl=d.imageUrl.trim();else if(d.removeImage)body.removeImage=true;
@@ -370,6 +375,7 @@
     return `<div class="card ml-add"><div class="field"><label for="ml-name">名前</label><input type="text" id="ml-name" autocomplete="off"></div>
       <div class="field"><label for="ml-sub">種類</label><select id="ml-sub"><option value="">あとで決める</option>${def?opts.replace(`value="${def}|`,`selected value="${def}|`):opts}</select></div>
       <div class="field"><label for="ml-url">商品ページのURL(任意)</label><input type="url" id="ml-url" autocomplete="off"></div>
+      ${canBuy()&&statusOf(cur)==='持ち物リスト'?`<div class="field"><label for="ml-bought">購入日</label><input type="date" id="ml-bought" value="${todayStr()}"></div>`:''}
       <div class="two"><button class="btn" data-mact="add">やめる</button><button class="btn primary" data-mact="save">追加する</button></div></div>`;
   }
   function view(k){
@@ -496,6 +502,7 @@
   async function update(r,change){
     const before=Object.assign({},r);
     Object.assign(r,change);note='';
+    if(change.bought){r.added=change.bought;r.bought=true}
     if(change.status){
       data[before.status].rows=data[before.status].rows.filter(x=>x!==r);
       if(data[change.status])data[change.status].rows.push(r);
@@ -506,6 +513,7 @@
     catch(e){
       /* 保存できなかった変更は、この端末にも残さない */
       for(const k of Object.keys(change))r[k]=before[k];
+      r.added=before.added;r.bought=before.bought;
       if(change.status){
         if(data[change.status])data[change.status].rows=data[change.status].rows.filter(x=>x!==r);
         if(data[before.status]&&!data[before.status].rows.includes(r))data[before.status].rows.push(r);
@@ -542,7 +550,7 @@
     else if(a==='toss'&&r)toss(r);
     else if(a==='rate'&&r)update(r,{rating:r.rating===Number(v)?0:Number(v)});
     else if(a==='past'){past=!past;sel=null;draft=null;adding=false;note='';redraw()}
-    else if(a==='repeat'&&r)update(r,{status:'持ち物リスト',qty:1});
+    else if(a==='repeat'&&r)update(r,Object.assign({status:'持ち物リスト',qty:1},r.bought!==undefined?{bought:todayStr()}:{}));
     else if(a==='reload'){imgs={};keep(IMG,imgs);load(statusOf(cur),true);redraw()}
     else if(a==='add'){adding=!adding;redraw()}
     else if(a==='token'){const i=document.getElementById('ml-token'),t=((i&&i.value)||'').trim();if(t){try{localStorage.setItem('mochimono-token',t)}catch(x){}if(window.mochiNsStart)window.mochiNsStart();redraw()}}
@@ -551,7 +559,7 @@
       const [type,sub]=document.getElementById('ml-sub').value.split('|');
       const status=statusOf(cur);el.disabled=true;note='';
       try{
-        const j=await api('list-create',{name,status,type,sub,url:document.getElementById('ml-url').value.trim()});
+        const j=await api('list-create',{name,status,type,sub,url:document.getElementById('ml-url').value.trim(),bought:(document.getElementById('ml-bought')||{}).value});
         if(data[status]){data[status].rows.push(j.row);keep(CACHE,data)}
         adding=false;q=name;
       }catch(x){el.disabled=false;note='追加できませんでした: '+x.message;paint();return}

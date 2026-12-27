@@ -23,6 +23,9 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, x-app-token',
 };
+/* 購入日。日付が分からない時は日本時間の今日 */
+const today = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 const reply = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const fail = (status, msg) => Object.assign(new Error(msg), { status });
 
@@ -220,10 +223,14 @@ const TOOLS = {
     try { await addThumbs(env, rows); } catch (e) { /* 小さい画像が使えなくても一覧は返す */ }
     return { results: rows, has_more: j.has_more, next_cursor: j.next_cursor };
   },
-  async 'list-update'(env, { page_id, status, freq, qty, rating, memo, ingredients }) {
-    await listPage(env, page_id);
+  async 'list-update'(env, { page_id, status, freq, qty, rating, memo, ingredients, bought }) {
+    const page = await listPage(env, page_id);
     const props = {};
     if (status !== undefined) { if (!STATUSES.includes(status)) throw fail(400, '状態が不正です'); props['ステータス'] = { status: { name: status } }; }
+    /* 買い直し(bought)と、欲しい物を手に入れた時は購入日を入れる */
+    const before = page.properties['ステータス'] && page.properties['ステータス'].status && page.properties['ステータス'].status.name;
+    if (isDay(bought)) props['購入日'] = { date: { start: bought } };
+    else if (status === '持ち物リスト' && before === '欲しい！') props['購入日'] = { date: { start: today() } };
     if (freq !== undefined) { if (freq && !FREQS.includes(freq)) throw fail(400, '使用頻度が不正です'); props['使用頻度'] = { select: freq ? { name: freq } : null }; }
     if (qty !== undefined) props['個数'] = { number: Math.max(0, Math.min(999, Math.round(Number(qty)) || 0)) };
     if (rating !== undefined) { const n = Math.max(0, Math.min(5, Math.round(Number(rating)) || 0)); props['評価'] = { select: n ? { name: '♡'.repeat(n) } : null }; }
@@ -232,10 +239,11 @@ const TOOLS = {
     await notion(env, 'PATCH', '/pages/' + page_id, { properties: props });
     return {};
   },
-  async 'list-create'(env, { name, status, type, sub, url }) {
+  async 'list-create'(env, { name, status, type, sub, url, bought }) {
     name = String(name || '').trim().slice(0, 200);
     if (!name || !STATUSES.includes(status)) throw fail(400, '名前か状態が不正です');
     const props = { '名前': { title: chunks(name) }, 'ステータス': { status: { name: status } } };
+    if (status === '持ち物リスト') props['購入日'] = { date: { start: isDay(bought) ? bought : today() } };
     if (Object.hasOwn(SUBS, type)) {
       props['種類'] = { select: { name: type } };
       if (sub) {
@@ -249,7 +257,7 @@ const TOOLS = {
     return { row: listRow(await notion(env, 'GET', '/pages/' + r.id)) };
   },
   /* 内容と画像の編集。写真は Notion に保存して、ページのカバー画像にする */
-  async 'list-edit'(env, { page_id, brand, name, type, sub, places, price, url, photo, imageUrl, removeImage }) {
+  async 'list-edit'(env, { page_id, brand, name, type, sub, places, price, url, photo, imageUrl, removeImage, bought }) {
     await listPage(env, page_id);
     const props = {}, body = {};
     if (name !== undefined) {
@@ -262,6 +270,10 @@ const TOOLS = {
       if (!schema[SUBS[type]].select.options.some(o => o.name === sub)) throw fail(400, '種類が不正です');
       props['種類'] = { select: { name: type } };
       props[SUBS[type]] = { select: { name: sub } };
+    }
+    if (bought !== undefined) {
+      if (bought && !isDay(bought)) throw fail(400, '購入日が不正です');
+      props['購入日'] = { date: bought ? { start: bought } : null };
     }
     if (brand !== undefined) props['ブランド'] = { rich_text: chunks(String(brand).trim().slice(0, 100)) };
     if (Array.isArray(places)) props['保管場所'] = { multi_select: places.map(x => String(x).trim().slice(0, 100)).filter(Boolean).slice(0, 10).map(x => ({ name: x })) };
@@ -492,7 +504,7 @@ async function inbox(env, mail) {
     const same = await notion(env, 'POST', `/data_sources/${LIST}/query`, { page_size: 1, filter: { and: [{ property: '名前', title: { equals: it.name } }, { timestamp: 'created_time', created_time: { on_or_after: since } }] } });
     if (same.results.length) continue;
     const c = classify(it.hint + ' ' + it.name, learned);
-    const props = { '名前': { title: chunks(it.name) }, 'ステータス': { status: { name: '持ち物リスト' } }, '価格': { number: it.price }, '個数': { number: it.qty } };
+    const props = { '名前': { title: chunks(it.name) }, 'ステータス': { status: { name: '持ち物リスト' } }, '価格': { number: it.price }, '個数': { number: it.qty }, '購入日': { date: { start: isDay(order.date) ? order.date : today() } } };
     const ok = c && schema[SUBS[c.type]].select.options.some(o => o.name === c.sub);
     if (ok) { props['種類'] = { select: { name: c.type } }; props[SUBS[c.type]] = { select: { name: c.sub } }; }
     const made = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: LIST }, properties: props,
