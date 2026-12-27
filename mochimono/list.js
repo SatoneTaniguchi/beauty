@@ -346,6 +346,14 @@
     l.sort((a,b)=>String(a.added).localeCompare(String(b.added)));
     return order==='old'?l:l.reverse();
   }
+  /* 詳細カードの右上: 過去フォルダへ移す・捨てる */
+  const BOXI='<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>';
+  const BINI='<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M10 11v6M14 11v6"/></svg>';
+  function corner(r){
+    const plain=r.status==='持ち物リスト'&&plainFood(r);
+    const box=r.status!=='捨てた'&&!plain?`<button data-mact="status" data-id="${esc(r.id)}" data-v="捨てた" aria-label="過去フォルダへ移す" title="過去フォルダへ">${BOXI}</button>`:'';
+    return `<div class="ml-corner">${box}<button data-mact="${plain?'toss':'discard'}" data-id="${esc(r.id)}" aria-label="捨てる" title="捨てる">${BINI}</button></div>`;
+  }
   function itemH(r,where){
     /* 上の「最近着た服」と下の一覧の両方に出る服は、タップした方だけ開く */
     const spot=typeof where==='string'?where:'';
@@ -359,7 +367,7 @@
         /* メーカーの分からない食材は、メモだけにする */
         `<textarea class="ml-q ml-memo" data-mmemo="${esc(r.id)}" rows="2" placeholder="美味しかったブランドなどメモ" aria-label="ブランドのメモ">${esc(r.memo||'')}</textarea>`;
       /* 小さい画像の横に、ブランド・名前・評価を並べる */
-      h+=`<div class="ml-panel ml-detail"><div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
+      h+=`<div class="ml-panel ml-detail">${corner(r)}<div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
       h+=expH(r);
       if([3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=`<button class="btn small wide" data-mact="pk" data-id="${esc(r.id)}" aria-pressed="${inPouch(r)}">${inPouch(r)?'✓ 外出用ポーチに入っています(タップで出す)':'外出用ポーチに入れる'}</button>`;
       if(window.MochiShelf&&[3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=MochiShelf.detail(r,subName(r));
@@ -369,12 +377,10 @@
       h+=extH(r);
       if(r.status==='持ち物リスト'){
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
-        <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>
-        ${plainFood(r)?`<button class="btn small crit" data-mact="toss" data-id="${esc(r.id)}">捨てる</button>`:`<button class="btn small crit" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">${big(r)===1?'食べ終わった(レビューに残す)':'過去フォルダへ'}</button>`}`;
+        <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>`;
       }else if(r.status==='捨てた')h+=`<button class="btn primary" data-mact="repeat" data-id="${esc(r.id)}"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3"/><path d="M4 12V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v3a3 3 0 0 1-3 3H4"/></svg> リピート(持ち物に戻す)</button>`;
-      else h+=`<div class="two"><button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button><button class="btn small" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">やめた(過去へ)</button></div>`;
+      else h+=`<button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button>`;
       h+=`<button class="btn small" data-mact="edit" data-id="${esc(r.id)}">画像・内容を編集</button>`;
-      if(!(r.status==='持ち物リスト'&&plainFood(r)))h+=`<button class="btn small crit" data-mact="discard" data-id="${esc(r.id)}">捨てる(まちがえて登録した時)</button>`;
       h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div>${ingH(r)?`<div class="ml-ing">${ingH(r)}</div>`:''}</div>`;
     }
     return h;
@@ -821,7 +827,11 @@
 .ml-thumb{flex:none;width:84px;height:84px;padding:0;border:0;border-radius:12px;background:#fff;overflow:hidden}
 .ml-thumb img{width:100%;height:100%;object-fit:contain}
 .ml-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left;overflow-wrap:anywhere}
-.ml-detail{gap:6px}
+.ml-detail{gap:6px;position:relative}
+.ml-corner{position:absolute;top:6px;right:6px;display:flex;gap:4px;z-index:1}
+.ml-corner button{width:32px;height:32px;display:grid;place-items:center;padding:0;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);color:var(--ink-2)}
+.ml-corner svg{width:16px;height:16px}
+.ml-detail .ml-info{padding-right:72px}
 .ml-detail .ml-full{font-size:.78rem;line-height:1.4}
 .ml-detail .ml-brand{font-size:.66rem}
 .ml-detail .ml-meta{font-size:.66rem}

@@ -98,11 +98,11 @@
     const last=x.dates.slice().sort().pop();
     return `<div class="wr-box">${error?`<p class="msg bad">${esc(error)}</p>`:''}
       <div class="wr-nums"><span>今月<b>${month}回</b></span><span>今年<b>${year}回</b></span><span>トータル<b>${n}回</b></span><span>1回あたり<b>${r.price&&n?yen(r.price/n):'−'}</b></span></div>
+      <div class="wr-row wr-count"><label>これまでに着た回数(手で入力) <input type="number" min="0" inputmode="numeric" data-wtotal="${esc(r.id)}" value="${n}" onfocus="this.select()"> 回</label></div>
       <p class="wr-sub">購入金額 ${r.price!=null?yen(r.price):'未入力(「画像・内容を編集」で入れる)'}${last?' ・ 最後に着た日 '+esc(last.replace(/-/g,'/')):''}</p>
       <div class="two"><button class="btn small primary" data-wact="wear" data-id="${esc(r.id)}">今日着た</button><button class="btn small" data-wact="undo" data-id="${esc(r.id)}"${n?'':' disabled'}>1回取り消す</button></div>
       <div class="wr-row"><label>ほかの日に着た <input type="date" class="wr-date" data-wdate="${esc(r.id)}" max="${t}"></label></div>
-      <div class="wr-row"><label>色 <select data-wcolor="${esc(r.id)}"><option value="">${!x.color&&colorOf(r)?'自動: '+esc(colorOf(r)):'未設定'}</option>${COLORS.map(c=>`<option${x.color===c[0]?' selected':''}>${c[0]}</option>`).join('')}</select></label>
-      <label>合計回数 <input type="number" min="0" inputmode="numeric" data-wtotal="${esc(r.id)}" value="${n}"></label></div></div>`;
+      <div class="wr-row"><label>色 <select data-wcolor="${esc(r.id)}"><option value="">${!x.color&&colorOf(r)?'自動: '+esc(colorOf(r)):'未設定'}</option>${COLORS.map(c=>`<option${x.color===c[0]?' selected':''}>${c[0]}</option>`).join('')}</select></label></div></div>`;
   }
 
   /* 分析画面。h は一覧側の部品 {name, sub, thumb} */
@@ -297,6 +297,8 @@
 .wr-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:12px}
 .wr-row select,.wr-row input{font:inherit;font-size:16px;padding:4px 8px;border-radius:8px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
 .wr-row input{width:4.5em}
+.wr-row input[type=number]{width:5em;min-height:40px;text-align:center}
+.wr-count label{display:flex;align-items:center;gap:6px}
 .wr-bar{display:flex;align-items:center;gap:8px;width:100%;font:inherit;font-size:12px;color:var(--ink);background:none;border:0;padding:5px 2px;text-align:left}
 .wr-bar.on{font-weight:800}
 .wr-sw{flex:none;width:16px;height:16px;border-radius:5px;border:1px solid var(--line)}
