@@ -680,6 +680,10 @@
 .comp .tile .pimg svg,.urgent .tile .pimg svg,.comp .ml-pic .pimg svg{width:100%;height:100%}
 .comp .tile .tname,.urgent .tile .tname,.comp .ml-grid.food .ml-name{display:block;width:100%;font-size:.5rem;font-weight:700;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;padding:0 1px;box-sizing:border-box}
 .comp .ml-grid.food .ml-exp{font-size:.46rem}
+.comp .cgrp .tile .tname,.comp .tile .tname,.urgent .tile .tname,.comp .ml-grid.food .ml-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;word-break:break-all;line-height:1.3;height:2.6em;flex:none;text-overflow:clip}
+.comp .tile .tdue,.urgent .tile .tdue,.comp .ml-grid.food .ml-exp,.comp .ml-grid.food .ml-cell::after{font-size:.46rem;line-height:1.45;height:1.45em;flex:none}
+.comp .ml-grid.food .ml-cell:not(:has(.ml-exp))::after{content:'–';color:var(--ink-2)}
+.comp .ml-grid.food .ml-cell:has(.ml-exp)::after{content:none}
 .ml-pic.glyph.food .svgi svg{width:1.4em;height:1.4em}
 .ml-top{display:flex;gap:10px;align-items:flex-start}
 .ml-thumb{flex:none;width:84px;height:84px;padding:0;border:0;border-radius:12px;background:#fff;overflow:hidden}
