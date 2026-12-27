@@ -455,7 +455,16 @@
     }
     keep(CACHE,data);redraw();
     try{await api('list-update',Object.assign({page_id:r.id},change))}
-    catch(e){note='保存できませんでした: '+e.message;await load(before.status,true)}
+    catch(e){
+      /* 保存できなかった変更は、この端末にも残さない */
+      for(const k of Object.keys(change))r[k]=before[k];
+      if(change.status){
+        if(data[change.status])data[change.status].rows=data[change.status].rows.filter(x=>x!==r);
+        if(data[before.status]&&!data[before.status].rows.includes(r))data[before.status].rows.push(r);
+      }
+      keep(CACHE,data);note='保存できませんでした: '+e.message;redraw();
+      await load(before.status,true);
+    }
   }
   document.addEventListener('click',async e=>{
     const el=e.target.closest('[data-mact]');if(!el)return;
