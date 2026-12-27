@@ -335,6 +335,16 @@
   const list=rows=>rows.slice().sort((a,b)=>(a.freq==='1軍'?0:1)-(b.freq==='1軍'?0:1)||nameOf(a).localeCompare(nameOf(b),'ja')).map(r=>itemH(r)).join('');
   const grid=rows=>`<div class="ml-grid">${list(rows)}</div>`;
   const bySub=rows=>{const m=new Map();rows.slice().sort((a,b)=>String(a.cat).localeCompare(String(b.cat),'ja')).forEach(r=>{const s=subName(r);if(!m.has(s))m.set(s,[]);m.get(s).push(r)});return [...m]};
+  const MKG={'化粧下地':'ベース系','日焼け止め':'ベース系','ファンデーション':'ベース系','コンシーラー':'ベース系','パウダー':'ベース系','キープミスト':'ベース系',
+    '眉ペンシル・パウダー':'アイメイク系','眉マスカラ':'アイメイク系','アイシャドウ':'アイメイク系','ラメ・涙袋':'アイメイク系','アイライナー':'アイメイク系','二重・影ライナー':'アイメイク系','まつ毛下地':'アイメイク系','マスカラ':'アイメイク系','まつ毛美容液':'アイメイク系',
+    'チーク':'チーク・シェーディング系','ハイライト':'チーク・シェーディング系','シェーディング':'チーク・シェーディング系','リップティント':'リップ系','口紅・グロス':'リップ系','リップケア':'リップ系','カラコン':'カラコン','道具(ブラシ・パフ)':'道具・ネイル','道具(その他)':'道具・ネイル','道具（ブラシ・パフ）':'道具・ネイル','道具（その他）':'道具・ネイル','ネイル':'道具・ネイル'};
+  const MKORDER=['ベース系','アイメイク系','チーク・シェーディング系','リップ系','カラコン','道具・ネイル','その他'];
+  const groupName=(k,r)=>k==='makeup'?MKG[subName(r)]||'その他':['all','want','skin'].includes(k)?BIG[big(r)]||'未分類':'';
+  const partName=()=>part.startsWith('g:')?part.slice(2):part.replace(/^\d\//,'');
+  function grouped(k,rows){
+    const m=new Map();rows.slice().sort((a,b)=>String(a.cat).localeCompare(String(b.cat),'ja')).forEach(r=>{const g=groupName(k,r);if(!m.has(g))m.set(g,[]);m.get(g).push(r)});
+    return k==='makeup'?[...m].sort((a,b)=>MKORDER.indexOf(a[0])-MKORDER.indexOf(b[0])):[...m];
+  }
   /* 成分のまとめと棚卸しの案内は、一覧がすぐ見えるように下に置く */
   function foot(k){
     const s=statusOf(k);
@@ -357,31 +367,34 @@
       const items=['持ち物リスト','捨てた'].flatMap(x=>((data[x]||{}).rows||[]));
       return h+MochiBuy.view({items,name:itemName,brand:brandOf,thumb:pic});
     }
-    if(hasFreq(k))h+=`<select class="ml-sel" data-msel="freq" aria-label="使用頻度">${['',...FREQS,'未設定'].map(f=>`<option value="${f}"${freq===f?' selected':''}>${f||'使用頻度: すべて'}</option>`).join('')}</select>`;
+    if(hasFreq(k))h+=`<label class="ml-dd">${freq||'使用頻度'}<select data-msel="freq" aria-label="使用頻度">${['',...FREQS,'未設定'].map(f=>`<option value="${f}"${freq===f?' selected':''}>${f||'すべて'}</option>`).join('')}</select></label>`;
     if(!rows.length)return h+'<p class="muted">ありません。</p>';
     if(k==='clothes'&&report==='coord'&&!past&&window.MochiWear)return h+MochiWear.coord(clothesOf('持ち物リスト'),{sub:subName,name:itemName,thumb:pic,past:clothesOf('捨てた')});
     if(k==='clothes'&&window.MochiWear){
       h+=MochiWear.chips(rows,subName);rows=rows.filter(MochiWear.match);
     }else if(k!=='clothes'){
-      /* 服のほかのタブも、カテゴリでしぼれるようにする(「すべて」と「欲しい物」は大きい分類) */
-      const wide=k==='all'||k==='want', of=r=>wide?(BIG[big(r)]||'未分類'):subName(r);
-      const names=[...new Set(rows.slice().sort((a,b)=>String(a.cat).localeCompare(String(b.cat),'ja')).map(of))];
-      if(part&&!names.includes(part))part='';
-      if(names.length>1||part){
-        h+=`<select class="ml-sel" data-msel="part" aria-label="カテゴリ">${['',...names].map(n=>`<option value="${esc(n)}"${part===n?' selected':''}>${esc(n||'カテゴリ: すべて')}</option>`).join('')}</select>`;
-        if(part)rows=rows.filter(r=>of(r)===part);
-      }
+      /* 大きな括り(g:…)でも、細かい種類(番号/名前)でも絞れる。並びは分類の番号順 */
+      const key=r=>big(r)+'/'+subName(r), tree=new Map();
+      grouped(k,rows).forEach(([g,l])=>tree.set(g,new Map(l.slice().sort((a,b)=>String(a.cat).localeCompare(String(b.cat),'ja')).map(r=>[key(r),subName(r)]))));
+      const hit=r=>part.startsWith('g:')?groupName(k,r)===part.slice(2):key(r)===part;
+      if(part&&!rows.some(hit))part='';
+      const opt=(v,t)=>`<option value="${esc(v)}"${part===v?' selected':''}>${esc(t)}</option>`;
+      const body_=[...tree].map(([g,m])=>g?`<optgroup label="${esc(g)}">${opt('g:'+g,g+'ぜんぶ')}${[...m].map(([v,t])=>opt(v,t)).join('')}</optgroup>`:[...m].map(([v,t])=>opt(v,t)).join('')).join('');
+      h+=`<label class="ml-dd">${esc(part?partName():'カテゴリ')}<select data-msel="part" aria-label="カテゴリ">${opt('','すべて')}${body_}</select></label>`;
+      if(part)rows=rows.filter(hit);
     }
     if(k==='clothes'&&report&&!past&&window.MochiWear)return h+MochiWear.analysis(rows,{sub:subName,brand:brandOf,name:itemName,thumb:pic,cell:r=>`<button class="ml-cell" data-wact="open" data-id="${esc(r.id)}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span></button>`});
     if(order&&k!=='want'){
       if(rows.some(r=>r.added===undefined))return h+'<p class="muted">追加日を読み込んでいます…</p>';
       const l=byAdded(rows);
-      return h+(l.length?`<p class="muted">${l.length}点</p><div class="ml-grid">${l.map(r=>itemH(r)).join('')}</div>`:`<p class="muted">${freq||part?`「${esc([freq,part].filter(Boolean).join('・'))}」の中に、`:''}直近3ヶ月に追加したものはありません。</p>`);
+      return h+(l.length?`<p class="muted">${l.length}点</p><div class="ml-grid">${l.map(r=>itemH(r)).join('')}</div>`:`<p class="muted">${freq||part?`「${esc([freq,part&&partName()].filter(Boolean).join('・'))}」の中に、`:''}直近3ヶ月に追加したものはありません。</p>`);
     }
     if(k==='clothes'&&!past&&window.MochiWear){
       const l=MochiWear.recent(rows,14);
       if(l.length)h+=group('worn','最近2週間で着た服',l.map(x=>x.r),()=>`<div class="ml-grid">${l.map(x=>itemH(x.r,'worn')).join('')}</div>`);
     }
+    /* メイクとスキン・ヘアは、大きな括りの見出しの下に細かい種類を並べる */
+    if(k==='makeup'||k==='skin')return h+grouped(k,rows).map(([g,l])=>group(k+g,g,l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))).join('');
     if(CATS[k])return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>grid(l))).join('');
     const m=new Map();rows.forEach(r=>{const b=big(r);if(!m.has(b))m.set(b,[]);m.get(b).push(r)});
     return h+[...m.keys()].sort().map(b=>{const l=m.get(b);return group(k+b,BIG[b],l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))}).join('');
@@ -644,8 +657,9 @@
   if(window.MochiBuy)MochiBuy.init({api,redraw:()=>paint()});
 
   const style=document.createElement('style');
-  style.textContent=`.ml-sel{display:inline-block;width:calc(50% - 4px);margin:4px 8px 6px 0;box-sizing:border-box;font:inherit;font-size:16px;font-weight:700;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);vertical-align:top}
-.ml-sel:nth-of-type(2n){margin-right:0}
+  style.textContent=`.ml-dd{position:relative;display:inline-block;margin:2px 6px 4px 0;padding:4px 10px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:.72rem;font-weight:700;line-height:1.5}
+.ml-dd::after{content:' ▾'}
+.ml-dd select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;-webkit-appearance:none;appearance:none}
 .ml-q{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);margin:6px 0}
 .ml-group{margin:4px 0}
 .ml-head{display:flex;justify-content:space-between;margin:12px 2px 6px;font-size:.8rem;font-weight:900;color:var(--ink)}

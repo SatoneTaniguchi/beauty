@@ -162,12 +162,16 @@
   const BYSUB={'アウター':'アウター','ジャケット':'アウター','Tシャツ・ロンT':'トップス','ニット':'トップス','スウェット':'トップス','カーディガン':'トップス','ワンピース':'ワンピース','ボトムス':'ボトムス','スカート':'ボトムス','靴':'靴','バック':'バッグ','洋服用小物':'小物','アクセサリー':'小物','ヘアアクセサリー':'小物','インナー':'下着・靴下','靴下':'下着・靴下'};
   let group='', subOf=()=>'';
   const groupOf=r=>{const s=subOf(r);return BYSUB[s]||(/ブラウス|シャツ/.test(r.name||'')?'トップス':'その他')};
-  const match=r=>!group||groupOf(r)===group;
+  const match=r=>!group||(group.startsWith('s:')?subOf(r)===group.slice(2):groupOf(r)===group);
   function chips(rows,sub){
     subOf=sub;
-    const have=new Set(rows.map(groupOf));
-    if(group&&!have.has(group))group='';
-    return `<select class="ml-sel" data-wsel="group" aria-label="カテゴリ">${['',...GROUPS.filter(g=>have.has(g))].map(g=>`<option value="${g}"${group===g?' selected':''}>${g||'カテゴリ: すべて'}</option>`).join('')}</select>`;
+    const tree=new Map(GROUPS.map(g=>[g,new Set()]));
+    rows.forEach(r=>tree.get(groupOf(r)).add(subOf(r)));
+    const has=rows.length>0;
+    if(group&&has&&!rows.some(match))group='';
+    const opt=(v,t)=>`<option value="${v}"${group===v?' selected':''}>${t}</option>`;
+    const used=new Set(rows.map(groupOf));
+    return `<label class="ml-dd">${group?group.replace(/^s:/,''):'カテゴリ'}<select data-wsel="group" aria-label="カテゴリ">${opt('','すべて')}${GROUPS.filter(g=>used.has(g)).map(g=>`<optgroup label="${g}">${opt(g,g+'ぜんぶ')}${[...tree.get(g)].filter(s=>s&&s!==g).map(s=>opt('s:'+s,s)).join('')}</optgroup>`).join('')}</select></label>`;
   }
 
   /* ===== コーデのカレンダー =====
