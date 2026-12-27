@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612271853';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612271856';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612271853"></script><script src="images.js?v=202612271853"></script><script src="cosme.js?v=202612271853"></script><script src="foodicons.js?v=202612271853"></script>
-<script src="wear.js?v=202612271853"></script><script src="buy.js?v=202612271853"></script><script src="shelf.js?v=202612271853"></script><script src="list.js?v=202612271853"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612271856"></script><script src="images.js?v=202612271856"></script><script src="cosme.js?v=202612271856"></script><script src="foodicons.js?v=202612271856"></script>
+<script src="wear.js?v=202612271856"></script><script src="buy.js?v=202612271856"></script><script src="shelf.js?v=202612271856"></script><script src="list.js?v=202612271856"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -2504,8 +2504,14 @@ async function nsPush(){
         const p={properties:Object.assign({アプリID:x.id},Object.fromEntries(Object.entries(props).filter(([,v])=>v!==null&&v!=='')))};
         creates.push([k,j,p]);
       }else if(NS.last[k]!==j){
-        await nsCall('notion-update-page',{page_id:NS.map[k],command:'update_properties',properties:props});
-        NS.last[k]=j;
+        try{
+          await nsCall('notion-update-page',{page_id:NS.map[k],command:'update_properties',properties:props});
+          NS.last[k]=j;
+        }catch(e){
+          /* Notion でゴミ箱に入った物は、アプリからも消して先へ進む */
+          if(!nsArchived(e))throw e;
+          C.del(x.id);ids.delete(k);delete NS.map[k];delete NS.last[k];delete NS.ph[k];lsWrite();
+        }
       }
     }
     for(let i=0;i<creates.length;i+=50){
@@ -2518,12 +2524,20 @@ async function nsPush(){
     const gone=Object.keys(NS.map).filter(k=>k.startsWith(c+':')&&!ids.has(k));
     for(let i=0;i<gone.length;i+=20){
       const part=gone.slice(i,i+20);
-      await nsCall('notion-delete-pages',{page_ids:part.map(k=>NS.map[k]),user_confirmed:true});
+      const del=keys=>nsCall('notion-delete-pages',{page_ids:keys.map(k=>NS.map[k]),user_confirmed:true});
+      try{await del(part)}
+      catch(e){
+        /* すでに消えている物が混じると全部が止まるので、1件ずつやり直す */
+        if(!nsGone(e))throw e;
+        for(const k of part){try{await del([k])}catch(e2){if(!nsGone(e2))throw e2}}
+      }
       part.forEach(k=>{delete NS.map[k];delete NS.last[k];delete NS.ph[k]});
     }
     nsKeep();
   }
 }
+const nsArchived=e=>/archived/i.test(String((e&&e.message)||e));
+const nsGone=e=>/archived|Could not find (page|block)/i.test(String((e&&e.message)||e));
 function nsRun(fn){
   NS.chain=NS.chain.then(async()=>{
     if(!NS.mcp)return;
