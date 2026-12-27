@@ -144,9 +144,22 @@
       <h3 class="zone-h"><span>アイテム別の数</span></h3>${bars('sub',count(h.sub),false)}`;
   }
 
+  /* ===== カテゴリでしぼる(一覧・コーデ・分析で共通) ===== */
+  const GROUPS=['アウター','トップス','ワンピース','ボトムス','靴','バッグ','小物','下着・靴下','その他'];
+  const BYSUB={'アウター':'アウター','ジャケット':'アウター','Tシャツ・ロンT':'トップス','ニット':'トップス','スウェット':'トップス','カーディガン':'トップス','ワンピース':'ワンピース','ボトムス':'ボトムス','スカート':'ボトムス','靴':'靴','バック':'バッグ','洋服用小物':'小物','アクセサリー':'小物','ヘアアクセサリー':'小物','インナー':'下着・靴下','靴下':'下着・靴下'};
+  let group='', subOf=()=>'';
+  const groupOf=r=>{const s=subOf(r);return BYSUB[s]||(/ブラウス|シャツ/.test(r.name||'')?'トップス':'その他')};
+  const match=r=>!group||groupOf(r)===group;
+  function chips(rows,sub){
+    subOf=sub;
+    const have=new Set(rows.map(groupOf));
+    if(group&&!have.has(group))group='';
+    return `<div class="fcats multi" role="group" aria-label="カテゴリ" style="margin:10px 0">${['',...GROUPS.filter(g=>have.has(g))].map(g=>`<button data-wact="group" data-v="${g}" aria-pressed="${group===g}">${g||'すべて'}</button>`).join('')}</div>`;
+  }
+
   /* ===== コーデのカレンダー =====
      その日に着た服 = 着用記録にその日付がある服。詳細の「今日着た」で足した分もカレンダーに出る */
-  let cal=null, edit=null; /* cal={y,m} 表示中の月, edit={date,ids:Set,type} 組み合わせ中の日 */
+  let cal=null, edit=null; /* cal={y,m} 表示中の月, edit={date,ids:Set} 組み合わせ中の日 */
   const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const ORDER=['アウター','ジャケット','カーディガン','ワンピース','ニット','スウェット','Tシャツ・ロンT','その他','インナー','ボトムス','スカート','靴下','靴','バック','洋服用小物','アクセサリー','ヘアアクセサリー','ルームウェア'];
   const jpDay=s=>{const [y,m,d]=s.split('-').map(Number);return `${m}月${d}日(${'日月火水木金土'[new Date(y,m-1,d).getDay()]})`};
@@ -156,7 +169,7 @@
     return m;
   }
   function openDay(date,days){
-    edit={date,ids:new Set((days.get(date)||[]).map(r=>r.id)),type:''};
+    edit={date,ids:new Set((days.get(date)||[]).map(r=>r.id))};
     const [y,m]=date.split('-').map(Number);cal={y,m};
   }
   let want=''; /* 記録の読み込み後に開く日 */
@@ -182,23 +195,24 @@
         seen.add(key);recent.push({d,list});
       });
       const lastWorn=r=>rec(r).dates.slice().sort().pop()||'';
-      const types=[...new Set(rows.map(h.sub))].sort((a,b)=>ORDER.indexOf(a)-ORDER.indexOf(b));
-      const pool=rows.filter(r=>!edit.type||h.sub(r)===edit.type).sort((a,b)=>lastWorn(b).localeCompare(lastWorn(a))||order(a)-order(b));
+      const bar=chips(rows,h.sub);
+      const pool=rows.filter(match).sort((a,b)=>lastWorn(b).localeCompare(lastWorn(a))||order(a)-order(b));
       return `${err}<div class="co-top"><button class="btn small" data-wact="co-back">← カレンダー</button><label>日付 <input type="date" id="ml-co-date" value="${edit.date}" max="${now}"></label></div>
         <div class="co-board">${chosen.length?chosen.map(r=>`<button data-wact="co-pick" data-id="${esc(r.id)}" aria-label="${esc(h.name(r))}を外す">${h.thumb(r)}<span>${esc(h.name(r))}</span></button>`).join(''):'<p class="muted">下から服を選んでください。</p>'}</div>
         <button class="btn primary wide" data-wact="co-save">${jpDay(edit.date)}のコーデを保存</button>
         ${recent.length?`<h3 class="zone-h"><span>最近着た組み合わせ</span></h3><div class="co-recent">${recent.map(x=>`<button data-wact="co-use" data-v="${x.d}"><small>${jpDay(x.d)}</small><span class="co-strip">${strip(x.list)}</span></button>`).join('')}</div>`:''}
         <h3 class="zone-h"><span>服を選ぶ</span><span class="num">${chosen.length}点選択中</span></h3>
-        <div class="fcats multi">${['',...types].map(t=>`<button data-wact="co-type" data-v="${esc(t)}" aria-pressed="${edit.type===t}">${esc(t||'すべて')}</button>`).join('')}</div>
+        ${bar}
         <div class="ml-grid">${pool.map(r=>`<button class="ml-cell co-cell${edit.ids.has(r.id)?' on':''}" data-wact="co-pick" data-id="${esc(r.id)}" aria-pressed="${edit.ids.has(r.id)}">${h.thumb(r)}<span class="ml-name">${esc(h.name(r))}</span></button>`).join('')}</div>`;
     }
+    const bar=chips(all,h.sub);
     const first=new Date(cal.y,cal.m-1,1).getDay(), last=new Date(cal.y,cal.m,0).getDate();
     let grid='日月火水木金土'.split('').map(w=>`<b>${w}</b>`).join('')+'<i></i>'.repeat(first);
     for(let d=1;d<=last;d++){
-      const date=ymd(new Date(cal.y,cal.m-1,d)), list=days.get(date)||[];
+      const date=ymd(new Date(cal.y,cal.m-1,d)), list=(days.get(date)||[]).filter(match);
       grid+=`<button data-wact="co-day" data-v="${date}" class="${date===now?'now':''}"${date>now?' disabled':''} aria-label="${jpDay(date)} ${list.length}点"><small>${d}</small><span class="co-thumbs">${strip(list.slice(0,4))}</span></button>`;
     }
-    return `${err}<button class="btn primary wide" data-wact="co-day" data-v="${now}">今日のコーデを作る</button>
+    return `${err}<button class="btn primary wide" data-wact="co-day" data-v="${now}">今日のコーデを作る</button>${bar}
       <div class="co-month"><button class="btn small" data-wact="co-prev" aria-label="前の月">‹</button><b>${cal.y}年${cal.m}月</b><button class="btn small" data-wact="co-next" aria-label="次の月">›</button></div>
       <div class="co-cal">${grid}</div><p class="wr-sub">日付をタップすると、その日の組み合わせを登録・変更できます。</p>`;
   }
@@ -209,7 +223,6 @@
     if(a==='co-day')openDay(v,days);
     else if(a==='co-back')edit=null;
     else if(a==='co-prev'||a==='co-next'){const t=new Date(cal.y,cal.m-1+(a==='co-next'?1:-1),1);cal={y:t.getFullYear(),m:t.getMonth()+1}}
-    else if(a==='co-type'&&edit)edit.type=v;
     else if(a==='co-pick'&&edit)edit.ids.has(id)?edit.ids.delete(id):edit.ids.add(id);
     else if(a==='co-use'&&edit)edit.ids=new Set(days.get(v).map(r=>r.id));
     else if(a==='co-save'&&edit){
@@ -231,6 +244,7 @@
       if(a.startsWith('co-')){coordAct(a,el);return}
       if(a==='wear'&&r)save(r,x=>x.dates.push(today()));
       else if(a==='undo'&&r)save(r,x=>{if(x.dates.length){x.dates.sort();x.dates.pop()}else x.base=Math.max(0,x.base-1)});
+      else if(a==='group'){group=el.dataset.v;redraw()}
       else if(a==='pick'){const k=el.dataset.k,v=el.dataset.v;pick=pick&&pick.kind===k&&pick.v===v?null:{kind:k,v};redraw()}
       else if(a==='open'&&r)o.open(r);
       else if(a==='letgo'&&r)o.letgo(r);
@@ -309,5 +323,5 @@
 .wr-brand.on{font-weight:800}
 .wr-head{font-size:10px;font-weight:700}`;
   document.head.appendChild(style);
-  window.MochiWear={init,detail,analysis,coord,openToday};
+  window.MochiWear={init,detail,analysis,coord,openToday,chips,match};
 })();

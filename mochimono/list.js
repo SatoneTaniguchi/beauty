@@ -290,7 +290,7 @@
   const grid=rows=>`<div class="ml-grid">${list(rows)}</div>`;
   const bySub=rows=>{const m=new Map();rows.slice().sort((a,b)=>String(a.cat).localeCompare(String(b.cat),'ja')).forEach(r=>{const s=subName(r);if(!m.has(s))m.set(s,[]);m.get(s).push(r)});return [...m]};
   function body(k){
-    const s=statusOf(k), rows=rowsFor(k);
+    const s=statusOf(k); let rows=rowsFor(k);
     let h='';
     if(window.MochiShelf&&!past&&(k==='makeup'||k==='skin'||(k==='all'&&!shop))&&data[s])
       h+=MochiShelf.banner(rowsFor(k).filter(r=>[3,4,5].includes(big(r))),{sub:subName,name:itemName,thumb:pic});
@@ -304,6 +304,9 @@
     }
     if(!rows.length)return h+'<p class="muted">ありません。</p>';
     if(k==='clothes'&&report==='coord'&&!past&&window.MochiWear)return h+MochiWear.coord(clothesOf('持ち物リスト'),{sub:subName,name:itemName,thumb:pic,past:clothesOf('捨てた')});
+    if(k==='clothes'&&window.MochiWear){
+      h+=MochiWear.chips(rows,subName);rows=rows.filter(MochiWear.match);
+    }
     if(k==='clothes'&&report&&!past&&window.MochiWear)return h+MochiWear.analysis(rows,{sub:subName,brand:brandOf,name:itemName,thumb:pic,cell:r=>`<button class="ml-cell" data-wact="open" data-id="${esc(r.id)}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span></button>`});
     if(order&&k!=='want'){
       if(rows.some(r=>r.added===undefined))return h+'<p class="muted">追加日を読み込んでいます…</p>';
