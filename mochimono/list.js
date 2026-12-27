@@ -672,7 +672,7 @@
   }
 
   /* Cloudflare の控え用: 一覧を渡す/空の端末に戻す */
-  window.MochiList={binTap:id=>{const r=find(id);if(r)drop(r)},sortCount:()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===9).length,view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
+  window.MochiList={screen:()=>({report,shop,pouch,order}),setScreen:v=>{report=String(v.report||'');shop=!!v.shop;pouch=!!v.pouch;order=v.order==='recent'?'':String(v.order||'')},binTap:id=>{const r=find(id);if(r)drop(r)},sortCount:()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===9).length,view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
 
   const find=id=>{for(const s in data){const r=data[s].rows.find(x=>x.id===id);if(r)return r}return null};
   async function update(r,change){
