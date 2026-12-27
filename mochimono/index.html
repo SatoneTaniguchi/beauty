@@ -3,8 +3,8 @@
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612271750"></script><script src="images.js?v=202612271750"></script><script src="cosme.js?v=202612271750"></script><script src="foodicons.js?v=202612271750"></script>
-<script src="wear.js?v=202612271750"></script><script src="buy.js?v=202612271750"></script><script src="shelf.js?v=202612271750"></script><script src="list.js?v=202612271750"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612271810"></script><script src="images.js?v=202612271810"></script><script src="cosme.js?v=202612271810"></script><script src="foodicons.js?v=202612271810"></script>
+<script src="wear.js?v=202612271810"></script><script src="buy.js?v=202612271810"></script><script src="shelf.js?v=202612271810"></script><script src="list.js?v=202612271810"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -1610,18 +1610,28 @@ function seaRow(f){
   const due=d>=9999?'':d<0?`開封後の目安を${-d}日過ぎ`:d<=30?`開封後の目安 あと${d}日`:'';
   return `<div class="srow ${f.level||'full'}"><button class="sname" data-act="foodOpen" data-id="${f.id}">${icon(f)}<span class="smid"><span class="snm">${esc(f.name)}</span>${due?`<span class="sdue${d<0?' crit':''}">${due}</span>`:''}</span></button>${lvH(f)}</div>`;
 }
+/* 調味料も食材と同じ冷蔵庫と棚の見た目にする。残りはアイコンの下に出し、押して変える */
+function seaTile(f){
+  const d=daysLeft(f.exp),lv=f.level||'full',on=ui.sel&&ui.sel.has(f.id);
+  const cls=lv==='out'||d<0?'crit':lv==='low'||d<=2?'warn':'';
+  const note=lv==='out'?'ない':lv==='low'?'少ない':d<0?'期限切れ':d<=30?dueShort(d):'';
+  return `<button class="tile ${cls}${on?' sel':''}" data-act="foodOpen" data-id="${f.id}" title="${esc(f.name)}"${ui.sel?` aria-pressed="${!!on}"`:''} aria-label="${esc(f.name)} ${note}">${ui.sel?`<span class="tsel">${on?'✓':''}</span>`:''}${icon(f)}<span class="tname">${esc(f.name)}</span>${note?`<span class="tdue">${note}</span>`:''}</button>`;
+}
+function compSea(a,list){
+  const L=listFood((x,sea)=>sea&&(a==='pt'?x==='pt':x!=='pt'));
+  const mine=list.filter(f=>a==='pt'?f.area==='pt':f.area!=='pt');
+  return `<div class="comp comp-${a}" data-area="${a}"><div class="comp-h"><span>${a==='pt'?'常温保管':AREA[a]}</span><span class="num">${mine.length+L.n}</span></div>
+    ${mine.length||L.n?`<div class="comp-body">${mine.length?`<div class="cgrp"><div class="tiles">${mine.map(seaTile).join('')}</div></div>`:''}${L.html}</div>`:'<p class="empty-s">空です。</p>'}</div>`;
+}
 function viewSea(){
   const L=S.foods.filter(f=>f.sea).sort((a,b)=>a.name.localeCompare(b.name,'ja'));
-  let h=fviewSeg()+`<div class="head2"><h2>調味料 <span class="num">${L.length}</span> 点</h2><button class="btn primary small" data-act="foodAdd" data-m="sea">+ 調味料</button></div>`;
-  const N=listFood((x,sea)=>sea);
-  h=h.replace(`<span class="num">${L.length}</span>`,`<span class="num">${L.length+N.n}</span>`);
-  const more=N.n?`<h3 class="zone-h"><span>持ち物リストの調味料</span><span class="num">${N.n}</span></h3>${N.html}`:'';
-  if(!L.length&&N.n)return h+more;
-  if(!L.length)return h+`<div class="card"><h2>家にある調味料を登録しましょう</h2><p class="muted">醤油やみりんなどをタップで登録できます。残りを「ある・少ない・ない」で付けておくと、買い足す物がまとまって見えます。</p><button class="btn primary" data-act="foodAdd" data-m="sea">調味料を追加する</button></div>`;
+  const n=L.length+listFood((x,sea)=>sea).n;
+  let h=fviewSeg()+`<div class="head2"><h2>調味料 <span class="num">${n}</span> 点</h2><button class="btn primary small" data-act="foodAdd" data-m="sea">+ 調味料</button></div>`;
+  if(!n)return h+`<div class="card"><h2>家にある調味料を登録しましょう</h2><p class="muted">醤油やみりんなどをタップで登録できます。残りを「ある・少ない・ない」で付けておくと、買い足す物がまとまって見えます。</p><button class="btn primary" data-act="foodAdd" data-m="sea">調味料を追加する</button></div>`;
   const need=L.filter(f=>f.level==='out'||f.level==='low');
   if(need.length)h+=`<div class="card"><h2>買い足す</h2><div class="chips">${need.map(f=>`<span class="nchip ${f.level}">${esc(f.name)}${f.level==='low'?'(少ない)':''}</span>`).join('')}</div></div>`;
-  const grp=(t,list)=>`<h3 class="zone-h"><span>${t}</span><span class="num">${list.length}</span></h3>${list.length?`<div class="slist">${list.map(seaRow).join('')}</div>`:'<p class="empty-s">ありません</p>'}`;
-  h+=grp('冷蔵庫',L.filter(f=>f.area!=='pt'))+grp('常温',L.filter(f=>f.area==='pt'))+more;
+  h+=`<h3 class="zone-h"><span>冷蔵庫</span></h3><section class="fridge one" aria-label="冷蔵庫">${compSea('fr',L)}</section>
+    <h3 class="zone-h"><span>保管エリア</span></h3><section aria-label="常温保管">${compSea('pt',L)}</section>`;
   return h;
 }
 function viewFood(){
@@ -2185,7 +2195,7 @@ document.addEventListener('click',e=>{
     case 'foodOpen':
       if(ui.sel){if(ui.sel.has(id))ui.sel.delete(id);else ui.sel.add(id);if(!ui.sel.size)ui.sel=null;render();break}
       ui.fsel=id;renderFd();$('#fdsheet').hidden=false;break;
-    case 'selAll':ui.sel=new Set(S.foods.filter(f=>!f.sea).map(f=>f.id));render();break;
+    case 'selAll':ui.sel=new Set(S.foods.filter(f=>!f.sea===(ui.fview!=='sea')).map(f=>f.id));render();break;
     case 'selCancel':ui.sel=null;render();break;
     case 'selMove':{
       const a=el.dataset.a,snap=JSON.stringify({foods:S.foods,waste:S.waste});let n=0,ch=0;
