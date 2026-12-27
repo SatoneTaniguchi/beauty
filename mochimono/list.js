@@ -393,6 +393,12 @@
       const l=MochiWear.recent(rows,14);
       if(l.length)h+=group('worn','最近2週間で着た服',l.map(x=>x.r),()=>`<div class="ml-grid">${l.map(x=>itemH(x.r,'worn')).join('')}</div>`);
     }
+    /* 「全て」だけ、一番上に直近3ヶ月に追加した物を新しい順に2列ぶん出す */
+    if(k==='all'&&!past){
+      const from=new Date();from.setMonth(from.getMonth()-3);
+      const l=rows.filter(r=>r.added&&new Date(r.added)>=from).sort((a,b)=>String(b.added).localeCompare(String(a.added)));
+      if(l.length)h+=`<section class="ml-group"><h3 class="ml-head"><span>最近追加</span><span class="num">${l.length}</span></h3><div class="ml-grid">${l.slice(0,10).map(r=>itemH(r,'new')).join('')}</div>${l.length>10?`<button class="btn small wide" data-mact="order" data-v="recent">最近追加を全部見る(${l.length}点)</button>`:''}</section>`;
+    }
     /* メイクとスキン・ヘアは、大きな括りの見出しの下に細かい種類を並べる */
     if(k==='makeup'||k==='skin')return h+grouped(k,rows).map(([g,l])=>group(k+g,g,l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))).join('');
     if(CATS[k])return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>grid(l))).join('');
