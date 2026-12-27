@@ -405,9 +405,9 @@ function mailText(body) {
   return String(body || '').slice(0, 60000).replace(/^[ \t]*(>[ \t]?)+/gm, '')
     .replace(/&yen;/g, '¥').replace(/&amp;/g, '&').replace(/&copy;|&nbsp;/g, ' ').normalize('NFKC');
 }
-/* 商品名は正式名称のまま登録する(短くしない)。外すのはセールの宣伝の角かっこだけ */
-function officialName(s) {
-  return String(s).replace(/[\[【（(][^\]】）)]*(送料|クーポン|OFF|ポイント|爆買|セール)[^\]】）)]*[\]】）)]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+function shortName(s) {
+  const words = String(s).replace(/[\[【（(][^\]】）)]*(セット品|送料|クーポン|爆買|セール|OFF|ポイント|期間限定|公式|正規)[^\]】）)]*[\]】）)]/g, ' ').split(/\s+/).filter(Boolean);
+    return words.join(' ').slice(0, 200);
 }
 /* お店ごとの読み方。読めたら { shop, order, date, items:[{name,price,qty,hint}] } */
 function parseYahoo(t) {
@@ -421,7 +421,7 @@ function parseYahoo(t) {
   while ((m = re.exec(block[1]))) {
     const before = m[1], color = block[1].slice(re.lastIndex).match(/^ ?(?:カラー|色) ?: ?(\S+)/);
     const name = before.replace(/(カラー|色|サイズ|発送目安|オプション|お届け[^ :]*) ?: ?\S+( に発送)?/g, ' ').trim();
-    items.push({ name: officialName(name), price: yen(m[2]), qty: +m[3], color: color ? color[1] : '', hint: name });
+    items.push({ name: shortName(name), price: yen(m[2]), qty: +m[3], color: color ? color[1] : '', hint: name });
     last = re.lastIndex;
   }
   if (!items.length || /[\d,]+円 ?[×x]/.test(block[1].slice(last))) return null;
@@ -439,7 +439,7 @@ function parseZozo(t) {
     if (parts.length < 4) return null;
     const [cat, , color] = parts.slice(-3), title = parts.slice(0, -3).join(','), brand = lines[i - 2];
     const col = color && color !== 'その他' ? ' ' + color : '';
-    items.push({ name: officialName(title) + col + `(${brand})`, price: yen(m[1]), qty: +m[2], hint: title + ' ' + cat });
+    items.push({ name: shortName(title) + col + `(${brand})`, price: yen(m[1]), qty: +m[2], hint: title + ' ' + cat });
   }
   const count = (t.match(/数量 ?: ?\d+/g) || []).length;
   if (!items.length || items.length !== count) return null;
