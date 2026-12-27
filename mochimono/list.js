@@ -38,6 +38,9 @@
   /* 入力中は画面全体を描き直さず、一覧だけ差し替える */
   const paint=()=>{const el=document.getElementById('ml-body');if(el){el.innerHTML=body(cur);watch()}else if(window.mochiRender)window.mochiRender()};
 
+  /* 「捨てた」物の印。サーバーは持ち物リストの行を消さないので、Notion の保管場所にこの印を付けて過去へ移し、
+     アプリでは出さない(Notion で印を外せば戻る) */
+  const GONE='削除';
   async function load(status,force){
     const c=data[status];
     if(loading[status]||!token()||(!force&&(errors[status]||(c&&Date.now()-c.t<5*60e3&&!c.rows.some(r=>r.created===undefined)))))return;
@@ -46,7 +49,7 @@
       let rows=[],start;
       for(let i=0;i<30;i++){
         const j=await api('list-query',{status,start_cursor:start});
-        rows=rows.concat(j.results);
+        rows=rows.concat(j.results.filter(r=>!(r.places||[]).includes(GONE)));
         if(!j.has_more||!j.next_cursor)break;start=j.next_cursor;
       }
       data[status]={rows,t:Date.now()};keep(CACHE,data);
@@ -63,7 +66,7 @@
   const big=r=>parseInt(r.cat,10)||9;
   const subName=r=>String(r.cat||'').split('｜')[1]||'その他';
   function rowsFor(k){
-    let rows=((data[statusOf(k)]||{}).rows||[]);
+    let rows=((data[statusOf(k)]||{}).rows||[]).filter(r=>!(r.places||[]).includes('削除'));
     if(CATS[k])rows=rows.filter(r=>CATS[k].includes(big(r)));
     if(k==='all'&&!past)rows=rows.filter(r=>big(r)!==1); /* 食べものは食材タブに出す */
     if(k==='clothes'&&!past&&!report&&loc)rows=rows.filter(r=>homeOf(r)===(loc==='here'?'':loc));
@@ -543,23 +546,25 @@
   const plainFood=r=>big(r)===1&&![r.bought,brandOf(r),r.memo,r.rating,r.link,r.thumb,r.cover,r.ext,r.ingredients].some(Boolean);
   /* 画面で1つにまとめている同じ食材は、一緒に捨てる(残すと次の1つがまた出てくる) */
   const twins=r=>{const key=x=>sameKey(nameOf(x))+'|'+areaOf(x);return ((data['持ち物リスト']||{}).rows||[]).filter(x=>plainFood(x)&&key(x)===key(r)).slice(0,20)};
-  async function toss(r){
-    const ids=twins(r).map(x=>x.id);
-    if(!ids.length||!window.confirm(`「${nameOf(r)}」を捨てますか?${ids.length>1?`(同じ物 ${ids.length}件)`:''}\nNotion のゴミ箱に入ります(戻せます)`))return;
-    try{
-      await api('notion-delete-pages',{page_ids:ids});
-      const c=data['持ち物リスト'];c.rows=c.rows.filter(x=>!ids.includes(x.id));keep(CACHE,data);sel=null;
-    }catch(e){window.alert('捨てられませんでした: '+e.message)}
-    redraw();
-  }
-  /* まちがえて登録した物を消す。過去フォルダには残さず Notion のゴミ箱へ(戻せる) */
-  async function discard(r){
-    if(!window.confirm(`「${nameOf(r)}」を捨てますか?\n過去フォルダに残さず、Notion のゴミ箱に入ります(戻せます)`))return;
-    try{
-      await api('notion-delete-pages',{page_ids:[r.id]});
-      const c=data[r.status];if(c)c.rows=c.rows.filter(x=>x.id!==r.id);keep(CACHE,data);sel=null;draft=null;
-    }catch(e){window.alert('捨てられませんでした: '+e.message)}
-    redraw();
+  const toss=r=>remove(twins(r));
+  /* 捨てる: すぐ画面から消して「元に戻す」を出す(iPhone で出ないことがある確認の窓は使わない) */
+  const goneChain={};
+  function remove(list){
+    if(!list.length)return;
+    const back=list.map(r=>({r,status:r.status,places:(r.places||[]).slice()}));
+    back.forEach(({r,status})=>{const c=data[status];if(c)c.rows=c.rows.filter(x=>x.id!==r.id)});
+    keep(CACHE,data);sel=null;draft=null;note='';redraw();
+    const restore=()=>back.forEach(({r,status,places})=>{r.status=status;r.places=places;const c=data[status];if(c&&!c.rows.some(x=>x.id===r.id))c.rows.push(r)});
+    const send=(r,status,places)=>goneChain[r.id]=(goneChain[r.id]||Promise.resolve()).then(async()=>{
+      await api('list-edit',{page_id:r.id,places});
+      await api('list-update',{page_id:r.id,status});
+    });
+    const fail=e=>{restore();keep(CACHE,data);note='捨てられませんでした: '+e.message;redraw();window.MochiToast&&MochiToast(note)};
+    back.forEach(({r,places})=>{send(r,'捨てた',[...places.slice(0,9),GONE]).catch(e=>{goneChain[r.id]=null;fail(e)})});
+    window.MochiToast&&MochiToast(`${nameOf(list[0])}を捨てました。`,()=>{
+      restore();keep(CACHE,data);redraw();
+      back.forEach(({r,status,places})=>{send(r,status,places).catch(e=>{goneChain[r.id]=null;window.MochiToast&&MochiToast('元に戻せませんでした: '+e.message)})});
+    });
   }
   /* 食材欄: アイコンを長押しで持ち上げ、ゴミ箱へ動かすと捨てる。動かさずに離すと確認を出す */
   let press=null, swallow=0;
@@ -613,25 +618,13 @@
   document.addEventListener('scroll',()=>{if(press&&!press.held)endPress()},true);
   window.addEventListener('click',e=>{if(Date.now()<swallow&&e.target.closest&&e.target.closest('.ml-grid.food .ml-cell')){e.preventDefault();e.stopImmediatePropagation()}swallow=0},true);
   document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('.ml-grid.food .ml-cell'))e.preventDefault()});
-  /* ゴミ箱に入れた物: 確認は出さず、7秒のあいだ「元に戻す」を出してから Notion に反映する */
-  const waiting=new Set();
+  /* ゴミ箱に入れた物 */
   function drop(r){
     if(!plainFood(r)){ /* ブランドや写真がある物は過去フォルダへ */
       update(r,{status:'捨てた'});
       window.MochiToast&&MochiToast(`${nameOf(r)}をレビューに移しました。`,()=>update(r,{status:'持ち物リスト'}));return}
-    const c=data['持ち物リスト'], gone=twins(r);if(!gone.length)return;
-    const ids=gone.map(x=>x.id);
-    c.rows=c.rows.filter(x=>!ids.includes(x.id));keep(CACHE,data);sel=null;redraw();
-    const back=()=>{const now=data['持ち物リスト'];now.rows=now.rows.filter(x=>!ids.includes(x.id)).concat(gone);keep(CACHE,data);redraw()};
-    const job={go:async()=>{
-      if(!waiting.delete(job))return;clearTimeout(job.t);
-      try{await api('notion-delete-pages',{page_ids:ids})}
-      catch(e){back();window.alert('捨てられませんでした: '+e.message)}
-    }};
-    waiting.add(job);job.t=setTimeout(job.go,7500);
-    window.MochiToast&&MochiToast(`${nameOf(r)}を捨てました。`,()=>{if(waiting.delete(job)){clearTimeout(job.t);back()}});
+    remove(twins(r));
   }
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)[...waiting].forEach(j=>j.go())});
   const foodRows=()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===1);
   function food(filter){
     setTimeout(()=>{load('持ち物リスト');watch()},0);
@@ -735,7 +728,7 @@
     else if(a==='qty'&&r)update(r,{qty:Math.max(1,(r.qty==null?1:r.qty)+Number(v))});
     else if(a==='status'&&r){if(v==='捨てた'&&!window.confirm(`「${nameOf(r)}」を${big(r)===1?'レビュー':'過去フォルダ'}に移しますか?`))return;update(r,{status:v})}
     else if(a==='toss'&&r)toss(r);
-    else if(a==='discard'&&r)discard(r);
+    else if(a==='discard'&&r)remove([r]);
     else if(a==='rate'&&r)update(r,{rating:r.rating===Number(v)?0:Number(v)});
     else if(a==='past'){past=!past;sel=null;draft=null;adding=false;note='';redraw()}
     else if(a==='repeat'&&r)update(r,Object.assign({status:'持ち物リスト',qty:1},r.bought!==undefined?{bought:todayStr()}:{}));
