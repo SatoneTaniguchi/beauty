@@ -87,6 +87,7 @@
       <div class="wr-nums"><span>今月<b>${month}回</b></span><span>今年<b>${year}回</b></span><span>トータル<b>${n}回</b></span><span>1回あたり<b>${r.price&&n?yen(r.price/n):'−'}</b></span></div>
       <p class="wr-sub">購入金額 ${r.price!=null?yen(r.price):'未入力(「画像・内容を編集」で入れる)'}${last?' ・ 最後に着た日 '+esc(last.replace(/-/g,'/')):''}</p>
       <div class="two"><button class="btn small primary" data-wact="wear" data-id="${esc(r.id)}">今日着た</button><button class="btn small" data-wact="undo" data-id="${esc(r.id)}"${n?'':' disabled'}>1回取り消す</button></div>
+      <div class="wr-row"><label>ほかの日に着た <input type="date" class="wr-date" data-wdate="${esc(r.id)}" max="${t}"></label></div>
       <div class="wr-row"><label>色 <select data-wcolor="${esc(r.id)}"><option value="">${!x.color&&colorOf(r)?'自動: '+esc(colorOf(r)):'未設定'}</option>${COLORS.map(c=>`<option${x.color===c[0]?' selected':''}>${c[0]}</option>`).join('')}</select></label>
       <label>合計回数 <input type="number" min="0" inputmode="numeric" data-wtotal="${esc(r.id)}" value="${n}"></label></div></div>`;
   }
@@ -143,12 +144,91 @@
       <h3 class="zone-h"><span>アイテム別の数</span></h3>${bars('sub',count(h.sub),false)}`;
   }
 
+  /* ===== コーデのカレンダー =====
+     その日に着た服 = 着用記録にその日付がある服。詳細の「今日着た」で足した分もカレンダーに出る */
+  let cal=null, edit=null; /* cal={y,m} 表示中の月, edit={date,ids:Set,type} 組み合わせ中の日 */
+  const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const ORDER=['アウター','ジャケット','カーディガン','ワンピース','ニット','スウェット','Tシャツ・ロンT','その他','インナー','ボトムス','スカート','靴下','靴','バック','洋服用小物','アクセサリー','ヘアアクセサリー','ルームウェア'];
+  const jpDay=s=>{const [y,m,d]=s.split('-').map(Number);return `${m}月${d}日(${'日月火水木金土'[new Date(y,m-1,d).getDay()]})`};
+  function byDay(list){
+    const m=new Map();
+    list.forEach(r=>new Set(rec(r).dates).forEach(d=>{if(!m.has(d))m.set(d,[]);m.get(d).push(r)}));
+    return m;
+  }
+  function openDay(date,days){
+    edit={date,ids:new Set((days.get(date)||[]).map(r=>r.id)),type:''};
+    const [y,m]=date.split('-').map(Number);cal={y,m};
+  }
+  let want=''; /* 記録の読み込み後に開く日 */
+  function openToday(){want=today();edit=null}
+  /* h = {sub,name,thumb, past:手放した服} */
+  function coord(rows,h){
+    setTimeout(()=>load(),0);
+    if(!recs)return status();
+    lastView={rows,h};
+    const all=rows.concat(h.past), days=byDay(all), now=today();
+    const order=r=>{const i=ORDER.indexOf(h.sub(r));return i<0?99:i};
+    if(want){openDay(want,days);want=''}
+    if(!cal){const t=new Date();cal={y:t.getFullYear(),m:t.getMonth()+1}}
+    const err=error?`<p class="msg bad">${esc(error)}</p>`:'';
+    const strip=list=>list.slice().sort((a,b)=>order(a)-order(b)).map(r=>`<span class="co-mini" title="${esc(h.name(r))}">${h.thumb(r)}</span>`).join('');
+    if(edit){
+      const chosen=all.filter(r=>edit.ids.has(r.id)).sort((a,b)=>order(a)-order(b));
+      /* 最近着た組み合わせ(同じ組は1つ)。手放した服を含む組は出さない */
+      const seen=new Set(), recent=[];
+      [...days.keys()].filter(d=>d!==edit.date).sort().reverse().forEach(d=>{
+        const list=days.get(d).filter(r=>rows.includes(r)), key=list.map(r=>r.id).sort().join();
+        if(list.length<2||list.length<days.get(d).length||seen.has(key)||recent.length>=6)return;
+        seen.add(key);recent.push({d,list});
+      });
+      const lastWorn=r=>rec(r).dates.slice().sort().pop()||'';
+      const types=[...new Set(rows.map(h.sub))].sort((a,b)=>ORDER.indexOf(a)-ORDER.indexOf(b));
+      const pool=rows.filter(r=>!edit.type||h.sub(r)===edit.type).sort((a,b)=>lastWorn(b).localeCompare(lastWorn(a))||order(a)-order(b));
+      return `${err}<div class="co-top"><button class="btn small" data-wact="co-back">← カレンダー</button><label>日付 <input type="date" id="ml-co-date" value="${edit.date}" max="${now}"></label></div>
+        <div class="co-board">${chosen.length?chosen.map(r=>`<button data-wact="co-pick" data-id="${esc(r.id)}" aria-label="${esc(h.name(r))}を外す">${h.thumb(r)}<span>${esc(h.name(r))}</span></button>`).join(''):'<p class="muted">下から服を選んでください。</p>'}</div>
+        <button class="btn primary wide" data-wact="co-save">${jpDay(edit.date)}のコーデを保存</button>
+        ${recent.length?`<h3 class="zone-h"><span>最近着た組み合わせ</span></h3><div class="co-recent">${recent.map(x=>`<button data-wact="co-use" data-v="${x.d}"><small>${jpDay(x.d)}</small><span class="co-strip">${strip(x.list)}</span></button>`).join('')}</div>`:''}
+        <h3 class="zone-h"><span>服を選ぶ</span><span class="num">${chosen.length}点選択中</span></h3>
+        <div class="fcats multi">${['',...types].map(t=>`<button data-wact="co-type" data-v="${esc(t)}" aria-pressed="${edit.type===t}">${esc(t||'すべて')}</button>`).join('')}</div>
+        <div class="ml-grid">${pool.map(r=>`<button class="ml-cell co-cell${edit.ids.has(r.id)?' on':''}" data-wact="co-pick" data-id="${esc(r.id)}" aria-pressed="${edit.ids.has(r.id)}">${h.thumb(r)}<span class="ml-name">${esc(h.name(r))}</span></button>`).join('')}</div>`;
+    }
+    const first=new Date(cal.y,cal.m-1,1).getDay(), last=new Date(cal.y,cal.m,0).getDate();
+    let grid='日月火水木金土'.split('').map(w=>`<b>${w}</b>`).join('')+'<i></i>'.repeat(first);
+    for(let d=1;d<=last;d++){
+      const date=ymd(new Date(cal.y,cal.m-1,d)), list=days.get(date)||[];
+      grid+=`<button data-wact="co-day" data-v="${date}" class="${date===now?'now':''}"${date>now?' disabled':''} aria-label="${jpDay(date)} ${list.length}点"><small>${d}</small><span class="co-thumbs">${strip(list.slice(0,4))}</span></button>`;
+    }
+    return `${err}<button class="btn primary wide" data-wact="co-day" data-v="${now}">今日のコーデを作る</button>
+      <div class="co-month"><button class="btn small" data-wact="co-prev" aria-label="前の月">‹</button><b>${cal.y}年${cal.m}月</b><button class="btn small" data-wact="co-next" aria-label="次の月">›</button></div>
+      <div class="co-cal">${grid}</div><p class="wr-sub">日付をタップすると、その日の組み合わせを登録・変更できます。</p>`;
+  }
+  let lastView=null;
+  function coordAct(a,el){
+    if(!lastView||!recs)return false;
+    const {rows,h}=lastView, days=byDay(rows.concat(h.past)), v=el.dataset.v, id=el.dataset.id;
+    if(a==='co-day')openDay(v,days);
+    else if(a==='co-back')edit=null;
+    else if(a==='co-prev'||a==='co-next'){const t=new Date(cal.y,cal.m-1+(a==='co-next'?1:-1),1);cal={y:t.getFullYear(),m:t.getMonth()+1}}
+    else if(a==='co-type'&&edit)edit.type=v;
+    else if(a==='co-pick'&&edit)edit.ids.has(id)?edit.ids.delete(id):edit.ids.add(id);
+    else if(a==='co-use'&&edit)edit.ids=new Set(days.get(v).map(r=>r.id));
+    else if(a==='co-save'&&edit){
+      const {date,ids}=edit;edit=null;
+      rows.concat(h.past).forEach(r=>{
+        const had=rec(r).dates.includes(date), now=ids.has(r.id);
+        if(had!==now)save(r,x=>{if(now)x.dates.push(date);else x.dates=x.dates.filter(d=>d!==date)});
+      });
+    }else return false;
+    redraw();return true;
+  }
+
   /* 一覧側から呼ぶ: find は ID から服の行を返す。open は詳細を開く */
   function init(o){
     api=o.api;redraw=o.redraw;
     document.addEventListener('click',e=>{
       const el=e.target.closest&&e.target.closest('[data-wact]');if(!el)return;
       const a=el.dataset.wact, r=el.dataset.id&&o.find(el.dataset.id);
+      if(a.startsWith('co-')){coordAct(a,el);return}
       if(a==='wear'&&r)save(r,x=>x.dates.push(today()));
       else if(a==='undo'&&r)save(r,x=>{if(x.dates.length){x.dates.sort();x.dates.pop()}else x.base=Math.max(0,x.base-1)});
       else if(a==='pick'){const k=el.dataset.k,v=el.dataset.v;pick=pick&&pick.kind===k&&pick.v===v?null:{kind:k,v};redraw()}
@@ -159,6 +239,8 @@
     });
     document.addEventListener('change',e=>{
       const d=e.target.dataset||{};
+      if(e.target.id==='ml-co-date'){const v=e.target.value;if(edit&&v&&v<=today()&&lastView){openDay(v,byDay(lastView.rows.concat(lastView.h.past)));redraw()}return}
+      if(d.wdate){const r=o.find(d.wdate),v=e.target.value;if(r&&v&&v<=today())save(r,x=>{if(!x.dates.includes(v))x.dates.push(v)});return}
       if(d.wcolor){const r=o.find(d.wcolor);if(r)save(r,x=>x.color=e.target.value)}
       else if(d.wtotal){const r=o.find(d.wtotal),n=Math.max(0,Math.min(9999,Math.round(Number(e.target.value))||0));if(r)save(r,x=>{x.dates.sort();if(n<x.dates.length)x.dates=x.dates.slice(x.dates.length-n);x.base=n-x.dates.length})}
     });
@@ -186,6 +268,29 @@
 .wr-rank button .ml-pic.ml-pic{flex:none;width:40px;height:40px;font-size:18px}
 .wr-rank .wr-k{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .wr-v{flex:none;font-weight:800}
+.wr-row input.wr-date{width:auto}
+.co-month{display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px}
+.co-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.co-cal>b{font-size:10px;text-align:center}
+.co-cal>button{display:flex;flex-direction:column;align-items:stretch;gap:1px;min-height:58px;padding:2px;font:inherit;color:var(--ink);background:var(--sunk);border:1.5px solid transparent;border-radius:8px}
+.co-cal>button.now{border-color:#7cc3ea}
+.co-cal>button:disabled{opacity:.35}
+.co-cal small{font-size:9px;text-align:left}
+.co-thumbs{display:grid;grid-template-columns:1fr 1fr;gap:1px}
+.co-mini{display:block;min-width:0}
+.co-mini .ml-pic.ml-pic{width:100%;height:auto;aspect-ratio:1;border-radius:4px;font-size:10px}
+.co-mini svg{width:80%;height:80%}
+.co-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px}
+.co-top input{font:inherit;font-size:16px;padding:4px 8px;border-radius:8px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
+.co-board{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;min-height:90px;margin:8px 0;padding:10px;border-radius:14px;background:var(--sunk)}
+.co-board button{width:84px;font:inherit;font-size:10px;color:var(--ink);background:none;border:0;padding:0}
+.co-board .ml-pic.ml-pic{width:84px;height:84px;background:var(--surface)}
+.co-board span:not(.ml-pic){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.co-recent{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.co-recent button{flex:none;font:inherit;color:var(--ink);background:var(--sunk);border:0;border-radius:10px;padding:6px}
+.co-recent small{display:block;font-size:10px;text-align:left}
+.co-strip{display:flex;gap:3px}.co-strip .co-mini{width:38px}
+.co-cell.on .ml-pic{outline:2px solid #3198d2;outline-offset:-2px}
 .wr-sleep{display:flex;flex-direction:column;gap:3px;min-width:0}
 .wr-let{font:inherit;font-size:9px;padding:3px 0;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
 .wr-let[aria-pressed="true"]{background:#9fd0ee;font-weight:800}
@@ -204,5 +309,5 @@
 .wr-brand.on{font-weight:800}
 .wr-head{font-size:10px;font-weight:700}`;
   document.head.appendChild(style);
-  window.MochiWear={init,detail,analysis};
+  window.MochiWear={init,detail,analysis,coord,openToday};
 })();
