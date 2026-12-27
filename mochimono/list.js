@@ -239,6 +239,35 @@
     return l.length?`<span class="lbl">比較サイトの評価</span><div class="ml-links">${l.map(m=>`<a class="nslink" href="${esc(m[2])}" target="_blank" rel="noopener noreferrer">${esc(m[1])}</a>`).join('')}</div>`:''};
   /* 追加した日と期限(賞味期限・使用期限) */
   let part=''; /* カテゴリの絞り込み(服以外) */
+  /* 外出用ポーチ: Notion の「保管場所」の「持ち運びメイクポーチ」を使う(使用頻度とは別) */
+  const POUCH='持ち運びメイクポーチ';
+  let pouch=false, picking=false;
+  const inPouch=r=>(r.places||[]).includes(POUCH);
+  const cosmetics=()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>[3,4,5].includes(big(r)));
+  const pouchChain={};
+  function setPouch(r,on){
+    const before=r.places.slice();
+    r.places=on?[...before.filter(p=>p!==POUCH),POUCH]:before.filter(p=>p!==POUCH);
+    note='';keep(CACHE,data);redraw();
+    const places=r.places.slice();
+    pouchChain[r.id]=(pouchChain[r.id]||Promise.resolve()).then(async()=>{
+      try{await api('list-edit',{page_id:r.id,places})}
+      catch(e){r.places=before;keep(CACHE,data);note='保存できませんでした: '+e.message;redraw()}
+    });
+  }
+  function pouchView(){
+    const all=cosmetics(), mine=all.filter(inPouch);
+    let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
+    h+=`<button class="btn ${picking?'primary':''} wide" data-mact="picking">${picking?'選び終わる':'ポーチに入れる物を選ぶ'}</button>`;
+    if(picking){
+      const q2=q.toLowerCase();
+      const found=all.filter(r=>!q2||(r.name+' '+brandOf(r)+' '+r.cat).toLowerCase().includes(q2));
+      h+=`<p class="wr-sub">タップで出し入れします(${mine.length}点)。</p>`+bySub(found).map(([name,l])=>group('pk'+name,name,l,()=>`<div class="ml-grid">${l.map(r=>`<button class="ml-cell pk${inPouch(r)?' on':''}" data-mact="pk" data-id="${esc(r.id)}" aria-pressed="${inPouch(r)}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span>${inPouch(r)?'<span class="ml-exp">✓ ポーチ</span>':''}</button>`).join('')}</div>`)).join('');
+      return h;
+    }
+    if(!mine.length)return h+'<p class="muted">ポーチはまだ空です。</p>';
+    return h+bySub(mine).map(([name,l])=>group('po'+name,name,l,()=>grid(l))).join('');
+  }
   let report=''; /* 服タブの表示: '' 一覧 / 'coord' コーデ / '1' 分析 */
   const clothesOf=s=>((data[s]||{}).rows||[]).filter(r=>big(r)===6);
   let shop=false; /* 買い物(家計簿)を出している */
@@ -271,6 +300,7 @@
       /* 小さい画像の横に、ブランド・名前・評価を並べる */
       h+=`<div class="ml-panel ml-detail"><div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
       h+=expH(r);
+      if([3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=`<button class="btn small wide" data-mact="pk" data-id="${esc(r.id)}" aria-pressed="${inPouch(r)}">${inPouch(r)?'✓ 外出用ポーチに入っています(タップで出す)':'外出用ポーチに入れる'}</button>`;
       if(window.MochiShelf&&[3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=MochiShelf.detail(r,subName(r));
       if(window.MochiWear&&big(r)===6&&r.status==='持ち物リスト')h+=MochiWear.detail(r);
       if(rate)h+=rate.slice(rate.indexOf('<textarea')).replace('rows="2"','rows="1"');
@@ -300,6 +330,7 @@
     if(note)h+=`<p class="msg bad">${esc(note)}</p>`;
     if(errors[s])h+=`<p class="msg bad">読み込めませんでした: ${esc(errors[s])}</p><button class="btn small" data-mact="reload">もう一度</button>`;
     if(!data[s])return h+(loading[s]?'<p class="muted">Notionから読み込み中…</p>':'');
+    if(k==='makeup'&&pouch&&!past)return h+pouchView();
     if(k==='all'&&shop&&!past&&window.MochiBuy){
       setTimeout(()=>load('捨てた'),0);
       const items=['持ち物リスト','捨てた'].flatMap(x=>((data[x]||{}).rows||[]));
@@ -342,7 +373,7 @@
       <div class="two"><button class="btn" data-mact="add">やめる</button><button class="btn primary" data-mact="save">追加する</button></div></div>`;
   }
   function view(k){
-    if(k!==cur){cur=k;part='';past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
+    if(k!==cur){cur=k;part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
     const s=statusOf(k);
     setTimeout(()=>{load(s);watch()},0);
     if(!token())return `<div class="card"><h2>Notionとつなぎます</h2><input type="password" id="ml-token" class="ml-q" placeholder="合言葉" autocomplete="off" aria-label="合言葉"><button class="btn primary" data-mact="token">つなぐ</button></div>`;
@@ -352,8 +383,9 @@
     h+=`<input type="search" id="ml-q" class="ml-q" placeholder="名前・場所で検索" value="${esc(q)}" autocomplete="off">`;
     if(k==='all'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['1','買い物']].map(([v,l])=>`<button data-mact="shop" data-v="${v}" aria-pressed="${shop===!!v}">${l}</button>`).join('')}</div>`;
     if(k==='clothes'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['coord','コーデ'],['1','分析']].map(([v,l])=>`<button data-mact="report" data-v="${v}" aria-pressed="${report===v}">${l}</button>`).join('')}</div>`;
-    if(k!=='want'&&!(k==='clothes'&&report&&!past)&&!(k==='all'&&shop&&!past))h+=`<div class="fcats multi cattabs">${ORDERS.map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
-    if(hasFreq(k))h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;
+    if(k!=='want'&&!(k==='makeup'&&pouch&&!past)&&!(k==='clothes'&&report&&!past)&&!(k==='all'&&shop&&!past))h+=`<div class="fcats multi cattabs">${ORDERS.map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
+    if(k==='makeup'&&!past)h+=`<div class="fcats multi cattabs">${[['','メイク全部'],['1','外出用ポーチ'+(data[s]?' '+cosmetics().filter(inPouch).length:'')]].map(([v,l])=>`<button data-mact="pouch" data-v="${v}" aria-pressed="${pouch===!!v}">${l}</button>`).join('')}</div>`;
+    if(hasFreq(k)&&!(k==='makeup'&&pouch&&!past))h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;
     if(k==='makeup'&&window.MochiCosme&&data[s])h+=MochiCosme.common(data[s].rows.filter(r=>[3,4,5].includes(big(r))));
     return h+`<div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
   }
@@ -498,6 +530,9 @@
     else if(a==='order'){order=v;sel=null;redraw();
       /* 古い控えには追加日が無いので、読み直す */
       const s=statusOf(cur);if(v&&((data[s]||{}).rows||[]).some(x=>x.added===undefined))load(s,true)}
+    else if(a==='pouch'){pouch=!!v;picking=false;sel=null;draft=null;redraw()}
+    else if(a==='picking'){picking=!picking;sel=null;paint()}
+    else if(a==='pk'&&r)setPouch(r,!inPouch(r));
     else if(a==='part'){part=v;sel=null;draft=null;paint()}
     else if(a==='report'){report=v;if(v==='coord')load('捨てた');sel=null;draft=null;redraw()}
     else if(a==='shop'){shop=!!v;sel=null;draft=null;redraw()}
@@ -564,6 +599,7 @@
 .ml-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px 6px;grid-auto-flow:row dense}
 .ml-cell{display:flex;flex-direction:column;gap:2px;min-width:0;font:inherit;color:var(--ink);background:none;border:0;padding:0;text-align:center}
 .ml-cell.on .ml-pic{outline:2px solid var(--ink)}
+.ml-cell.pk.on .ml-pic{outline:2px solid #3198d2}
 .ml-pic{width:100%;aspect-ratio:1;border-radius:10px;object-fit:cover;background:var(--sunk);display:flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden}
 .ml-pic .pimg{width:100%;height:100%}
 .ml-pic.lips{display:block;background:#fff}
