@@ -3,7 +3,8 @@
      NOTION_SECRET … Notion インテグレーションのシークレット(「持ち物チェック」ページと「want to ＆ property list」に接続する)
      APP_TOKEN     … 合言葉(長めの文字列)。未登録のあいだは何も受け付けない
      YAHOO_APPID   … (任意) Yahoo!デベロッパーの Client ID。画像検索に使う
-     INBOX_KEY     … 注文メールの取り込み窓口(/inbox)の鍵。gmail-import.gs と同じ値。未登録のあいだ窓口は閉じている */
+     INBOX_KEY     … 注文メールの取り込み窓口(/inbox)の鍵。gmail-import.gs と同じ値。未登録のあいだ窓口は閉じている
+     MUSE_KEY      … (任意) Muse が読むための窓口(/muse)の鍵。読むだけ。未登録のあいだ窓口は閉じている */
 const ORIGIN = 'https://satonetaniguchi.github.io';
 const SOURCES = [ // 「持ち物チェック」の10個の表だけを扱う
   '43d61552-809a-8195-b410-000ba51c89bb', '43d61552-809a-8169-839e-000bef9e2408',
@@ -502,6 +503,43 @@ async function inbox(env, mail) {
   return { status: 'added', count: merged.size, unclassified: check.length };
 }
 
+/* ===== Muse が読む窓口 /muse(読むだけ。何も書き換えない) =====
+   着用・買い物の紐づけ・棚卸しの記録と持ち物の一覧を、まとめて返す */
+async function allPages(env, id, filter) {
+  const out = []; let start_cursor;
+  for (let i = 0; i < 30; i++) {
+    const j = await notion(env, 'POST', `/data_sources/${id}/query`, { page_size: 100, start_cursor, filter });
+    out.push(...j.results);
+    if (!j.has_more) break; start_cursor = j.next_cursor;
+  }
+  return out;
+}
+async function museData(env) {
+  const [items, prefs] = await Promise.all([
+    allPages(env, LIST, { property: 'ステータス', status: { equals: '持ち物リスト' } }),
+    allPages(env, '44261552-809a-810c-a104-000b3f87c047'),
+  ]);
+  const list = items.map(listRow), names = new Map(list.map(r => [r.id.replace(/-/g, ''), r.name]));
+  const out = {
+    generated: new Date().toISOString(),
+    items: list.map(r => ({ id: r.id.replace(/-/g, ''), name: r.name, brand: r.brand, category: r.cat, places: r.places, qty: r.qty, price: r.price, exp: r.exp })),
+    wear: [], purchases: [], stocktake: [],
+  };
+  for (const p of prefs) {
+    const r = row(p), m = String(r['アプリID'] || '').match(/^(wear|buy|chk):(.+)$/);
+    if (!m) continue;
+    let v; try { v = JSON.parse(r['メモ']); } catch (e) { continue; }
+    const [, kind, id] = m;
+    if (kind === 'wear') {
+      const dates = v.dates || [];
+      out.wear.push({ item: id, name: names.get(id) || r['名前'], total: (v.base || 0) + dates.length, dates, color: v.color || '' });
+    } else if (kind === 'buy') {
+      out.purchases.push({ payment: id, store: v.store || '', amount: v.amount, items: v.items || [] });
+    } else out.stocktake.push({ item: id, name: names.get(id) || r['名前'], opened: v.start || '', snooze: v.snooze || '' });
+  }
+  return out;
+}
+
 export default {
   async fetch(req, env) {
     const img = req.method === 'GET' && new URL(req.url).pathname.match(/^\/img\/([0-9a-f]{32})\.([0-9a-f]{24})$/);
@@ -515,6 +553,13 @@ export default {
       if (!env.INBOX_KEY || !env.NOTION_SECRET) return reply({ error: 'INBOX_KEY が未登録です' }, 503);
       if (req.headers.get('x-inbox-key') !== env.INBOX_KEY) return reply({ error: '鍵が違います' }, 401);
       try { return reply(await inbox(env, await req.json())); }
+      catch (e) { return reply({ error: e.message }, e.status || 500); }
+    }
+    if (new URL(req.url).pathname === '/muse') {
+      if (req.method !== 'GET') return reply({ error: 'GET only' }, 405);
+      if (!env.MUSE_KEY || !env.NOTION_SECRET) return reply({ error: 'MUSE_KEY が未登録です' }, 503);
+      if (req.headers.get('x-muse-key') !== env.MUSE_KEY) return reply({ error: '鍵が違います' }, 401);
+      try { return reply(await museData(env)); }
       catch (e) { return reply({ error: e.message }, e.status || 500); }
     }
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
