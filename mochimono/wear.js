@@ -235,6 +235,15 @@
     redraw();return true;
   }
 
+  /* 直近の日数で着た服(新しい順)。[{r, last}] */
+  function recent(rows,n){
+    setTimeout(()=>load(),0);
+    if(!recs)return [];
+    const d=new Date();d.setDate(d.getDate()-n+1);
+    const from=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    return rows.map(r=>({r,last:rec(r).dates.slice().sort().pop()||''})).filter(x=>x.last>=from).sort((a,b)=>b.last.localeCompare(a.last));
+  }
+
   /* 一覧側から呼ぶ: find は ID から服の行を返す。open は詳細を開く */
   function init(o){
     api=o.api;redraw=o.redraw;
@@ -323,5 +332,5 @@
 .wr-brand.on{font-weight:800}
 .wr-head{font-size:10px;font-weight:700}`;
   document.head.appendChild(style);
-  window.MochiWear={init,detail,analysis,coord,openToday,chips,match};
+  window.MochiWear={init,detail,analysis,coord,openToday,chips,match,recent};
 })();
