@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612280630';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612280636';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612280630"></script><script src="images.js?v=202612280630"></script><script src="cosme.js?v=202612280630"></script><script src="foodicons.js?v=202612280630"></script>
-<script src="wear.js?v=202612280630"></script><script src="buy.js?v=202612280630"></script><script src="shelf.js?v=202612280630"></script><script src="list.js?v=202612280630"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612280636"></script><script src="images.js?v=202612280636"></script><script src="cosme.js?v=202612280636"></script><script src="foodicons.js?v=202612280636"></script>
+<script src="wear.js?v=202612280636"></script><script src="buy.js?v=202612280636"></script><script src="shelf.js?v=202612280636"></script><script src="list.js?v=202612280636"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -346,7 +346,7 @@ textarea.rpre:focus{outline:2px solid var(--ink)}
 #bin{position:fixed;right:16px;bottom:44%;width:56px;height:56px;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow-lg);display:flex;align-items:center;justify-content:center;z-index:17;padding:0;transition:transform .12s;-webkit-touch-callout:none;user-select:none}
 #bin[hidden]{display:none}
 #bin svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linecap:round;stroke-linejoin:round}
-#bin.hot{transform:scale(1.35);background:var(--crit-bg);color:var(--crit);border-color:var(--crit)}
+#bin.on,#bin.hot{transform:scale(1.35);background:var(--crit-bg);color:var(--crit);border-color:var(--crit)}
 
 /* 下のタブ */
 .tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));width:min(320px,calc(100% - 32px));display:flex;gap:4px;padding:5px;background:color-mix(in srgb,var(--surface) 86%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:999px;box-shadow:var(--shadow-lg),inset 0 0 0 1px var(--line);z-index:15}
@@ -1414,7 +1414,7 @@ function viewLoss(){
 function render(){
   if(ui.tab!=='food')ui.sel=null;
   document.body.classList.toggle('selmode',!!ui.sel);
-  const bin=$('#bin');if(bin){bin.hidden=!(ui.tab==='food'&&ui.fview!=='recipe'&&ui.fview!=='review'&&!ui.sel);document.body.classList.toggle('hasbin',!bin.hidden)}
+  const bin=$('#bin');if(bin){bin.hidden=!(ui.tab==='food'&&ui.fview!=='recipe'&&ui.fview!=='review'&&!ui.sel);document.body.classList.toggle('hasbin',!bin.hidden);if(bin.hidden)bin.classList.remove('on')}
   const sb=$('#selbar');if(sb){sb.hidden=!ui.sel;if(ui.sel)$('#sb-count').textContent=ui.sel.size+'件を選択中'}
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===ui.tab?'page':'false'));
   syncText();
@@ -2294,7 +2294,22 @@ window.MochiBin={
   over(x,y){const b=$('#bin');if(!b||b.hidden)return false;const r=b.getBoundingClientRect();return Math.hypot(x-(r.left+r.width/2),y-(r.top+r.height/2))<52},
   hot(on){const b=$('#bin');if(b)b.classList.toggle('hot',!!on)}
 };
-document.addEventListener('click',e=>{if(e.target.closest('#bin'))toast('アイコンを長押しして、ここへ動かすと捨てます。')});
+/* ゴミ箱を押すと「捨てるものをタップ」に切り替わる。もう一度押すと終わる(長押しして運ぶ操作もそのまま使える) */
+window.addEventListener('click',e=>{
+  const b=$('#bin');if(!b||!e.target.closest)return;
+  if(e.target.closest('#bin')){
+    const on=b.classList.toggle('on');b.setAttribute('aria-pressed',on);
+    toast(on?'捨てるものをタップしてください。終わったらもう一度ゴミ箱を押します。':'捨てるのを終わりました。');return}
+  if(b.hidden||!b.classList.contains('on'))return;
+  const t=e.target.closest('.tile[data-id]'),c=e.target.closest('.ml-grid.food .ml-cell[data-id]');
+  if(!t&&!c)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(c){window.MochiList&&MochiList.binTap(c.dataset.id);return}
+  const f=S.foods.find(z=>z.id===t.dataset.id);if(!f)return;
+  const snap=JSON.stringify({foods:S.foods,waste:S.waste});
+  S.waste.push({name:f.name,qty:f.qty||1,date:ymd(day0())});S.foods=S.foods.filter(z=>z!==f);save();render();window.MochiList&&MochiList.keepReview(f);
+  toast(`${f.name}を捨てました。`,undoFrom(snap));
+},true);
 function dropTarget(x,y){const el=document.elementFromPoint(x,y);return el&&el.closest('.comp[data-area]')}
 function endDrag(){
   if(!drag)return;

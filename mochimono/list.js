@@ -565,28 +565,25 @@
   let press=null, swallow=0;
   const endPress=()=>{if(!press)return;clearTimeout(press.t);if(press.ghost)press.ghost.remove();if(press.held){press.el.classList.remove('dragging');window.MochiBin&&MochiBin.hot(false)}press=null};
   const place=(x,y)=>{press.ghost.style.left=x+'px';press.ghost.style.top=y+'px'};
-  document.addEventListener('pointerdown',e=>{
-    endPress();swallow=0;
-    const el=e.target.closest&&e.target.closest('.ml-grid.food .ml-cell[data-id]');
-    if(!el||e.button>0)return;
-    press={el,id:el.dataset.id,x:e.clientX,y:e.clientY,held:false,moved:false};
+  function pressStart(el,x,y){
+    press={el,id:el.dataset.id,x,y,held:false,moved:false};
     press.t=setTimeout(()=>{
       press.held=true;
       try{navigator.vibrate&&navigator.vibrate(20)}catch(_){}
       const g=el.cloneNode(true);g.removeAttribute('data-mact');g.classList.add('ml-ghost');g.style.width=el.offsetWidth+'px';
       el.closest('.ml-grid').appendChild(g);press.ghost=g;el.classList.add('dragging');place(press.x,press.y);
-    },420);
-  });
-  document.addEventListener('pointermove',e=>{
+    },350);
+  }
+  function pressMove(x,y){
     if(!press)return;
-    const far=Math.hypot(e.clientX-press.x,e.clientY-press.y)>8;
+    const far=Math.hypot(x-press.x,y-press.y)>12;
     if(!press.held){if(far)endPress();return} /* 持ち上げる前に指が動いたらスクロール */
     if(far)press.moved=true;
-    place(e.clientX,e.clientY);window.MochiBin&&MochiBin.hot(MochiBin.over(e.clientX,e.clientY));
-  });
-  document.addEventListener('pointerup',e=>{
+    place(x,y);window.MochiBin&&MochiBin.hot(MochiBin.over(x,y));
+  }
+  function pressEnd(x,y){
     if(!press)return;
-    const {held,moved,id}=press, bin=held&&window.MochiBin&&MochiBin.over(e.clientX,e.clientY);
+    const {held,moved,id}=press, bin=held&&window.MochiBin&&MochiBin.over(x,y);
     endPress();if(!held)return;
     swallow=Date.now()+700; /* 指を離した時に詳細が開かないように */
     const r=find(id);if(!r)return;
@@ -595,9 +592,25 @@
       if(plainFood(r))toss(r);
       else if(window.confirm(`「${nameOf(r)}」をレビューに移しますか?`))update(r,{status:'捨てた'});
     }
-  });
-  ['pointercancel','scroll'].forEach(t=>document.addEventListener(t,()=>{if(!press||!press.held||t==='pointercancel')endPress()},true));
-  document.addEventListener('touchmove',e=>{if(press&&press.held)e.preventDefault()},{passive:false});
+  }
+  const cellOf=e=>e.target.closest&&e.target.closest('.ml-grid.food .ml-cell[data-id]');
+  /* 指の操作は touch イベントで追う(iPhone は途中で pointercancel が来ることがある)。触った要素そのものにつなぐ */
+  document.addEventListener('touchstart',e=>{
+    endPress();swallow=0;
+    const el=e.touches.length===1&&cellOf(e);if(!el)return;
+    const t=e.target;
+    pressStart(el,e.touches[0].clientX,e.touches[0].clientY);
+    const move=ev=>{if(press&&press.held&&ev.cancelable)ev.preventDefault();const p=ev.touches[0];pressMove(p.clientX,p.clientY)};
+    const up=ev=>{off();if(press&&press.held&&ev.cancelable)ev.preventDefault();const p=ev.changedTouches[0];pressEnd(p.clientX,p.clientY)};
+    const cancel=()=>{off();endPress()};
+    const off=()=>{t.removeEventListener('touchmove',move);t.removeEventListener('touchend',up);t.removeEventListener('touchcancel',cancel)};
+    t.addEventListener('touchmove',move,{passive:false});t.addEventListener('touchend',up,{passive:false});t.addEventListener('touchcancel',cancel);
+  },{passive:true});
+  /* マウス */
+  document.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;endPress();swallow=0;const el=cellOf(e);if(el&&!(e.button>0))pressStart(el,e.clientX,e.clientY)});
+  document.addEventListener('pointermove',e=>{if(e.pointerType!=='touch')pressMove(e.clientX,e.clientY)});
+  document.addEventListener('pointerup',e=>{if(e.pointerType!=='touch')pressEnd(e.clientX,e.clientY)});
+  document.addEventListener('scroll',()=>{if(press&&!press.held)endPress()},true);
   window.addEventListener('click',e=>{if(Date.now()<swallow&&e.target.closest&&e.target.closest('.ml-grid.food .ml-cell')){e.preventDefault();e.stopImmediatePropagation()}swallow=0},true);
   document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('.ml-grid.food .ml-cell'))e.preventDefault()});
   /* ゴミ箱に入れた物: 確認は出さず、7秒のあいだ「元に戻す」を出してから Notion に反映する */
@@ -659,7 +672,7 @@
   }
 
   /* Cloudflare の控え用: 一覧を渡す/空の端末に戻す */
-  window.MochiList={sortCount:()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===9).length,view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
+  window.MochiList={binTap:id=>{const r=find(id);if(r)drop(r)},sortCount:()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===9).length,view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
 
   const find=id=>{for(const s in data){const r=data[s].rows.find(x=>x.id===id);if(r)return r}return null};
   async function update(r,change){
