@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612271950';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612272058';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612271950"></script><script src="images.js?v=202612271950"></script><script src="cosme.js?v=202612271950"></script><script src="foodicons.js?v=202612271950"></script>
-<script src="wear.js?v=202612271950"></script><script src="buy.js?v=202612271950"></script><script src="shelf.js?v=202612271950"></script><script src="list.js?v=202612271950"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612272058"></script><script src="images.js?v=202612272058"></script><script src="cosme.js?v=202612272058"></script><script src="foodicons.js?v=202612272058"></script>
+<script src="wear.js?v=202612272058"></script><script src="buy.js?v=202612272058"></script><script src="shelf.js?v=202612272058"></script><script src="list.js?v=202612272058"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -2291,7 +2291,7 @@ document.addEventListener('click',e=>{if(e.target.closest('#bin'))toast('アイ�
 function dropTarget(x,y){const el=document.elementFromPoint(x,y);return el&&el.closest('.comp[data-area]')}
 function endDrag(){
   if(!drag)return;
-  clearTimeout(drag.hold);clearTimeout(drag.lp);
+  clearTimeout(drag.hold);
   if(drag.ghost)drag.ghost.remove();
   if(drag.el)drag.el.classList.remove('dragging','armed');
   document.querySelectorAll('.drop-over').forEach(x=>x.classList.remove('drop-over'));
@@ -2312,55 +2312,64 @@ document.addEventListener('pointerdown',e=>{
   if(!t||e.button>0||ui.tab!=='food'||ui.sel)return;
   endDrag();
   drag={id:t.dataset.id,el:t,x:e.clientX,y:e.clientY,on:false,armed:false,pid:e.pointerId};
-  /* 少し押さえてから動かすと持ち上がる。すぐ指を動かした時は画面のスクロール */
+  /* 少し押さえてから動かすと持ち上がる。すぐ指を動かした時は画面のスクロール。
+     まとめて選ぶのは、動かさずに長く押して「指を離した時」(押している間に切り替えるとゴミ箱へ運べなくなる) */
   drag.hold=setTimeout(()=>{
     if(!drag||drag.on)return;
-    drag.armed=true;drag.el.classList.add('armed');
+    drag.armed=true;drag.el.classList.add('armed');drag.t0=Date.now()-300;
     try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}
   },300);
-  drag.lp=setTimeout(()=>{
-    if(!drag||drag.on)return;
-    const id=drag.id;endDrag();
-    ui.sel=new Set([id]);ui.noClick=true;ui.lpFired=true;
-    try{navigator.vibrate&&navigator.vibrate(20)}catch(_){}
-    render();
-  },800);
   try{t.setPointerCapture(e.pointerId)}catch(_){}
 });
-document.addEventListener('pointermove',e=>{
-  if(!drag||e.pointerId!==drag.pid)return;
+function dragMove(x,y){
+  if(!drag)return;
   if(!drag.on){
-    if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<12)return;
+    if(Math.hypot(x-drag.x,y-drag.y)<12)return;
     if(!drag.armed){endDrag();return}
-    clearTimeout(drag.lp);beginDrag()}
-  e.preventDefault();
-  drag.ghost.style.left=e.clientX+'px';drag.ghost.style.top=e.clientY+'px';
-  const onBin=MochiBin.over(e.clientX,e.clientY);MochiBin.hot(onBin);
-  const c=onBin?null:dropTarget(e.clientX,e.clientY);
-  document.querySelectorAll('.drop-over').forEach(x=>{if(x!==c)x.classList.remove('drop-over')});
+    beginDrag()}
+  drag.ghost.style.left=x+'px';drag.ghost.style.top=y+'px';
+  const onBin=MochiBin.over(x,y);MochiBin.hot(onBin);
+  const c=onBin?null:dropTarget(x,y);
+  document.querySelectorAll('.drop-over').forEach(z=>{if(z!==c)z.classList.remove('drop-over')});
   if(c)c.classList.add('drop-over');
-  if(e.clientY>innerHeight-110)scrollBy(0,16);else if(e.clientY<80)scrollBy(0,-16);
-});
-document.addEventListener('pointerup',e=>{
-  if(ui.lpFired){ui.lpFired=false;setTimeout(()=>{ui.noClick=false},80);return}
-  if(!drag||e.pointerId!==drag.pid)return;
-  if(!drag.on){endDrag();return}
-  const onBin=MochiBin.over(e.clientX,e.clientY);
-  const c=dropTarget(e.clientX,e.clientY),id=drag.id,f=S.foods.find(x=>x.id===id);
+  if(y>innerHeight-110)scrollBy(0,16);else if(y<80)scrollBy(0,-16);
+}
+function dragUp(x,y){
+  if(!drag)return;
+  const id=drag.id;
+  if(!drag.on){
+    const long=drag.armed&&Date.now()-drag.t0>=800;endDrag();
+    if(long){ui.sel=new Set([id]);ui.noClick=true;render();setTimeout(()=>{ui.noClick=false},350)}
+    return}
+  const onBin=MochiBin.over(x,y);
+  const c=dropTarget(x,y),f=S.foods.find(z=>z.id===id);
   endDrag();
   setTimeout(()=>{ui.noClick=false},80);
   if(!f)return;
   if(onBin){ /* ゴミ箱へ */
     const snap=JSON.stringify({foods:S.foods,waste:S.waste});
-    S.waste.push({name:f.name,qty:f.qty||1,date:ymd(day0())});S.foods=S.foods.filter(x=>x!==f);save();render();window.MochiList&&MochiList.keepReview(f);
+    S.waste.push({name:f.name,qty:f.qty||1,date:ymd(day0())});S.foods=S.foods.filter(z=>z!==f);save();render();window.MochiList&&MochiList.keepReview(f);
     toast(`${f.name}を捨てました。`,undoFrom(snap));return}
   const a=c&&c.dataset.area;
   if(!a||a===f.area||(a==='fr'&&f.area==='vg'))return;
   const m=setArea(f,a);save();render();
   toast(`${f.name}を${AREA[a]}へ移しました。`+(m?' '+m:''));
-});
-document.addEventListener('pointercancel',()=>{endDrag();ui.noClick=false});
-document.addEventListener('touchmove',e=>{if(drag&&(drag.on||drag.armed))e.preventDefault()},{passive:false});
+}
+/* 指の操作は touch イベントで追う(iPhone は途中で pointercancel が来ることがある)。
+   読み直しで絵が作り直されても届くように、触った要素そのものにつなぐ */
+document.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1||!e.target.closest||!e.target.closest('.tile[data-id]'))return;
+  const el=e.target;
+  const move=ev=>{if(!drag)return;if(drag.armed||drag.on)ev.preventDefault();const p=ev.touches[0];dragMove(p.clientX,p.clientY)};
+  const up=ev=>{off();const p=ev.changedTouches[0];if(drag&&drag.on&&ev.cancelable)ev.preventDefault();dragUp(p.clientX,p.clientY)};
+  const cancel=()=>{off();endDrag();ui.noClick=false};
+  const off=()=>{el.removeEventListener('touchmove',move);el.removeEventListener('touchend',up);el.removeEventListener('touchcancel',cancel)};
+  el.addEventListener('touchmove',move,{passive:false});el.addEventListener('touchend',up,{passive:false});el.addEventListener('touchcancel',cancel);
+},{passive:true});
+/* マウス */
+document.addEventListener('pointermove',e=>{if(e.pointerType!=='touch'&&drag&&e.pointerId===drag.pid){e.preventDefault();dragMove(e.clientX,e.clientY)}});
+document.addEventListener('pointerup',e=>{if(e.pointerType!=='touch'&&drag&&e.pointerId===drag.pid)dragUp(e.clientX,e.clientY)});
+document.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch'){endDrag();ui.noClick=false}});
 document.addEventListener('contextmenu',e=>{if(e.target.closest('.tile'))e.preventDefault()});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){if(ui.sel){ui.sel=null;render()}closeSheets()}
