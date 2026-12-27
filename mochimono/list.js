@@ -51,8 +51,8 @@
   const statusOf=k=>k==='want'?'欲しい！':past?'捨てた':'持ち物リスト';
   const nameOf=r=>(r.short||r.name||'').trim()||'(名前なし)';
   /* タブと大分類の番号。'all' はすべて */
-  const CATS={makeup:[3],skin:[4,5],clothes:[6],kitchen:[2],daily:[7],home:[8]};
-  const TITLE={all:'持ち物',makeup:'メイク',skin:'スキン・ヘア',clothes:'服',kitchen:'キッチン用品',daily:'日用品',home:'家具・家電',want:'欲しい物'};
+  const CATS={makeup:[3],skin:[4,5],clothes:[6],kitchen:[2],daily:[7],home:[8],sort:[9]};
+  const TITLE={all:'持ち物',makeup:'メイク',skin:'スキン・ヘア',clothes:'服',kitchen:'キッチン用品',daily:'日用品',home:'家具・家電',want:'欲しい物',sort:'仕分け確認'};
   const hasFreq=k=>k==='makeup'||k==='skin';
   const big=r=>Number(String(r.cat||'9')[0])||9;
   const subName=r=>String(r.cat||'').split('｜')[1]||'その他';
@@ -381,6 +381,7 @@
       return h+MochiBuy.view({items,name:itemName,brand:brandOf,thumb:pic});
     }
     if(hasFreq(k))h+=`<label class="ml-dd">${freq||'使用頻度'}<select data-msel="freq" aria-label="使用頻度">${['',...FREQS,'未設定'].map(f=>`<option value="${f}"${freq===f?' selected':''}>${f||'すべて'}</option>`).join('')}</select></label>`;
+    if(k==='sort'&&!past)return h+sortView(rows);
     if(!rows.length)return h+'<p class="muted">ありません。</p>';
     if(k==='clothes'&&report==='coord'&&!past&&window.MochiWear)return h+MochiWear.coord(clothesOf('持ち物リスト'),{sub:subName,name:itemName,thumb:pic,past:clothesOf('捨てた')});
     if(k==='clothes'&&window.MochiWear){
@@ -418,6 +419,27 @@
     const m=new Map();rows.forEach(r=>{const b=big(r);if(!m.has(b))m.set(b,[]);m.get(b).push(r)});
     return h+[...m.keys()].sort().map(b=>{const l=m.get(b);return group(k+b,BIG[b],l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))}).join('');
   }
+  /* 仕分け確認: 種類が決められなかった物を並べ、選んでもらう。選ぶとそのカテゴリへ移る */
+  function sortView(rows){
+    if(!rows.length)return '<p class="muted">確認する物はありません。</p>';
+    const opts=Object.entries(SUBS).map(([t,l])=>`<optgroup label="${t}">${l.filter(x=>!x.startsWith('ここから')).map(x=>`<option value="${t}|${x}">${x}</option>`).join('')}</optgroup>`).join('');
+    return '<p class="muted">カテゴリを選ぶと、その場所へ移ります。画像をタップすると詳細が開きます。</p><div class="ml-grid">'+rows.map(r=>{
+      const cell=itemH(r,'sort');
+      /* 開いている時の詳細は、選ぶ欄の下に出す */
+      const i=cell.indexOf('</button>')+9;
+      return `<div class="ml-sort">${cell.slice(0,i)}<select class="ml-q" data-msort="${esc(r.id)}" aria-label="${esc(itemName(r))}のカテゴリ"><option value="">選ぶ</option>${opts}</select></div>${cell.slice(i)}`;
+    }).join('')+'</div>';
+  }
+  async function sortTo(id,value){
+    const r=find(id);if(!r||!value)return;
+    const [type,sub]=value.split('|');
+    try{
+      const j=await api('list-edit',{page_id:id,type,sub}), rows=data[r.status].rows, i=rows.findIndex(x=>x.id===id);
+      if(i>=0)rows[i]=j.row;
+      keep(CACHE,data);note='';
+    }catch(e){note='保存できませんでした: '+e.message}
+    redraw();
+  }
   function addForm(){
     const def={makeup:'メイク用品',clothes:'洋服',skin:'バス用品',kitchen:'キッチン',daily:'日用品',home:'インテリア'}[cur]||'';
     const opts=Object.entries(SUBS).map(([t,l])=>`<optgroup label="${t}">${l.map(x=>`<option value="${t}|${x}">${x}</option>`).join('')}</optgroup>`).join('');
@@ -438,7 +460,7 @@
     h+=`<input type="search" id="ml-q" class="ml-q" placeholder="名前・場所で検索" value="${esc(q)}" autocomplete="off">`;
     if(k==='all'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['1','買い物']].map(([v,l])=>`<button data-mact="shop" data-v="${v}" aria-pressed="${shop===!!v}">${l}</button>`).join('')}</div>`;
     if(k==='clothes'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['coord','コーデ'],['1','分析']].map(([v,l])=>`<button data-mact="report" data-v="${v}" aria-pressed="${report===v}">${l}</button>`).join('')}</div>`;
-    if(k!=='want'&&!(k==='makeup'&&pouch&&!past)&&!(k==='clothes'&&report&&!past)&&!(k==='all'&&shop&&!past))h+=`<div class="fcats multi cattabs">${ORDERS.filter(([v])=>v!=='bought'||k==='all').map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
+    if(k!=='want'&&k!=='sort'&&!(k==='makeup'&&pouch&&!past)&&!(k==='clothes'&&report&&!past)&&!(k==='all'&&shop&&!past))h+=`<div class="fcats multi cattabs">${ORDERS.filter(([v])=>v!=='bought'||k==='all').map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
     if(k==='makeup'&&!past)h+=`<div class="fcats multi cattabs">${[['','メイク全部'],['1','外出用ポーチ'+(data[s]?' '+cosmetics().filter(inPouch).length:'')]].map(([v,l])=>`<button data-mact="pouch" data-v="${v}" aria-pressed="${pouch===!!v}">${l}</button>`).join('')}</div>`;
     return h+`<div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
   }
@@ -571,7 +593,7 @@
   }
 
   /* Cloudflare の控え用: 一覧を渡す/空の端末に戻す */
-  window.MochiList={view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
+  window.MochiList={sortCount:()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===9).length,view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
 
   const find=id=>{for(const s in data){const r=data[s].rows.find(x=>x.id===id);if(r)return r}return null};
   async function update(r,change){
@@ -642,6 +664,7 @@
     }
   });
   document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.msel;if(!k)return;sel=null;draft=null;if(k==='freq'){freq=e.target.value;redraw()}else{part=e.target.value;paint()}});
+  document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.msort;if(id){e.target.disabled=true;sortTo(id,e.target.value)}});
   document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.mmemo,r=id&&find(id);if(r)update(r,{memo:e.target.value.trim()})});
   document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.ming,r=id&&find(id);if(r)update(r,{ingredients:e.target.value.trim()})});
   document.addEventListener('input',e=>{if(e.target.id==='ml-q'){q=e.target.value.trim();paint()}});
