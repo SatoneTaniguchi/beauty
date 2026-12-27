@@ -37,17 +37,13 @@
     if(loading||!api||pending||(!force&&(error||(recs&&Date.now()-loadedAt<5*60e3))))return;
     loading=true;error='';
     try{
-      const out={};let start;
-      for(let i=0;i<30;i++){
-        const j=await api('notion-query-data-sources',{data:{data_source_url:'collection://'+DS,start_cursor:start}});
-        for(const row of j.results){
+      const out={};
+        for(const row of await window.MochiRows(api,force)){
           const key=String(row['アプリID']||'');if(!key.startsWith('chk:'))continue;
           let v={};try{v=JSON.parse(row['メモ']||'{}')}catch(e){}
           const m=String(row.url||'').match(/([0-9a-f]{32})(?:\?|$)/i), day=s=>/^\d{4}-\d\d-\d\d$/.test(s||'')?s:'';
           out[key.slice(4)]={page:m?m[1]:'',start:day(v.start),snooze:day(v.snooze)};
         }
-        if(!j.has_more||!j.next_cursor)break;start=j.next_cursor;
-      }
       if(!pending){recs=out;loadedAt=Date.now()}
     }catch(e){error=e.message}
     loading=false;redraw();

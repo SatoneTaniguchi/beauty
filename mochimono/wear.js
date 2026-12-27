@@ -2,6 +2,23 @@
    端末の中だけに残る記録は作らない(Notion に保存できなかった変更は画面も元に戻す) */
 (function(){
   const DS='44261552-809a-810c-a104-000b3f87c047';
+  /* 「好みの設定」の表は着用・買い物・棚卸しで共通なので、読むのは1回にまとめる(buy.js と shelf.js も使う) */
+  let shared=null, sharedAt=0;
+  window.MochiRows=(api,force)=>{
+    if(shared&&!force&&Date.now()-sharedAt<5*60e3)return shared;
+    sharedAt=Date.now();
+    const job=(async()=>{
+      let rows=[],start;
+      for(let i=0;i<30;i++){
+        const j=await api('notion-query-data-sources',{data:{data_source_url:'collection://'+DS,start_cursor:start}});
+        rows=rows.concat(j.results);
+        if(!j.has_more||!j.next_cursor)break;start=j.next_cursor;
+      }
+      return rows;
+    })();
+    shared=job;job.catch(()=>{if(shared===job)shared=null});
+    return job;
+  };
   const COLORS=[
     ['ホワイト','#ffffff',/ホワイト|オフホワイト|アイボリー|生成り?|白(?!湯)|white|ivory/i],
     ['ブラック','#222222',/ブラック|黒|black/i],
@@ -32,17 +49,13 @@
     if(loading||!api||pending||(!force&&(error||(recs&&Date.now()-loadedAt<5*60e3))))return;
     loading=true;error='';
     try{
-      const out={};let start;
-      for(let i=0;i<30;i++){
-        const j=await api('notion-query-data-sources',{data:{data_source_url:'collection://'+DS,start_cursor:start}});
-        for(const row of j.results){
+      const out={};
+        for(const row of await window.MochiRows(api,force)){
           const key=String(row['アプリID']||'');if(!key.startsWith('wear:'))continue;
           let v={};try{v=JSON.parse(row['メモ']||'{}')}catch(e){}
           const m=String(row.url||'').match(/([0-9a-f]{32})(?:\?|$)/i);
           out[key.slice(5)]={page:m?m[1]:'',base:Math.max(0,Number(v.base)||0),dates:Array.isArray(v.dates)?v.dates.filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)):[],color:HEX[v.color]?v.color:''};
         }
-        if(!j.has_more||!j.next_cursor)break;start=j.next_cursor;
-      }
       if(!pending){recs=out;loadedAt=Date.now()}
     }catch(e){error=e.message}
     loading=false;redraw();

@@ -27,25 +27,21 @@
     if(!r.ok||j.ok===false)throw new Error('家計簿を読めませんでした('+(j.error||r.status)+')');
     return j;
   }
-  async function loadLinks(){
-    const out={};let start;
-    for(let i=0;i<30;i++){
-      const j=await api('notion-query-data-sources',{data:{data_source_url:'collection://'+DS,start_cursor:start}});
-      for(const row of j.results){
+  async function loadLinks(force){
+    const out={};
+      for(const row of await window.MochiRows(api,force)){
         const key=String(row['アプリID']||'');if(!key.startsWith('buy:'))continue;
         let v={};try{v=JSON.parse(row['メモ']||'{}')}catch(e){}
         const m=String(row.url||'').match(/([0-9a-f]{32})(?:\?|$)/i);
         out[key.slice(4)]={page:m?m[1]:'',items:Array.isArray(v.items)?v.items.map(String):[]};
       }
-      if(!j.has_more||!j.next_cursor)break;start=j.next_cursor;
-    }
     return out;
   }
   async function load(force){
     if(loading||!api||pending||(!force&&(error||(months&&Date.now()-loadedAt<5*60e3))))return;
     loading=true;error='';needPass=false;
     try{
-      const list=monthList(), [l,...sums]=await Promise.all([loadLinks(),...list.map(summary)]);
+      const list=monthList(), [l,...sums]=await Promise.all([loadLinks(force),...list.map(summary)]);
       links=l;
       months=list.map((m,i)=>({month:m,tx:(sums[i].transactions||[]).filter(t=>/支出|固定費/.test(t.kind||'')&&!/給与明細/.test(t.memo||'')&&t.amount>0)}));
       loadedAt=Date.now();
