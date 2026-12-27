@@ -284,17 +284,23 @@
   let report=''; /* 服タブの表示: '' 一覧 / 'coord' コーデ / '1' 分析 */
   const clothesOf=s=>((data[s]||{}).rows||[]).filter(r=>big(r)===6);
   let shop=false; /* 買い物(家計簿)を出している */
-  let order=''; /* '' カテゴリ / recent 直近3ヶ月 / new 新しい順 / old 古い順 */
-  const ORDERS=[['','種類ごと'],['recent','最近追加(3ヶ月)'],['new','新しい順'],['old','古い順']];
+  let order=''; /* '' カテゴリ / recent 直近3ヶ月に追加 / bought 直近3ヶ月に購入(全てだけ) / new 新しい順 / old 古い順 */
+  const ORDERS=[['','種類ごと'],['recent','最近追加(3ヶ月)'],['bought','最近購入(3ヶ月)'],['new','新しい順'],['old','古い順']];
   const ymdS=d=>{const m=String(d||'').match(/^(\d{4})-(\d\d)-(\d\d)/);if(!m)return '';
     if(String(d).length>10){const t=new Date(d);return `${t.getFullYear()}/${t.getMonth()+1}/${t.getDate()}`}
     return `${+m[1]}/${+m[2]}/${+m[3]}`};
   const expired=d=>{if(!d)return false;const t=new Date();t.setHours(0,0,0,0);return new Date(String(d).slice(0,10)+'T00:00:00')<t};
   const expH=r=>r.exp?`<span class="ml-exp${expired(r.exp)?' over':''}">期限 ${ymdS(r.exp)}</span>`:'';
   const cellDate=r=>big(r)===1?'':expH(r)+(order&&r.added?`<span class="ml-exp">${r.bought?"購入":"追加"} ${ymdS(r.added)}</span>`:'');
+  const in3m=d=>{const from=new Date();from.setMonth(from.getMonth()-3);return !!d&&new Date(d)>=from};
+  const addedAt=r=>r.created||r.added;
+  /* 最近追加は登録した日の順。ただし3ヶ月より前に買った物を後から登録した分は入れない */
+  const recentAdded=rows=>rows.filter(r=>in3m(addedAt(r))&&(!r.bought||in3m(r.added))).sort((a,b)=>String(addedAt(b)).localeCompare(String(addedAt(a))));
+  const recentBought=rows=>rows.filter(r=>r.bought&&in3m(r.added)).sort((a,b)=>String(b.added).localeCompare(String(a.added)));
   function byAdded(rows){
+    if(order==='recent')return recentAdded(rows);
+    if(order==='bought')return recentBought(rows);
     let l=rows.filter(r=>r.added);
-    if(order==='recent'){const from=new Date();from.setMonth(from.getMonth()-3);l=l.filter(r=>new Date(r.added)>=from)}
     l.sort((a,b)=>String(a.added).localeCompare(String(b.added)));
     return order==='old'?l:l.reverse();
   }
@@ -387,17 +393,17 @@
     if(order&&k!=='want'){
       if(rows.some(r=>r.added===undefined))return h+'<p class="muted">追加日を読み込んでいます…</p>';
       const l=byAdded(rows);
-      return h+(l.length?`<p class="muted">${l.length}点</p><div class="ml-grid">${l.map(r=>itemH(r)).join('')}</div>`:`<p class="muted">${freq||part?`「${esc([freq,part&&partName()].filter(Boolean).join('・'))}」の中に、`:''}直近3ヶ月に追加したものはありません。</p>`);
+      return h+(l.length?`<p class="muted">${l.length}点</p><div class="ml-grid">${l.map(r=>itemH(r)).join('')}</div>`:`<p class="muted">${freq||part?`「${esc([freq,part&&partName()].filter(Boolean).join('・'))}」の中に、`:''}直近3ヶ月に${order==='bought'?'購入':'追加'}したものはありません。</p>`);
     }
     if(k==='clothes'&&!past&&window.MochiWear){
       const l=MochiWear.recent(rows,14);
       if(l.length)h+=group('worn','最近2週間で着た服',l.map(x=>x.r),()=>`<div class="ml-grid">${l.map(x=>itemH(x.r,'worn')).join('')}</div>`);
     }
-    /* 「全て」だけ、一番上に直近3ヶ月に追加した物を新しい順に2列ぶん出す */
+    /* 「全て」だけ、一番上に最近追加と最近購入を1列ずつ出す */
     if(k==='all'&&!past){
-      const from=new Date();from.setMonth(from.getMonth()-3);
-      const l=rows.filter(r=>r.added&&new Date(r.added)>=from).sort((a,b)=>String(b.added).localeCompare(String(a.added)));
-      if(l.length)h+=`<section class="ml-group"><h3 class="ml-head"><span>最近追加</span><span class="num">${l.length}</span></h3><div class="ml-grid">${l.slice(0,10).map(r=>itemH(r,'new')).join('')}</div>${l.length>10?`<button class="btn small wide" data-mact="order" data-v="recent">最近追加を全部見る(${l.length}点)</button>`:''}</section>`;
+      for(const [v,title,l] of [['recent','最近追加',recentAdded(rows)],['bought','最近購入',recentBought(rows)]]){
+        if(l.length)h+=`<section class="ml-group"><h3 class="ml-head"><span>${title}</span><span class="num">${l.length}</span></h3><div class="ml-grid">${l.slice(0,5).map(r=>itemH(r,v)).join('')}</div>${l.length>5?`<button class="btn small wide" data-mact="order" data-v="${v}">${title}を全部見る(${l.length}点)</button>`:''}</section>`;
+      }
     }
     /* メイクとスキン・ヘアは、大きな括りの見出しの下に細かい種類を並べる */
     if(k==='makeup'||k==='skin')return h+grouped(k,rows).map(([g,l])=>group(k+g,g,l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))).join('');
@@ -415,7 +421,7 @@
       <div class="two"><button class="btn" data-mact="add">やめる</button><button class="btn primary" data-mact="save">追加する</button></div></div>`;
   }
   function view(k){
-    if(k!==cur){cur=k;part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
+    if(k!==cur){cur=k;if(order==='bought')order='';part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
     const s=statusOf(k);
     setTimeout(()=>{load(s);watch()},0);
     if(!token())return `<div class="card"><h2>Notionとつなぎます</h2><input type="password" id="ml-token" class="ml-q" placeholder="合言葉" autocomplete="off" aria-label="合言葉"><button class="btn primary" data-mact="token">つなぐ</button></div>`;
@@ -425,7 +431,7 @@
     h+=`<input type="search" id="ml-q" class="ml-q" placeholder="名前・場所で検索" value="${esc(q)}" autocomplete="off">`;
     if(k==='all'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['1','買い物']].map(([v,l])=>`<button data-mact="shop" data-v="${v}" aria-pressed="${shop===!!v}">${l}</button>`).join('')}</div>`;
     if(k==='clothes'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['coord','コーデ'],['1','分析']].map(([v,l])=>`<button data-mact="report" data-v="${v}" aria-pressed="${report===v}">${l}</button>`).join('')}</div>`;
-    if(k!=='want'&&!(k==='makeup'&&pouch&&!past)&&!(k==='clothes'&&report&&!past)&&!(k==='all'&&shop&&!past))h+=`<div class="fcats multi cattabs">${ORDERS.map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
+    if(k!=='want'&&!(k==='makeup'&&pouch&&!past)&&!(k==='clothes'&&report&&!past)&&!(k==='all'&&shop&&!past))h+=`<div class="fcats multi cattabs">${ORDERS.filter(([v])=>v!=='bought'||k==='all').map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
     if(k==='makeup'&&!past)h+=`<div class="fcats multi cattabs">${[['','メイク全部'],['1','外出用ポーチ'+(data[s]?' '+cosmetics().filter(inPouch).length:'')]].map(([v,l])=>`<button data-mact="pouch" data-v="${v}" aria-pressed="${pouch===!!v}">${l}</button>`).join('')}</div>`;
     return h+`<div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
   }
