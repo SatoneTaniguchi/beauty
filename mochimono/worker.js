@@ -269,7 +269,7 @@ const TOOLS = {
       const schema = (await notion(env, 'GET', '/data_sources/' + LIST)).properties;
       if (!schema[SUBS[type]].select.options.some(o => o.name === sub)) throw fail(400, '種類が不正です');
       props['種類'] = { select: { name: type } };
-      props[SUBS[type]] = { select: { name: sub } };
+      for (const k of Object.values(SUBS)) props[k] = { select: k === SUBS[type] ? { name: sub } : null };
     }
     if (bought !== undefined) {
       if (bought && !isDay(bought)) throw fail(400, '購入日が不正です');

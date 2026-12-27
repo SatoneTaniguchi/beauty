@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612271912';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612271916';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612271912"></script><script src="images.js?v=202612271912"></script><script src="cosme.js?v=202612271912"></script><script src="foodicons.js?v=202612271912"></script>
-<script src="wear.js?v=202612271912"></script><script src="buy.js?v=202612271912"></script><script src="shelf.js?v=202612271912"></script><script src="list.js?v=202612271912"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612271916"></script><script src="images.js?v=202612271916"></script><script src="cosme.js?v=202612271916"></script><script src="foodicons.js?v=202612271916"></script>
+<script src="wear.js?v=202612271916"></script><script src="buy.js?v=202612271916"></script><script src="shelf.js?v=202612271916"></script><script src="list.js?v=202612271916"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -516,7 +516,7 @@ span.ml-pic.glyph .li{width:28px;height:28px;vertical-align:middle;stroke-width:
 .ml-memo{border-radius:14px;resize:vertical;min-height:56px}
 .ml-brand{font-size:.56rem;font-weight:700;color:var(--pop-ink);max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.3}
 .ml-panel .ml-brand{font-size:.76rem}
-.ml-sort{display:flex;flex-direction:column;gap:3px;min-width:0}.ml-sort select{width:100%;font-size:16px;padding:2px;margin:0}
+.ml-sort{display:flex;flex-direction:column;gap:3px;min-width:0}
 .comp .ml-grid{grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:6px 5px}
 .comp .ml-grid .ml-pic .li{width:18px;height:18px}
 .comp .ml-name{font-size:.5rem}
@@ -1320,7 +1320,7 @@ function starterChips(){
   return `<div class="card"><h2>よくある持ち物から追加</h2><div class="chips">${rest.map(([s,k])=>`<button class="chip" data-act="starter" data-k="${k}">+ ${esc(s[0])}</button>`).join('')}</div></div>`;
 }
 function catPills(){
-  return `<div class="fcats multi cattabs" role="group" aria-label="持ち物の種類">${[['all','すべて'],['makeup','メイク'],['skin','スキン・ヘア'],['clothes','服'],['kitchen','キッチン用品'],['daily','日用品'],['home','家具・家電'],['want','欲しい物'],['carry','確認']].map(([k,l])=>`<button data-act="icat" data-c="${k}" aria-pressed="${ui.cat===k}">${l}</button>`).join('')}</div>`;
+  return `<div class="fcats multi cattabs" role="group" aria-label="持ち物の種類">${[['all','すべて'],['makeup','メイク'],['skin','スキン・ヘア'],['clothes','服'],['kitchen','キッチン用品'],['daily','日用品'],['home','家具・家電'],['other','趣味・その他'],['want','欲しい物'],['carry','確認']].map(([k,l])=>`<button data-act="icat" data-c="${k}" aria-pressed="${ui.cat===k}">${l}</button>`).join('')}</div>`;
 }
 function itemTabs(){
   return catPills()+`<div class="subtabs" role="group" aria-label="持ち物の画面">${[['check','確認'],['edit','編集'],['loss','損失']].map(([k,l])=>`<button data-act="mode" data-m="${k}" aria-pressed="${ui.mode===k}">${l}</button>`).join('')}</div>`;

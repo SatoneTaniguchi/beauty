@@ -4,23 +4,29 @@
   const API='https://mochimono-api.fituni19taniguchi.workers.dev/', CACHE='mochimono-list', IMG='mochimono-listimg3';
   /* Amazon の画像は URL が商品番号で決まるので、サーバーに聞かずに出せる */
   const amazon=u=>{const m=/^https?:\/\/(?:www\.)?amazon\.co\.jp\/.*?(?:dp|gp\/product)\/([A-Z0-9]{10})/.exec(u||'');return m?`https://images-na.ssl-images-amazon.com/images/P/${m[1]}.09.LZZZZZZZ.jpg`:''};
-  const BIG={1:'食べもの',2:'キッチン用品',3:'メイク',4:'スキンケア',5:'ヘア・ボディ',6:'服・身につける',7:'日用品',8:'家具・家電',9:'未分類'};
+  const BIG={1:'食べもの',2:'キッチン用品',3:'メイク',4:'スキンケア',5:'ヘア・ボディ',6:'服・身につける',7:'日用品',8:'家具・家電',9:'未分類',99:'趣味・その他'};
   const ICON={1:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M8 20h8"/><path d="M9 4v3M13 3v4"/></svg>',2:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z"/><path d="M2 12h3M19 12h3M8 10a4 3 0 0 1 8 0"/></svg>',3:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 13h6v8H9z"/><path d="M10 13V7l4-3v9"/></svg>',4:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4H9z"/><rect x="6" y="7" width="12" height="14" rx="3"/></svg>',5:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h8v9a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2z"/><path d="M12 10V5h-3M12 5h3"/></svg>',6:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 7l2 4 2-1v10h10V10l2 1 2-4-6-3a3 3 0 0 1-6 0z"/></svg>',7:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="9" cy="7" rx="5" ry="3"/><path d="M4 7v10c0 1.7 2.2 3 5 3s5-1.3 5-3V7M14 17h6V7"/></svg>',8:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v6H3z"/><path d="M6 18v2M18 18v2"/></svg>',9:'<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>'};
   const FREQS=['1軍','2軍','ストック','手放し候補'];
-  const SUBS={
-    'メイク用品':['ベースメイク','アイブロウ','マスカラ','カラコン','アイシャドウ','アイライナー','ハイライト・チーク・シェーディング','リップ','スペシャルケア','メイク道具','ネイル','香水'],
-    '洋服':['Tシャツ・ロンT','インナー','その他','ボトムス','アクセサリー','靴','バック','ヘアアクセサリー','靴下','ルームウェア','スウェット','ニット','スカート','カーディガン','ワンピース','ジャケット','アウター','洋服用小物'],
-    'バス用品':['洗顔・クレンジング','化粧水・美容液','乳液・バーム','スペシャルケア','ヘアオイル・ワックス','シャンプー・トリートメント・ボディソープ','美容グッズ','バスルーム日用品','ヘアカラー'],
-    'キッチン':['調味料','インスタント・レトルト','冷凍食品','惣菜','だし汁・スープの素','生物','野菜','乾物','粉物','おやつ','飲み物','料理したもの','調理器具','食器','キッチン日用品'],
-    '日用品':['収納用のもの','掃除用品','生活用品','医用品','電化製品'],
-    'インテリア':['家具','寝具','リメイク']};
+  /* カテゴリは 大きな枠 → 細かい枠 の順に選ぶ。[表示名, Notionの種類, 細かい種類(省略時は表示名)] */
+  const PICK=Object.entries({
+    'メイク':['メイク用品',['ベースメイク','アイブロウ','マスカラ','カラコン','アイシャドウ','アイライナー','ハイライト・チーク・シェーディング','リップ',['まつ毛美容液・目元ケア','スペシャルケア'],'メイク道具','ネイル','香水']],
+    'スキンケア':['バス用品',['洗顔・クレンジング','化粧水・美容液','乳液・バーム',['パック・角質ケア','スペシャルケア']]],
+    'ヘア・ボディ':['バス用品',['ヘアオイル・ワックス',['シャンプー・ボディソープ','シャンプー・トリートメント・ボディソープ'],'ヘアカラー',['美容家電・グッズ','美容グッズ'],['お風呂・タオル','バスルーム日用品']]],
+    '服':['洋服',['Tシャツ・ロンT','ニット','スウェット','カーディガン','ジャケット','アウター','ワンピース','セットアップ','スカート','ボトムス','インナー','ルームウェア','靴下','靴',['バッグ','バック'],'アクセサリー','ヘアアクセサリー',['服の小物','洋服用小物'],'その他']],
+    'キッチン用品':['キッチン',['調理器具','食器',['消耗品・保存','キッチン日用品']]],
+    '食べもの':['キッチン',['調味料','インスタント・レトルト','冷凍食品','惣菜','だし汁・スープの素','生物','野菜','乾物','粉物','おやつ','飲み物','料理したもの']],
+    '日用品':['日用品',[['収納','収納用のもの'],'掃除用品','生活用品',['衛生・くすり','医用品'],'文具・DIY',['その他','その他日用品']]],
+    '家具・家電':['インテリア',['家具','寝具','ラグ・カーテン',['家電','電化製品','日用品'],['スマホ・ガジェット','スマホ・ガジェット','日用品'],'リメイク']],
+    '趣味・その他':['日用品',['趣味・その他']]
+  }).map(([g,[type,l]])=>[g,l.map(x=>{const [label,v,t]=Array.isArray(x)?x:[x];return [label,(t||type)+'|'+(v||label)]})]);
+  const DEFBIG={makeup:'メイク',skin:'スキンケア',clothes:'服',kitchen:'キッチン用品',daily:'日用品',home:'家具・家電',other:'趣味・その他'};
   const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
   const keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const data=read(CACHE,{});           // {状態:{rows,t}}
   let imgs=read(IMG,{});               // {ページID:{u,t,temp}}
   const loading={}, errors={};
-  let draft=null, saving=false, sel=null, selSpot='', q='', freq='', adding=false, cur='all', note='';
+  let picking2=null, draft=null, saving=false, sel=null, selSpot='', q='', freq='', adding=false, cur='all', note='';
   const token=()=>{try{return localStorage.getItem('mochimono-token')||''}catch(e){return''}};
   async function api(tool,input){
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','x-app-token':encodeURIComponent(token())},body:JSON.stringify({tool,input})});
@@ -51,10 +57,10 @@
   const statusOf=k=>k==='want'?'欲しい！':past?'捨てた':'持ち物リスト';
   const nameOf=r=>(r.short||r.name||'').trim()||'(名前なし)';
   /* タブと大分類の番号。'all' はすべて */
-  const CATS={makeup:[3],skin:[4,5],clothes:[6],kitchen:[2],daily:[7],home:[8],sort:[9]};
-  const TITLE={all:'持ち物',makeup:'メイク',skin:'スキン・ヘア',clothes:'服',kitchen:'キッチン用品',daily:'日用品',home:'家具・家電',want:'欲しい物',sort:'仕分け確認'};
+  const CATS={makeup:[3],skin:[4,5],clothes:[6],kitchen:[2],daily:[7],home:[8],other:[99],sort:[9]};
+  const TITLE={all:'持ち物',makeup:'メイク',skin:'スキン・ヘア',clothes:'服',kitchen:'キッチン用品',daily:'日用品',home:'家具・家電',want:'欲しい物',other:'趣味・その他',sort:'仕分け確認'};
   const hasFreq=k=>k==='makeup'||k==='skin';
-  const big=r=>Number(String(r.cat||'9')[0])||9;
+  const big=r=>parseInt(r.cat,10)||9;
   const subName=r=>String(r.cat||'').split('｜')[1]||'その他';
   function rowsFor(k){
     let rows=((data[statusOf(k)]||{}).rows||[]);
@@ -162,7 +168,9 @@
     d.onclick=e=>{if(e.target.tagName==='IMG')d.classList.toggle('x2');else d.remove()};
     document.body.appendChild(d);
   }
-  const typeOptions=()=>Object.entries(SUBS).map(([t,l])=>`<optgroup label="${t}">${l.map(x=>`<option value="${t}|${x}"${draft.kind===t+'|'+x?' selected':''}>${x}</option>`).join('')}</optgroup>`).join('');
+  const smallOpts=(g,cur,empty)=>`<option value="">${g?empty:'先に大きな枠を選ぶ'}</option>`+((PICK.find(x=>x[0]===g)||[0,[]])[1]).map(([l,v])=>`<option value="${v}"${cur===v?' selected':''}>${l}</option>`).join('');
+  const pick2=(id,attr,cur,empty,def)=>{const g=(PICK.find(x=>x[1].some(y=>y[1]===cur))||[def||''])[0];
+    return `<select data-mbig="${id}" data-empty="${empty}" aria-label="大きな枠"><option value="">${empty}</option>${PICK.map(([n])=>`<option${n===g?' selected':''}>${n}</option>`).join('')}</select><select id="${id}" ${attr} aria-label="細かい枠">${smallOpts(g,cur,'細かい枠を選ぶ')}</select>`};
   function editForm(r){
     const f=(k,label,type,extra='')=>`<div class="field"><label for="ml-e-${k}">${label}</label><input type="${type}" id="ml-e-${k}" data-mf="${k}" value="${esc(draft[k])}" autocomplete="off"${extra}></div>`;
     const preview=draft.photo?'data:image/jpeg;base64,'+draft.photo:draft.imageUrl&&/^https:\/\//.test(draft.imageUrl)?draft.imageUrl:draft.removeImage?'':src(r);
@@ -174,7 +182,7 @@
       ${r.cover&&!draft.removeImage?`<button class="btn small" data-mact="noimg">付けた画像を外す</button>`:''}
       ${f('name','名前','text')}
       ${f('brand','ブランド','text')}
-      <div class="field"><label for="ml-e-kind">種類(いま: ${esc(subName(r))})</label><select id="ml-e-kind" data-mf="kind"><option value="">変えない</option>${typeOptions()}</select></div>
+      <div class="field"><label for="ml-e-kind">種類(いま: ${esc(subName(r))})</label>${pick2('ml-e-kind','data-mf="kind"',draft.kind,'変えない')}</div>
       ${f('places','保管場所(複数は「、」で区切る)','text')}
       ${f('price','価格','number',' inputmode="numeric" min="0"')}
       ${f('url','商品ページのURL','url')}
@@ -422,13 +430,20 @@
   /* 仕分け確認: 種類が決められなかった物を並べ、選んでもらう。選ぶとそのカテゴリへ移る */
   function sortView(rows){
     if(!rows.length)return '<p class="muted">確認する物はありません。</p>';
-    const opts=Object.entries(SUBS).map(([t,l])=>`<optgroup label="${t}">${l.filter(x=>!x.startsWith('ここから')).map(x=>`<option value="${t}|${x}">${x}</option>`).join('')}</optgroup>`).join('');
-    return '<p class="muted">カテゴリを選ぶと、その場所へ移ります。画像をタップすると詳細が開きます。</p><div class="ml-grid">'+rows.map(r=>{
+    return '<p class="muted">「選ぶ」から大きな枠、細かい枠の順に選ぶと移ります。画像をタップすると詳細が開きます。</p><div class="ml-grid">'+rows.map(r=>{
       const cell=itemH(r,'sort');
-      /* 開いている時の詳細は、選ぶ欄の下に出す */
+      /* 開いている時の詳細は、選ぶボタンの下に出す */
       const i=cell.indexOf('</button>')+9;
-      return `<div class="ml-sort">${cell.slice(0,i)}<select class="ml-q" data-msort="${esc(r.id)}" aria-label="${esc(itemName(r))}のカテゴリ"><option value="">選ぶ</option>${opts}</select></div>${cell.slice(i)}`;
-    }).join('')+'</div>';
+      return `<div class="ml-sort">${cell.slice(0,i)}<button class="ml-pickbtn" data-mact="pick" data-id="${esc(r.id)}">選ぶ</button></div>${cell.slice(i)}`;
+    }).join('')+'</div>'+sheet(rows);
+  }
+  function sheet(rows){
+    const r=picking2&&rows.find(x=>x.id===picking2.id);if(!r)return '';
+    const g=PICK.find(x=>x[0]===picking2.g);
+    return `<div class="ml-sheet" role="dialog" aria-label="カテゴリを選ぶ"><button class="ml-shade" data-mact="pickclose" aria-label="閉じる"></button><div class="ml-sbox">
+      <p>${esc(itemName(r))}</p><b>${g?esc(g[0])+' の中から':'大きな枠を選ぶ'}</b>
+      <div class="ml-chips">${g?g[1].map(([l,v])=>`<button data-mact="pickset" data-v="${esc(v)}">${l}</button>`).join(''):PICK.map(([n])=>`<button data-mact="pickg" data-v="${n}">${n}</button>`).join('')}</div>
+      <div class="two">${g?'<button class="btn" data-mact="pickg" data-v="">戻る</button>':''}<button class="btn" data-mact="pickclose">やめる</button></div></div></div>`;
   }
   async function sortTo(id,value){
     const r=find(id);if(!r||!value)return;
@@ -441,10 +456,8 @@
     redraw();
   }
   function addForm(){
-    const def={makeup:'メイク用品',clothes:'洋服',skin:'バス用品',kitchen:'キッチン',daily:'日用品',home:'インテリア'}[cur]||'';
-    const opts=Object.entries(SUBS).map(([t,l])=>`<optgroup label="${t}">${l.map(x=>`<option value="${t}|${x}">${x}</option>`).join('')}</optgroup>`).join('');
     return `<div class="card ml-add"><div class="field"><label for="ml-name">名前</label><input type="text" id="ml-name" autocomplete="off"></div>
-      <div class="field"><label for="ml-sub">種類</label><select id="ml-sub"><option value="">あとで決める</option>${def?opts.replace(`value="${def}|`,`selected value="${def}|`):opts}</select></div>
+      <div class="field"><label for="ml-sub">種類</label>${pick2('ml-sub','','','あとで決める',DEFBIG[cur])}</div>
       <div class="field"><label for="ml-url">商品ページのURL(任意)</label><input type="url" id="ml-url" autocomplete="off"></div>
       ${canBuy()&&statusOf(cur)==='持ち物リスト'?`<div class="field"><label for="ml-bought">購入日</label><input type="date" id="ml-bought" value="${todayStr()}"></div>`:''}
       <div class="two"><button class="btn" data-mact="add">やめる</button><button class="btn primary" data-mact="save">追加する</button></div></div>`;
@@ -622,6 +635,12 @@
   document.addEventListener('click',async e=>{
     const el=e.target.closest('[data-mact]');if(!el)return;
     const a=el.dataset.mact, id=el.dataset.id, v=el.dataset.v, r=id&&find(id);
+    if(a==='pick'){picking2={id,g:''};paint();return}
+    if(a==='pickg'){if(picking2){const g=PICK.find(x=>x[0]===v);
+      /* 中身が1つだけの枠は、そのまま決まる */
+      if(g&&g[1].length===1){const t=picking2.id;picking2=null;paint();sortTo(t,g[1][0][1])}else{picking2.g=v;paint()}}return}
+    if(a==='pickclose'){picking2=null;paint();return}
+    if(a==='pickset'){const t=picking2&&picking2.id;picking2=null;paint();if(t)sortTo(t,v);return}
     if(a==='sel'){const spot=el.dataset.spot||'';sel=sel===id&&selSpot===spot?null:id;selSpot=spot;draft=null;note='';paint();
       if(sel&&r&&r.thumb&&!r.cover&&!fresh(imgs[id])&&!inflight.has(id)){queue.add(id);pump()}}
     else if(a==='zoom')zoom(v);
@@ -664,7 +683,9 @@
     }
   });
   document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.msel;if(!k)return;sel=null;draft=null;if(k==='freq'){freq=e.target.value;redraw()}else{part=e.target.value;paint()}});
-  document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.msort;if(id){e.target.disabled=true;sortTo(id,e.target.value)}});
+  document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.mbig;if(!id)return;
+    const t=document.getElementById(id);const one=(PICK.find(x=>x[0]===e.target.value)||[0,[]])[1], v=one.length===1?one[0][1]:'';
+    t.innerHTML=smallOpts(e.target.value,v,'細かい枠を選ぶ');if(id==='ml-e-kind'&&draft)draft.kind=v});
   document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.mmemo,r=id&&find(id);if(r)update(r,{memo:e.target.value.trim()})});
   document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.ming,r=id&&find(id);if(r)update(r,{ingredients:e.target.value.trim()})});
   document.addEventListener('input',e=>{if(e.target.id==='ml-q'){q=e.target.value.trim();paint()}});
@@ -771,6 +792,13 @@
 .ml-detail .btn{min-height:34px;font-size:.76rem}
 .ml-detail .nslink{font-size:.7rem;padding:4px 10px;margin:0}
 .ml-found{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.ml-found button{padding:0;aspect-ratio:1;border:2px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}.ml-found button[aria-pressed="true"]{border-color:#5bb8e8;border-width:3px}.ml-found img{width:100%;height:100%;object-fit:contain}.ml-credit{font-size:11px;text-align:center;color:var(--ink-2)}
+.ml-pickbtn{font:inherit;font-size:.7rem;font-weight:700;border:1.5px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink);padding:5px 0}
+.ml-sheet{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;justify-content:flex-end}
+.ml-shade{position:absolute;inset:0;border:0;background:rgba(20,50,65,.35)}
+.ml-sbox{position:relative;background:var(--surface);color:var(--ink);border-radius:20px 20px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 14px);max-height:75vh;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.ml-sbox p{margin:0;font-size:.75rem;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ml-chips{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ml-chips button{font:inherit;font-size:.85rem;font-weight:700;min-height:44px;padding:6px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}
+.ml-add select+select{margin-top:6px}
 .ml-add select,.ml-add input{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}`;
   document.head.appendChild(style);
 })();
