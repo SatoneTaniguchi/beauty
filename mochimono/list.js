@@ -239,6 +239,7 @@
     return l.length?`<span class="lbl">比較サイトの評価</span><div class="ml-links">${l.map(m=>`<a class="nslink" href="${esc(m[2])}" target="_blank" rel="noopener noreferrer">${esc(m[1])}</a>`).join('')}</div>`:''};
   /* 追加した日と期限(賞味期限・使用期限) */
   let report=false; /* 服の分析を出している */
+  let shop=false; /* 買い物(家計簿)を出している */
   let order=''; /* '' カテゴリ / recent 直近3ヶ月 / new 新しい順 / old 古い順 */
   const ORDERS=[['','カテゴリ'],['recent','最近追加(3ヶ月)'],['new','新しい順'],['old','古い順']];
   const ymdS=d=>{const m=String(d||'').match(/^(\d{4})-(\d\d)-(\d\d)/);if(!m)return '';
@@ -292,6 +293,11 @@
     if(note)h+=`<p class="msg bad">${esc(note)}</p>`;
     if(errors[s])h+=`<p class="msg bad">読み込めませんでした: ${esc(errors[s])}</p><button class="btn small" data-mact="reload">もう一度</button>`;
     if(!data[s])return h+(loading[s]?'<p class="muted">Notionから読み込み中…</p>':'');
+    if(k==='all'&&shop&&!past&&window.MochiBuy){
+      setTimeout(()=>load('捨てた'),0);
+      const items=['持ち物リスト','捨てた'].flatMap(x=>((data[x]||{}).rows||[]));
+      return h+MochiBuy.view({items,name:itemName,brand:brandOf,thumb:pic});
+    }
     if(!rows.length)return h+'<p class="muted">ありません。</p>';
     if(k==='clothes'&&report&&!past&&window.MochiWear)return h+MochiWear.analysis(rows,{sub:subName,brand:brandOf,name:itemName,thumb:pic,cell:r=>`<button class="ml-cell" data-wact="open" data-id="${esc(r.id)}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span></button>`});
     if(order&&k!=='want'){
@@ -320,8 +326,9 @@
     let h=`<div class="head2"><h2>${title} <span class="num">${data[s]?rowsFor(k).length:'…'}</span> 点</h2>${k==='want'?'<button class="btn primary small" data-mact="add">+ 追加</button>':past?'<button class="btn small" data-mact="past">← 戻る</button>':'<div class="hbtns"><button class="btn small" data-mact="past"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg> 過去</button><button class="btn primary small" data-mact="add">+ 追加</button></div>'}</div>`;
     if(adding)h+=addForm();
     h+=`<input type="search" id="ml-q" class="ml-q" placeholder="名前・場所で検索" value="${esc(q)}" autocomplete="off">`;
+    if(k==='all'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['1','買い物']].map(([v,l])=>`<button data-mact="shop" data-v="${v}" aria-pressed="${shop===!!v}">${l}</button>`).join('')}</div>`;
     if(k==='clothes'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['1','分析']].map(([v,l])=>`<button data-mact="report" data-v="${v}" aria-pressed="${report===!!v}">${l}</button>`).join('')}</div>`;
-    if(k!=='want'&&!(k==='clothes'&&report&&!past))h+=`<div class="fcats multi cattabs">${ORDERS.map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
+    if(k!=='want'&&!(k==='clothes'&&report&&!past)&&!(k==='all'&&shop&&!past))h+=`<div class="fcats multi cattabs">${ORDERS.map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
     if(hasFreq(k))h+=`<div class="fcats multi">${['',...FREQS,'未設定'].map(f=>`<button data-mact="filter" data-v="${f}" aria-pressed="${freq===f}">${f||'すべて'}</button>`).join('')}</div>`;
     if(k==='makeup'&&window.MochiCosme&&data[s])h+=MochiCosme.common(data[s].rows.filter(r=>[3,4,5].includes(big(r))));
     return h+`<div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
@@ -459,6 +466,7 @@
       /* 古い控えには追加日が無いので、読み直す */
       const s=statusOf(cur);if(v&&((data[s]||{}).rows||[]).some(x=>x.added===undefined))load(s,true)}
     else if(a==='report'){report=!!v;sel=null;draft=null;redraw()}
+    else if(a==='shop'){shop=!!v;sel=null;draft=null;redraw()}
     else if(a==='freq'&&r)update(r,{freq:r.freq===v?'':v});
     else if(a==='qty'&&r)update(r,{qty:Math.max(1,(r.qty==null?1:r.qty)+Number(v))});
     else if(a==='status'&&r){if(v==='捨てた'&&!window.confirm(`「${nameOf(r)}」を過去フォルダに移しますか?`))return;update(r,{status:v})}
@@ -510,6 +518,8 @@
   },true);
 
   if(window.MochiWear)MochiWear.init({api,redraw:()=>paint(),find:id=>find(id),letgo:r=>update(r,{freq:r.freq==='手放し候補'?'':'手放し候補'}),open:r=>{report=false;sel=r.id;draft=null;redraw();setTimeout(()=>{const el=document.querySelector(`[data-mact="sel"][data-id="${r.id}"]`);if(el)el.scrollIntoView({block:'center'})},50)}});
+
+  if(window.MochiBuy)MochiBuy.init({api,redraw:()=>paint()});
 
   const style=document.createElement('style');
   style.textContent=`.ml-q{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);margin:6px 0}
