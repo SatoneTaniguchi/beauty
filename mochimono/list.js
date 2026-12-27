@@ -374,7 +374,7 @@
       }else if(r.status==='捨てた')h+=`<button class="btn primary" data-mact="repeat" data-id="${esc(r.id)}"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3"/><path d="M4 12V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v3a3 3 0 0 1-3 3H4"/></svg> リピート(持ち物に戻す)</button>`;
       else h+=`<div class="two"><button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button><button class="btn small" data-mact="status" data-id="${esc(r.id)}" data-v="捨てた">やめた(過去へ)</button></div>`;
       h+=`<button class="btn small" data-mact="edit" data-id="${esc(r.id)}">画像・内容を編集</button>`;
-      if(big(r)===6)h+=`<button class="btn small crit" data-mact="discard" data-id="${esc(r.id)}">捨てる(まちがえて登録した時)</button>`;
+      if(!(r.status==='持ち物リスト'&&plainFood(r)))h+=`<button class="btn small crit" data-mact="discard" data-id="${esc(r.id)}">捨てる(まちがえて登録した時)</button>`;
       h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div>${ingH(r)?`<div class="ml-ing">${ingH(r)}</div>`:''}</div>`;
     }
     return h;
@@ -538,7 +538,7 @@
     }catch(e){window.alert('捨てられませんでした: '+e.message)}
     redraw();
   }
-  /* まちがえて登録した服を消す。過去フォルダには残さず Notion のゴミ箱へ(戻せる) */
+  /* まちがえて登録した物を消す。過去フォルダには残さず Notion のゴミ箱へ(戻せる) */
   async function discard(r){
     if(!window.confirm(`「${nameOf(r)}」を捨てますか?\n過去フォルダに残さず、Notion のゴミ箱に入ります(戻せます)`))return;
     try{
