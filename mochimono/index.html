@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612271933';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon5-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612271946';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612271933"></script><script src="images.js?v=202612271933"></script><script src="cosme.js?v=202612271933"></script><script src="foodicons.js?v=202612271933"></script>
-<script src="wear.js?v=202612271933"></script><script src="buy.js?v=202612271933"></script><script src="shelf.js?v=202612271933"></script><script src="list.js?v=202612271933"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612271946"></script><script src="images.js?v=202612271946"></script><script src="cosme.js?v=202612271946"></script><script src="foodicons.js?v=202612271946"></script>
+<script src="wear.js?v=202612271946"></script><script src="buy.js?v=202612271946"></script><script src="shelf.js?v=202612271946"></script><script src="list.js?v=202612271946"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -342,11 +342,10 @@ textarea.rpre:focus{outline:2px solid var(--ink)}
 .dragmode .comp[data-area]{outline:2px dashed var(--line);outline-offset:-4px}
 .comp.drop-over{outline:2px solid var(--ink)!important;outline-offset:-4px}
 .dragmode,.dragmode *{cursor:grabbing!important}
-#bin{position:fixed;right:16px;bottom:calc(82px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow-lg);display:flex;align-items:center;justify-content:center;z-index:17;padding:0;transition:transform .12s;-webkit-touch-callout:none;user-select:none}
+#bin{position:fixed;right:16px;bottom:44%;width:56px;height:56px;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow-lg);display:flex;align-items:center;justify-content:center;z-index:17;padding:0;transition:transform .12s;-webkit-touch-callout:none;user-select:none}
 #bin[hidden]{display:none}
 #bin svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linecap:round;stroke-linejoin:round}
 #bin.hot{transform:scale(1.35);background:var(--crit-bg);color:var(--crit);border-color:var(--crit)}
-body.hasbin .toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 
 /* 下のタブ */
 .tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));width:min(320px,calc(100% - 32px));display:flex;gap:4px;padding:5px;background:color-mix(in srgb,var(--surface) 86%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:999px;box-shadow:var(--shadow-lg),inset 0 0 0 1px var(--line);z-index:15}
