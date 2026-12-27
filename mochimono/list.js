@@ -399,10 +399,11 @@
       const l=MochiWear.recent(rows,14);
       if(l.length)h+=group('worn','最近2週間で着た服',l.map(x=>x.r),()=>`<div class="ml-grid">${l.map(x=>itemH(x.r,'worn')).join('')}</div>`);
     }
-    /* 「全て」だけ、一番上に最近追加と最近購入を1列ずつ出す */
+    /* 「全て」だけ、一番上に最近追加と最近購入を出す */
     if(k==='all'&&!past){
-      for(const [v,title,l] of [['recent','最近追加',recentAdded(rows)],['bought','最近購入',recentBought(rows)]]){
-        if(l.length)h+=`<section class="ml-group"><h3 class="ml-head"><span>${title}</span><span class="num">${l.length}</span></h3><div class="ml-grid">${l.slice(0,5).map(r=>itemH(r,v)).join('')}</div>${l.length>5?`<button class="btn small wide" data-mact="order" data-v="${v}">${title}を全部見る(${l.length}点)</button>`:''}</section>`;
+      /* 最近追加は全部出すので、埋もれないように最近購入(5点)を上に置く */
+      for(const [v,title,l,max] of [['bought','最近購入',recentBought(rows),5],['recent','最近追加',recentAdded(rows),Infinity]]){
+        if(l.length)h+=`<section class="ml-group"><h3 class="ml-head"><span>${title}</span><span class="num">${l.length}</span></h3><div class="ml-grid">${l.slice(0,max).map(r=>itemH(r,v)).join('')}</div>${l.length>max?`<button class="btn small wide" data-mact="order" data-v="${v}">${title}を全部見る(${l.length}点)</button>`:''}</section>`;
       }
     }
     /* メイクとスキン・ヘアは、大きな括りの見出しの下に細かい種類を並べる */
