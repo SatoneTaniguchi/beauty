@@ -367,7 +367,7 @@
     if(order&&k!=='want'){
       if(rows.some(r=>r.added===undefined))return h+'<p class="muted">追加日を読み込んでいます…</p>';
       const l=byAdded(rows);
-      return h+(l.length?`<div class="ml-grid">${l.map(r=>itemH(r)).join('')}</div>`:'<p class="muted">直近3ヶ月に追加したものはありません。</p>');
+      return h+(l.length?`<div class="ml-grid">${l.map(r=>itemH(r)).join('')}</div>`:`<p class="muted">${freq||part?`「${esc([freq,part].filter(Boolean).join('・'))}」の中に、`:''}直近3ヶ月に追加したものはありません。</p>`);
     }
     if(k==='clothes'&&!past&&window.MochiWear){
       const l=MochiWear.recent(rows,14);
@@ -571,7 +571,7 @@
     else if(a==='noimg'&&draft){draft.removeImage=true;draft.photo='';draft.imageUrl='';paint()}
     else if(a==='apply'&&r&&draft)apply(r);
     else if(a==='filter'){freq=v;redraw()}
-    else if(a==='order'){order=v;sel=null;redraw();
+    else if(a==='order'){order=v;sel=null;if(v){freq='';part=''}redraw(); /* 並べ替えは、絞り込みを外して全部から出す */
       /* 古い控えには追加日が無いので、読み直す */
       const s=statusOf(cur);if(v&&((data[s]||{}).rows||[]).some(x=>x.added===undefined))load(s,true)}
     else if(a==='pouch'){pouch=!!v;picking=false;sel=null;draft=null;redraw()}
