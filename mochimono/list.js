@@ -279,10 +279,15 @@
   }
   /* 服の置き場所: Notion の「保管場所」の「〇〇の実家」を使う。付いていなければ今の家 */
   const HOMES=['宮崎の実家','福岡の実家'];
-  const isHome=p=>/実家$/.test(p);
-  const homeOf=r=>(r.places||[]).find(isHome)||'';
+  const isHome=p=>/実家|宮崎|福岡/.test(p);
+  const homeName=p=>/宮崎/.test(p)?'宮崎の実家':/福岡/.test(p)?'福岡の実家':p;
+  const homeOf=r=>homeName((r.places||[]).find(isHome)||'');
+  /* 実家にある物は、写真に「宮崎」などの枠を付ける */
+  const framed=(r,h)=>{const v=homeOf(r);return v?`<span class="ml-frame${/福岡/.test(v)?' f':''}">${h}<em>${esc(v.replace(/の?実家$/,'')||'実家')}</em></span>`:h};
+  /* 実家にある物は、種類ごとの一覧とは別に一番下へ */
+  const awayH=rows=>homes().map(v=>{const l=rows.filter(r=>homeOf(r)===v);return l.length?group('home'+v,v,l,()=>grid(l)):''}).join('');
   const clothes=()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===6);
-  const homes=()=>[...new Set([...HOMES,...clothes().map(homeOf).filter(Boolean)])];
+  const homes=()=>[...new Set([...HOMES,...((data['持ち物リスト']||{}).rows||[]).map(homeOf).filter(Boolean)])];
   let loc='', moving=false, dest=HOMES[0];
   function setHome(r,name){
     const before=r.places.slice();
@@ -302,7 +307,7 @@
     let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
     h+=`<p class="wr-sub">どの実家に置いているかを選んで、服をタップしてください。もう一度タップすると今の家に戻ります。</p><div class="fcats multi cattabs">${homes().map(v=>`<button data-mact="dest" data-v="${esc(v)}" aria-pressed="${dest===v}">${esc(v)}</button>`).join('')}</div>`;
     const q2=q.toLowerCase(), found=clothes().filter(r=>!q2||(r.name+' '+brandOf(r)+' '+r.cat).toLowerCase().includes(q2));
-    return h+bySub(found).map(([name,l])=>group('mv'+name,name,l,()=>`<div class="ml-grid">${l.map(r=>`<button class="ml-cell pk${homeOf(r)===dest?' on':''}" data-mact="mv" data-id="${esc(r.id)}" aria-pressed="${homeOf(r)===dest}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span>${homeOf(r)?`<span class="ml-exp">${homeOf(r)===dest?'✓ ':''}${esc(homeOf(r))}</span>`:''}</button>`).join('')}</div>`)).join('');
+    return h+bySub(found).map(([name,l])=>group('mv'+name,name,l,()=>`<div class="ml-grid">${l.map(r=>`<button class="ml-cell pk${homeOf(r)===dest?' on':''}" data-mact="mv" data-id="${esc(r.id)}" aria-pressed="${homeOf(r)===dest}">${framed(r,pic(r))}<span class="ml-name">${esc(itemName(r))}</span>${homeOf(r)?`<span class="ml-exp">${homeOf(r)===dest?'✓ ':''}${esc(homeOf(r))}</span>`:''}</button>`).join('')}</div>`)).join('');
   }
   function pouchView(){
     const all=cosmetics(), mine=all.filter(inPouch);
@@ -358,7 +363,7 @@
     /* 上の「最近着た服」と下の一覧の両方に出る服は、タップした方だけ開く */
     const spot=typeof where==='string'?where:'';
     const on=sel===r.id&&selSpot===spot;
-    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" data-spot="${spot}" aria-expanded="${on}">${pic(r)}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span>${cellDate(r)}${big(r)===6&&homeOf(r)?`<span class="ml-exp">${esc(homeOf(r))}</span>`:''}${spot==='rv'?`<span class="ml-exp">${tasteOf(r)}</span>`:''}</button>`;
+    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" data-spot="${spot}" aria-expanded="${on}">${framed(r,pic(r))}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span>${cellDate(r)}${spot==='rv'?`<span class="ml-exp">${tasteOf(r)}</span>`:''}</button>`;
     if(on&&draft&&draft.id===r.id)return h+editForm(r);
     if(on){
       const link=/^https?:\/\//.test(r.link)?`<a class="nslink" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">商品ページ</a>`:'';
@@ -441,10 +446,12 @@
       if(part)rows=rows.filter(hit);
     }
     if(k==='clothes'&&report&&!past&&window.MochiWear)return h+MochiWear.analysis(rows,{sub:subName,brand:brandOf,name:itemName,thumb:pic,cell:r=>`<button class="ml-cell" data-wact="open" data-id="${esc(r.id)}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span></button>`});
+    const away=past||k==='want'?[]:rows.filter(homeOf), tail=away.length?awayH(away):'';
     if(order&&k!=='want'){
       if(rows.some(r=>r.added===undefined))return h+'<p class="muted">追加日を読み込んでいます…</p>';
-      const l=order==='recent'?everyRecent(k,rows,recentAdded):order==='bought'?everyRecent(k,rows,recentBought):byAdded(rows);
-      return h+(l.length?`<p class="muted">${l.length}点</p><div class="ml-grid">${l.map(r=>itemH(r)).join('')}</div>`:`<p class="muted">${freq||part?`「${esc([freq,part&&partName()].filter(Boolean).join('・'))}」の中に、`:''}直近3ヶ月に${order==='recent'?'追加':'購入'}したものはありません。</p>`);
+      const l=order==='recent'?everyRecent(k,rows,recentAdded):order==='bought'?everyRecent(k,rows,recentBought):byAdded(rows.filter(r=>!away.includes(r)));
+      const t=order==='recent'||order==='bought'?'':tail;
+      return h+(l.length?`<p class="muted">${l.length}点</p><div class="ml-grid">${l.map(r=>itemH(r)).join('')}</div>`:`<p class="muted">${freq||part?`「${esc([freq,part&&partName()].filter(Boolean).join('・'))}」の中に、`:''}直近3ヶ月に${order==='recent'?'追加':'購入'}したものはありません。</p>`)+t;
     }
     if(k==='clothes'&&!past&&window.MochiWear){
       const l=MochiWear.recent(rows,14);
@@ -457,10 +464,11 @@
       }
     }
     /* メイクとスキン・ヘアは、大きな括りの見出しの下に細かい種類を並べる */
-    if(k==='makeup'||k==='skin')return h+grouped(k,rows).map(([g,l])=>group(k+g,g,l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))).join('');
-    if(CATS[k])return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>grid(l))).join('');
+    rows=rows.filter(r=>!away.includes(r));
+    if(k==='makeup'||k==='skin')return h+grouped(k,rows).map(([g,l])=>group(k+g,g,l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))).join('')+tail;
+    if(CATS[k])return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>grid(l))).join('')+tail;
     const m=new Map();rows.forEach(r=>{const b=big(r);if(!m.has(b))m.set(b,[]);m.get(b).push(r)});
-    return h+[...m.keys()].sort().map(b=>{const l=m.get(b);return group(k+b,BIG[b],l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))}).join('');
+    return h+[...m.keys()].sort().map(b=>{const l=m.get(b);return group(k+b,BIG[b],l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))}).join('')+tail;
   }
   /* 仕分け確認: 種類が決められなかった物を並べ、選んでもらう。選ぶとそのカテゴリへ移る */
   function sortView(rows){
@@ -782,6 +790,10 @@
 .ml-cell{display:flex;flex-direction:column;gap:2px;min-width:0;font:inherit;color:var(--ink);background:none;border:0;padding:0;text-align:center}
 .ml-cell.on .ml-pic{outline:2px solid var(--ink)}
 .ml-cell.pk.on .ml-pic{outline:2px solid #3198d2}
+.ml-frame{position:relative;display:block;width:100%;border:2.5px solid #5cb3e4;border-radius:12px;overflow:hidden}
+.ml-frame em{position:absolute;left:0;right:0;bottom:0;background:#5cb3e4;color:#fff;font-style:normal;font-size:9px;font-weight:800;line-height:1.5;text-align:center}
+.ml-frame.f{border-color:#8f9be0}.ml-frame.f em{background:#8f9be0}
+.ml-frame .ml-pic{border-radius:0}
 .ml-pic{width:100%;aspect-ratio:1;border-radius:10px;object-fit:cover;background:var(--sunk);display:flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden}
 .ml-pic .pimg{width:100%;height:100%}
 .ml-pic.lips{display:block;background:#fff}
