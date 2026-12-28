@@ -694,7 +694,7 @@
     if(k==='all'&&!past)h+=seg('shop',[['','一覧'],['place','所在'],['1','買い物']],pv?'place':shop?'1':'');
     if(k==='clothes'&&!past)h+=seg('report',[['','一覧'],['place','所在'],['coord','コーデ'],['try','試着'],['1','分析']],trying?'try':report);
     if(k==='makeup'&&!past)h+=seg('mseg',[['','メイク全部'],['place','所在']],mpv?'place':'');
-    return h+`<div id="ml-body"${hasFreq(k)&&!mpv?' class="ml-mini"':''}>${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
+    return h+`<div id="ml-body"${hasFreq(k)?' class="ml-mini"':''}>${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
   }
   /* 食材タブ用: 持ち物リストの食べものを、置き場所ごとに分ける */
   const FOODSUB=['冷蔵・生鮮','惣菜・作ったもの','冷凍','常備・乾物・レトルト','おやつ・飲み物','調味料'];
@@ -987,7 +987,10 @@
 .ml-head:has(.pl-add){align-items:center}
 .pl-pouch::before{content:'';display:block;height:6px;margin:0 8px 8px;background:repeating-linear-gradient(90deg,#d995aa 0 4px,transparent 4px 7px);border-radius:3px}
 .pl .ml-grid:empty{min-height:34px}
-.ml-mini .ml-grid{grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:6px 5px}
+.ml-mini .ml-grid{grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px 4px}
+.ml-mini .ml-cell .ml-pic .li{width:18px;height:18px}
+.ml-mini .ml-cell span.ml-pic.glyph{font-size:16px}
+.ml-mini .pl .ml-grid{gap:8px 0}
 .ml-mini .ml-cell .ml-name,.ml-mini .ml-cell .ml-brand{font-size:.56rem}
 .pl-field{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0}
 .pl-field select,.pl-field input{flex:1;min-width:120px;min-height:38px;font:inherit;padding:4px 8px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
