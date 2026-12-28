@@ -553,7 +553,7 @@ async function museData(env) {
 
 /* ---------- アプリの通知(Web Push) ----------
    鍵は初回にここで作って KV に置く(手で登録するものはない)。
-   中身の無い通知を送り、アプリ側(sw.js)が /push-msg から文面を読む。毎朝の実行は Cron Trigger「0 23 * * *」(日本の8時) */
+   中身の無い通知を送り、アプリ側(sw.js)が /push-msg から文面を読む。毎朝の実行は GitHub Actions(.github/workflows/mochimono-push.yml)が /push-cron を呼ぶ */
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const enc = t => new TextEncoder().encode(t);
 const PUSH_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
@@ -617,6 +617,13 @@ async function morning(env, now = Date.now()) {
   }
   return lines.length ? pushAll(env, { title: '持ち物チェック', body: lines.join('\n') }) : { sent: 0, nothing: true };
 }
+/* 外から呼ばれても、送るのは日本の8〜21時に1日1回だけ */
+async function daily(env, now = Date.now()) {
+  const jst = new Date(now + 9 * 3600e3), day = jst.toISOString().slice(0, 10);
+  if (!env.IMG || !env.NOTION_SECRET || jst.getUTCHours() < 8 || jst.getUTCHours() >= 21 || (await env.IMG.get('push/last')) === day) return;
+  await env.IMG.put('push/last', day);
+  try { await morning(env, now); } catch (e) { await env.IMG.delete('push/last'); throw e; }
+}
 Object.assign(TOOLS, {
   async 'push-key'(env) {
     if (!env.IMG) return { unset: true };
@@ -640,9 +647,10 @@ Object.assign(TOOLS, {
 
 export default {
   async scheduled(event, env, ctx) {
-    if (env.IMG && env.NOTION_SECRET) ctx.waitUntil(morning(env));
+    ctx.waitUntil(daily(env));
   },
   async fetch(req, env) {
+    if (new URL(req.url).pathname === '/push-cron') { await daily(env); return reply({}); }
     if (req.method === 'GET' && new URL(req.url).pathname === '/push-msg') {
       /* 通知の宛先(端末だけが知っている長いURL)のハッシュが合う時だけ文面を返す */
       const want = new URL(req.url).searchParams.get('e') || '';
