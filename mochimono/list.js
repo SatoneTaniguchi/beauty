@@ -117,6 +117,7 @@
   async function pumpThumbs(){
     if(thumbBusy)return;thumbBusy=true;
     while(thumbQueue.length&&!thumbOff&&token()){
+      if(saving){await new Promise(s=>setTimeout(s,1000));continue}
       const id=thumbQueue.shift(), r=find(id);if(!r)continue;
       try{
         const a=await api('thumb-source',{page_id:id,noLink:!!(imgs[id]&&imgs[id].skip)});
@@ -178,7 +179,7 @@
   function editForm(r){
     const f=(k,label,type,extra='')=>`<div class="field"><label for="ml-e-${k}">${label}</label><input type="${type}" id="ml-e-${k}" data-mf="${k}" value="${esc(draft[k])}" autocomplete="off"${extra}></div>`;
     const preview=draft.photo?'data:image/jpeg;base64,'+draft.photo:draft.imageUrl&&/^https:\/\//.test(draft.imageUrl)?draft.imageUrl:draft.removeImage?'':src(r);
-    return `<div class="ml-panel ml-add">${preview?bigPic(preview):''}
+    return `<div class="ml-panel ml-add ml-detail">${preview?bigPic(preview):''}
       <div class="field"><label for="ml-e-photo">写真を選ぶ(撮る)</label><input type="file" id="ml-e-photo" accept="image/*"></div>
       <button class="btn small" data-mact="ysearch"${draft.searching?' disabled':''}>${draft.searching?'探しています…':'Yahooで探す'}</button>
       ${draft.found?(draft.found.length?`<div class="ml-found">${draft.found.map(u=>`<button data-mact="ypick" data-v="${esc(u)}" aria-pressed="${draft.imageUrl===u}" aria-label="この画像を使う"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`).join('')}</div><a class="ml-credit" href="https://developer.yahoo.co.jp/attribution/" target="_blank" rel="noopener">Web Services by Yahoo! JAPAN</a>`:`<p class="msg">見つかりませんでした。名前やブランドを直して、もう一度探せます。</p>`):''}
@@ -228,7 +229,18 @@
     if(Object.keys(body).length===1){draft=null;paint();return}
     saving=true;note='';paint();
     try{
-      const j=await api('list-edit',body), rows=data[r.status].rows, i=rows.findIndex(x=>x.id===r.id);
+      /* Notion が混み合っている時(429)は、少し待って自動でやり直す */
+      let j;
+      for(let n=0;;n++){
+        try{j=await api('list-edit',body);break}
+        catch(e){
+          if(n>=4||!/429|rate.?limit/i.test(e.message))throw e;
+          note='混み合っているので、自動でやり直しています…';paint();
+          await new Promise(s=>setTimeout(s,[3,6,12,20][n]*1000));
+        }
+      }
+      note='';
+      const rows=data[r.status].rows, i=rows.findIndex(x=>x.id===r.id);
       if(i>=0)rows[i]=j.row;
       if(body.url!==undefined||body.removeImage){delete imgs[r.id];keep(IMG,imgs)}
       keep(CACHE,data);draft=null;
@@ -1092,6 +1104,8 @@
 .pl-tray span{padding:8px 10px;border-radius:99px;background:#e3f4fd;font-size:.7rem;font-weight:700;border:2px solid transparent}
 .pl-tray span.pl-over{background:#8fd0ee;border-color:#3198d2}
 section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px}
+.ml-panel input[type=date],.field input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+.ml-detail input[type=date]{width:150px}
 .pl-field{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0}
 .pl-field select,.pl-field input{flex:1;min-width:120px;min-height:38px;font:inherit;padding:4px 8px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
 .pl{border-radius:14px;padding:8px 6px;overflow:hidden}
