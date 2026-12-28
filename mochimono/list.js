@@ -317,6 +317,17 @@
   /* 保管場所ごとの見た目 */
   const lookOf=p=>/クローゼット|ラック|ハンガー|実家/.test(p)?'closet':/ドレッサー|鏡台/.test(p)?'dresser':/ケース|引き出し|タンス|チェスト|ボックス/.test(p)?'case':/洗面|脱衣|トイレ|シンク|冷蔵|風呂|浴/.test(p)?'tile':/ポーチ|バッグ/.test(p)?'pouch':'shelf';
   let pv=false /* 「全て」の保管場所の画面 */, putting=false, putTo=PLACES[0], unsetOpen=false;
+  /* 所在の中の並び: 大きな分類 → メイクは括りの順、服は上から下の順 → 名前 */
+  const WEARORDER=['アウター','ジャケット','カーディガン','ワンピース','セットアップ','ニット','スウェット','Tシャツ','トップス','インナー','ボトムス','スカート','下着','靴下','靴'];
+  function catKey(r){
+    const b=big(r), s=subName(r);
+    const at=(l,i)=>i<0?l.length:i;
+    let a=0, c=0;
+    if(b===3){a=at(MKORDER,MKORDER.indexOf(MKG[s]||'その他'));c=at(Object.keys(MKG),Object.keys(MKG).indexOf(s))}
+    else if(b===6){a=isSmall(r)?1:0;c=at(WEARORDER,WEARORDER.findIndex(w=>s.includes(w)))}
+    return [b,a,c];
+  }
+  const byCat=rows=>rows.slice().sort((x,y)=>{const a=catKey(x), b=catKey(y);return a[0]-b[0]||a[1]-b[1]||a[2]-b[2]||subName(x).localeCompare(subName(y),'ja')||nameOf(x).localeCompare(nameOf(y),'ja')});
   function placeView(rows,makeup,wear){
     let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
     h+=`<button class="btn small wide${putting?' primary':''}" data-mact="putting">${putting?'入れ終わる':'まとめて場所に入れる'}</button>`;
@@ -337,12 +348,12 @@
     const pno=p=>Object.keys(POUCHES).find(k=>POUCHES[k]===p);
     let h='';
     h+=[...m.keys()].sort((a,b)=>at(a)-at(b)).map(p=>{const l=m.get(p), look=lookOf(p);
-      return `<section class="ml-group"><h3 class="ml-head"><span>${esc(pno(p)?'ポーチ'+MARK[pno(p)]:p)}</span><span class="num">${l.length}</span>${makeup&&pno(p)?`<button class="btn small pl-add" data-mact="fill" data-v="${pno(p)}">+ 入れる</button>`:''}</h3><div class="pl pl-${look}">${look==='dresser'?'<i class="pl-mirror" aria-hidden="true"></i>':''}<div class="ml-grid">${l.length?smallLast(l.slice().sort((a,b)=>String(a.cat).localeCompare(String(b.cat),'ja'))).map(r=>itemH(r,key+'pl:'+p)).join(''):''}</div></div></section>`}).join('');
+      return `<section class="ml-group"><h3 class="ml-head"><span>${esc(pno(p)?'ポーチ'+MARK[pno(p)]:p)}</span><span class="num">${l.length}</span>${makeup&&pno(p)?`<button class="btn small pl-add" data-mact="fill" data-v="${pno(p)}">+ 入れる</button>`:''}</h3><div class="pl pl-${look}">${look==='dresser'?'<i class="pl-mirror" aria-hidden="true"></i>':''}<div class="ml-grid">${l.length?byCat(l).map(r=>itemH(r,key+'pl:'+p)).join(''):''}</div></div></section>`}).join('');
     return {h,unset};
     };
     const main=furniture(wear?rows.filter(r=>!isSmall(r)):rows,'');
     const extra=wear?furniture(rows.filter(isSmall),'s:'):{h:'',unset:[]};
-    const unset=smallLast([...main.unset,...extra.unset]);
+    const unset=byCat([...main.unset,...extra.unset]);
     h+=main.h+(extra.h?`<h3 class="zone-h"><span>小物</span></h3>${extra.h}`:'');
     if(unset.length)h+=`<button class="btn small wide" data-mact="unset" aria-expanded="${unsetOpen}">場所がまだの物 ${unset.length}点 ${unsetOpen?'を閉じる':'を見る'}</button>`+(unsetOpen?`<div class="ml-grid">${unset.map(r=>itemH(r,'pl:')).join('')}</div>`:'');
     return h;
@@ -998,6 +1009,26 @@
 .ml-mini .ml-cell .ml-name,.ml-mini .ml-cell .ml-brand{font-size:.56rem}
 .ml-rep{font-size:.5rem;font-weight:800;color:var(--pop-ink);line-height:1.3}
 .pl .ml-rep{display:none}
+.ml-detail{gap:5px!important;padding:8px!important;font-size:.72rem}
+.ml-detail *{min-width:0}
+.ml-detail .btn{min-height:30px!important;height:auto;padding:4px 14px!important;font-size:.72rem!important;border-radius:99px;width:auto!important;align-self:flex-start}
+.ml-detail .two .btn{align-self:center}
+.ml-detail label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
+.ml-detail input,.ml-detail select,.ml-detail textarea{font-size:13px!important;min-height:32px;padding:4px 8px;border-radius:9px;box-sizing:border-box;width:100%;max-width:100%}
+.ml-detail input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:150px;height:30px!important;min-height:30px!important;margin:0}
+.ml-detail input[type=file],.ml-detail input[type=checkbox],.ml-detail input[type=radio]{width:auto}
+.ml-detail textarea{min-height:34px}
+.ml-detail .fcats{gap:4px;margin:0}
+.ml-detail .fcats button{min-height:28px;padding:2px 9px;font-size:.68rem}
+.ml-detail .lbl{font-size:.64rem;margin:2px 0 0}
+.ml-detail .stepper{gap:6px}
+.ml-detail .stepper button{width:28px;height:28px;min-width:28px;min-height:28px;font-size:.9rem}
+.ml-detail .ml-full{font-size:.8rem}
+.ml-detail .ml-thumb,.ml-detail .ml-thumb img{width:56px;height:56px}
+.ml-detail .nslink{font-size:.68rem;min-height:0;padding:4px 10px}
+.ml-detail .wr-box{margin:2px 0;padding:6px}
+.ml-detail .wr-row input{width:auto}
+.ml-detail .wr-row input[type=number]{width:5em}
 .pl-field{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0}
 .pl-field select,.pl-field input{flex:1;min-width:120px;min-height:38px;font:inherit;padding:4px 8px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
 .pl{border-radius:14px;padding:8px 6px;overflow:hidden}
