@@ -54,14 +54,33 @@
           const key=String(row['アプリID']||'');if(!key.startsWith('wear:'))continue;
           let v={};try{v=JSON.parse(row['メモ']||'{}')}catch(e){}
           const m=String(row.url||'').match(/([0-9a-f]{32})(?:\?|$)/i);
-          out[key.slice(5)]={page:m?m[1]:'',base:Math.max(0,Number(v.base)||0),dates:Array.isArray(v.dates)?v.dates.filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)):[],color:HEX[v.color]?v.color:''};
+          out[key.slice(5)]={page:m?m[1]:'',base:Math.max(0,Number(v.base)||0),dates:Array.isArray(v.dates)?v.dates.filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)):[],color:HEX[v.color]?v.color:'',season:SEASONS.includes(v.season)?v.season:''};
         }
       if(!pending){recs=out;loadedAt=Date.now()}
     }catch(e){error=e.message}
     loading=false;redraw();
   }
 
-  const rec=r=>(recs&&recs[pid(r.id)])||{page:'',base:0,dates:[],color:''};
+  const rec=r=>(recs&&recs[pid(r.id)])||{page:'',base:0,dates:[],color:'',season:''};
+  /* 季節: 手で選んだもの → 無ければ名前と種類から。春夏は10〜3月、秋冬は4〜9月に服選びから隠す */
+  const SEASONS=['春夏','秋冬','通年'];
+  function autoSeason(r){
+    const n=(r.name||'')+' '+(r.cat||'');
+    if(/半袖|ノースリーブ|タンクトップ|サマー|リネン|サンダル|水着|シアー|冷感|麦わら|かごバッグ|ハーフパンツ|ショートパンツ|ショーパン/.test(n))return '春夏';
+    if(/裏起毛|裏ボア|裏フリース|ボア|ファー(?!ス)|中綿|ダウン|(?<!ペチ)コート(?!ン)|ニット|セーター|マフラー|手袋|ブーツ|ヒートテック|フリース|もこもこ|ウール|カシミヤ|ムートン|ベロア|コーデュロイ|ツイード|発熱/.test(n))return '秋冬';
+    return '通年';
+  }
+  const seasonOf=r=>rec(r).season||autoSeason(r);
+  const off=r=>{const m=new Date().getMonth()+1, warm=m>=4&&m<=9;return seasonOf(r)===(warm?'秋冬':'春夏')};
+  let showOff=false;
+  /* 服を選ぶ一覧用。選択中の服は季節外れでも残す */
+  function inSeason(rows,chosen){
+    setTimeout(()=>load(),0);
+    const hidden=rows.filter(r=>off(r)&&!chosen.has(r.id));
+    if(!hidden.length)return {list:rows,toggle:''};
+    return {list:showOff?rows:rows.filter(r=>!hidden.includes(r)),
+      toggle:`<button class="btn small wide" data-wact="season" aria-pressed="${showOff}">${showOff?'シーズンオフの服を隠す':`シーズンオフの服 ${hidden.length}点を隠しています(タップで表示)`}</button>`};
+  }
   const total=r=>rec(r).base+rec(r).dates.length;
   function colorOf(r){
     if(rec(r).color)return rec(r).color;
@@ -75,7 +94,7 @@
     change(next);recs[key]=next;pending++;error='';redraw();
     chain[key]=(chain[key]||Promise.resolve()).then(async()=>{
       const now=recs[key];
-      const props={'名前':('着用:'+(r.name||'')).slice(0,200),'アプリID':'wear:'+key,'メモ':JSON.stringify({base:now.base,dates:now.dates,color:now.color})};
+      const props={'名前':('着用:'+(r.name||'')).slice(0,200),'アプリID':'wear:'+key,'メモ':JSON.stringify({base:now.base,dates:now.dates,color:now.color,season:now.season})};
       try{
         if(now.page)await api('notion-update-page',{page_id:now.page,properties:props});
         else{
@@ -102,7 +121,7 @@
       <p class="wr-sub">購入金額 ${r.price!=null?yen(r.price):'未入力(「画像・内容を編集」で入れる)'}${last?' ・ 最後に着た日 '+esc(last.replace(/-/g,'/')):''}</p>
       <div class="two"><button class="btn small primary" data-wact="wear" data-id="${esc(r.id)}">今日着た</button><button class="btn small" data-wact="undo" data-id="${esc(r.id)}"${n?'':' disabled'}>1回取り消す</button></div>
       <div class="wr-row"><label>ほかの日に着た <input type="date" class="wr-date" data-wdate="${esc(r.id)}" max="${t}"></label></div>
-      <div class="wr-row"><label>色 <select data-wcolor="${esc(r.id)}"><option value="">${!x.color&&colorOf(r)?'自動: '+esc(colorOf(r)):'未設定'}</option>${COLORS.map(c=>`<option${x.color===c[0]?' selected':''}>${c[0]}</option>`).join('')}</select></label></div></div>`;
+      <div class="wr-row"><label>色 <select data-wcolor="${esc(r.id)}"><option value="">${!x.color&&colorOf(r)?'自動: '+esc(colorOf(r)):'未設定'}</option>${COLORS.map(c=>`<option${x.color===c[0]?' selected':''}>${c[0]}</option>`).join('')}</select></label><label>季節 <select data-wseason="${esc(r.id)}"><option value="">自動: ${autoSeason(r)}</option>${SEASONS.map(v=>`<option${x.season===v?' selected':''}>${v}</option>`).join('')}</select></label></div></div>`;
   }
 
   /* 分析画面。h は一覧側の部品 {name, sub, thumb} */
@@ -214,13 +233,14 @@
       });
       const lastWorn=r=>rec(r).dates.slice().sort().pop()||'';
       const bar=chips(rows,h.sub);
-      const pool=rows.filter(match).sort((a,b)=>lastWorn(b).localeCompare(lastWorn(a))||order(a)-order(b));
+      const season=inSeason(rows.filter(match),edit.ids);
+      const pool=season.list.sort((a,b)=>lastWorn(b).localeCompare(lastWorn(a))||order(a)-order(b));
       return `${err}<div class="co-top"><button class="btn small" data-wact="co-back">← カレンダー</button><label>日付 <input type="date" id="ml-co-date" value="${edit.date}" max="${now}"></label></div>
         <div class="co-board">${chosen.length?chosen.map(r=>`<button data-wact="co-pick" data-id="${esc(r.id)}" aria-label="${esc(h.name(r))}を外す">${h.thumb(r)}<span>${esc(h.name(r))}</span></button>`).join(''):'<p class="muted">下から服を選んでください。</p>'}</div>
         <button class="btn primary wide" data-wact="co-save">${jpDay(edit.date)}のコーデを保存</button>
         ${recent.length?`<h3 class="zone-h"><span>最近着た組み合わせ</span></h3><div class="co-recent">${recent.map(x=>`<button data-wact="co-use" data-v="${x.d}"><small>${jpDay(x.d)}</small><span class="co-strip">${strip(x.list)}</span></button>`).join('')}</div>`:''}
         <h3 class="zone-h"><span>服を選ぶ</span><span class="num">${chosen.length}点選択中</span></h3>
-        ${bar}
+        ${bar}${season.toggle}
         <div class="ml-grid">${pool.map(r=>`<button class="ml-cell co-cell${edit.ids.has(r.id)?' on':''}" data-wact="co-pick" data-id="${esc(r.id)}" aria-pressed="${edit.ids.has(r.id)}">${h.thumb(r)}<span class="ml-name">${esc(h.name(r))}</span></button>`).join('')}</div>`;
     }
     const bar=chips(all,h.sub);
@@ -270,6 +290,7 @@
       const el=e.target.closest&&e.target.closest('[data-wact]');if(!el)return;
       const a=el.dataset.wact, r=el.dataset.id&&o.find(el.dataset.id);
       if(a.startsWith('co-')){coordAct(a,el);return}
+      if(a==='season'){showOff=!showOff;redraw();return}
       if(a==='wear'&&r)save(r,x=>x.dates.push(today()));
       else if(a==='undo'&&r)save(r,x=>{if(x.dates.length){x.dates.sort();x.dates.pop()}else x.base=Math.max(0,x.base-1)});
       else if(a==='group'){group=el.dataset.v;redraw()}
@@ -283,7 +304,8 @@
       const d=e.target.dataset||{};
       if(e.target.id==='ml-co-date'){const v=e.target.value;if(edit&&v&&v<=today()&&lastView){openDay(v,byDay(lastView.rows.concat(lastView.h.past)));redraw()}return}
       if(d.wdate){const r=o.find(d.wdate),v=e.target.value;if(r&&v&&v<=today())save(r,x=>{if(!x.dates.includes(v))x.dates.push(v)});return}
-      if(d.wcolor){const r=o.find(d.wcolor);if(r)save(r,x=>x.color=e.target.value)}
+      if(d.wseason){const r=o.find(d.wseason);if(r)save(r,x=>x.season=e.target.value)}
+      else if(d.wcolor){const r=o.find(d.wcolor);if(r)save(r,x=>x.color=e.target.value)}
       else if(d.wtotal){const r=o.find(d.wtotal),n=Math.max(0,Math.min(9999,Math.round(Number(e.target.value))||0));if(r)save(r,x=>{x.dates.sort();if(n<x.dates.length)x.dates=x.dates.slice(x.dates.length-n);x.base=n-x.dates.length})}
     });
   }
@@ -353,5 +375,5 @@
 .wr-brand.on{font-weight:800}
 .wr-head{font-size:10px;font-weight:700}`;
   document.head.appendChild(style);
-  window.MochiWear={init,detail,analysis,coord,openToday,chips,match,recent};
+  window.MochiWear={inSeason,init,detail,analysis,coord,openToday,chips,match,recent};
 })();
