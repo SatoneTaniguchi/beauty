@@ -375,5 +375,5 @@
 .wr-brand.on{font-weight:800}
 .wr-head{font-size:10px;font-weight:700}`;
   document.head.appendChild(style);
-  window.MochiWear={inSeason,init,detail,analysis,coord,openToday,chips,match,recent};
+  window.MochiWear={picked:()=>group.replace(/^s:/,''),clear:()=>{group=''},inSeason,init,detail,analysis,coord,openToday,chips,match,recent};
 })();

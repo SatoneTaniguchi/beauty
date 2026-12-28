@@ -315,7 +315,7 @@
   /* 保管場所ごとの見た目 */
   const lookOf=p=>/クローゼット|ラック|ハンガー|実家/.test(p)?'closet':/ドレッサー|鏡台/.test(p)?'dresser':/ケース|引き出し|タンス|チェスト|ボックス/.test(p)?'case':/洗面|脱衣|トイレ|シンク|冷蔵|風呂|浴/.test(p)?'tile':/ポーチ|バッグ/.test(p)?'pouch':'shelf';
   let pv=false /* 「全て」の保管場所の画面 */, putting=false, putTo=PLACES[0], unsetOpen=false;
-  function placeView(rows){
+  function placeView(rows,makeup){
     let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
     h+=`<button class="btn small wide${putting?' primary':''}" data-mact="putting">${putting?'入れ終わる':'まとめて場所に入れる'}</button>`;
     if(putting){
@@ -327,15 +327,19 @@
     }
     const m=new Map(), unset=[];
     rows.forEach(r=>{const ps=placesOf(r);if(!ps.length)unset.push(r);ps.forEach(p=>{if(!m.has(p))m.set(p,[]);m.get(p).push(r)})});
-    const order_=allPlaces(), at=p=>{const i=order_.indexOf(p);return i<0?999:i};
+    const tags=Object.values(POUCHES);
+    /* メイクは、ドレッサー → ポーチ①② → その他。空でも出して、そこから入れられる */
+    if(makeup){if(!m.has('ドレッサー'))m.set('ドレッサー',[]);tags.forEach(t=>m.set(t,cosmetics().filter(r=>(r.places||[]).includes(t))))}
+    const order_=makeup?['ドレッサー',...tags,...allPlaces()]:allPlaces(), at=p=>{const i=order_.indexOf(p);return i<0?999:i};
+    const pno=p=>Object.keys(POUCHES).find(k=>POUCHES[k]===p);
     h+=[...m.keys()].sort((a,b)=>at(a)-at(b)).map(p=>{const l=m.get(p), look=lookOf(p);
-      return `<section class="ml-group"><h3 class="ml-head"><span>${esc(p)}</span><span class="num">${l.length}</span></h3><div class="pl pl-${look}">${look==='dresser'?'<i class="pl-mirror" aria-hidden="true"></i>':''}<div class="ml-grid">${l.length?l.slice().sort((a,b)=>String(a.cat).localeCompare(String(b.cat),'ja')).map(r=>itemH(r,'pl:'+p)).join(''):''}</div></div></section>`}).join('');
+      return `<section class="ml-group"><h3 class="ml-head"><span>${esc(pno(p)?'ポーチ'+MARK[pno(p)]:p)}</span><span class="num">${l.length}</span>${makeup&&pno(p)?`<button class="btn small pl-add" data-mact="fill" data-v="${pno(p)}">+ 入れる</button>`:''}</h3><div class="pl pl-${look}">${look==='dresser'?'<i class="pl-mirror" aria-hidden="true"></i>':''}<div class="ml-grid">${l.length?l.slice().sort((a,b)=>String(a.cat).localeCompare(String(b.cat),'ja')).map(r=>itemH(r,'pl:'+p)).join(''):''}</div></div></section>`}).join('');
     if(unset.length)h+=`<button class="btn small wide" data-mact="unset" aria-expanded="${unsetOpen}">場所がまだの物 ${unset.length}点 ${unsetOpen?'を閉じる':'を見る'}</button>`+(unsetOpen?`<div class="ml-grid">${unset.map(r=>itemH(r,'pl:')).join('')}</div>`:'');
     return h;
   }
   function homeChips(){
     const all=clothes(), n=v=>all.filter(r=>homeOf(r)===v).length;
-    return `<div class="fcats multi cattabs">${[['','どこでも',all.length],['here','今の家',n('')],...homes().map(h=>[h,h,n(h)])].map(([v,l,c])=>`<button data-mact="loc" data-v="${esc(v)}" aria-pressed="${!moving&&loc===v}">${esc(l)} ${c}</button>`).join('')}<button data-mact="moving" aria-pressed="${moving}">${moving?'✓ 選び終わる':'まとめて移す'}</button><button data-mact="trying" aria-pressed="${trying}">${trying?'✓ 着てみるを終わる':'AIで着てみる'}</button></div>`;
+    return `<div class="fcats multi cattabs">${[['','どこでも',all.length],['here','今の家',n('')],...homes().map(h=>[h,h,n(h)])].map(([v,l,c])=>`<button data-mact="loc" data-v="${esc(v)}" aria-pressed="${!moving&&loc===v}">${esc(l)} ${c}</button>`).join('')}</div>`;
   }
   function moveView(){
     let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
@@ -443,7 +447,7 @@
   function pouchView(){
     const all=cosmetics(), n=pouch, mine=all.filter(r=>inPouch(r,n));
     let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
-    h+=`<button class="btn ${picking?'primary':''} wide" data-mact="picking">${picking?'選び終わる':'ポーチ'+MARK[n]+'に入れる物を選ぶ'}</button>`;
+    h+=`<button class="btn primary wide" data-mact="picking">選び終わる</button>`;
     if(picking){
       const q2=q.toLowerCase();
       const found=all.filter(r=>!q2||(r.name+' '+brandOf(r)+' '+r.cat).toLowerCase().includes(q2));
@@ -505,19 +509,26 @@
       /* 小さい画像の横に、ブランド・名前・評価を並べる */
       h+=`<div class="ml-panel ml-detail">${corner(r)}<div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
       h+=expH(r);
-      if([3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=`<span class="lbl">外出用ポーチ</span><div class="fcats multi">${Object.keys(POUCHES).map(n=>`<button data-mact="pk" data-id="${esc(r.id)}" data-v="${n}" aria-pressed="${inPouch(r,n)}">${inPouch(r,n)?'✓ ':''}ポーチ${MARK[n]}</button>`).join('')}</div>`;
       if(window.MochiShelf&&[3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=MochiShelf.detail(r,subName(r));
-      if(big(r)!==1&&r.status==='持ち物リスト')h+=placeField(r);
       if(window.MochiWear&&big(r)===6&&r.status==='持ち物リスト')h+=MochiWear.detail(r);
       if(rate)h+=rate.slice(rate.indexOf('<textarea')).replace('rows="2"','rows="1"');
+      if(r.status==='捨てた')h+=`<button class="btn primary" data-mact="repeat" data-id="${esc(r.id)}"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3"/><path d="M4 12V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v3a3 3 0 0 1-3 3H4"/></svg> リピート(持ち物に戻す)</button>`;
+      else if(r.status!=='持ち物リスト')h+=`<button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button>`;
       h+=extH(r);
+      if(r.ingredients&&ingH(r))h+=`<div class="ml-ing">${ingH(r)}</div>`;
+      h+=`<button class="btn small wide" data-mact="more" data-id="${esc(r.id)}" aria-expanded="${more===r.id}">${more===r.id?'閉じる ▲':'変更する ▼'}</button>`;
+      if(more===r.id){
+      if(!r.ingredients&&ingH(r))h+=`<div class="ml-ing">${ingH(r)}</div>`;
+      if(big(r)!==1&&r.status==='持ち物リスト')h+=placeField(r);
+      if([3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=`<span class="lbl">外出用ポーチ</span><div class="fcats multi">${Object.keys(POUCHES).map(n=>`<button data-mact="pk" data-id="${esc(r.id)}" data-v="${n}" aria-pressed="${inPouch(r,n)}">${inPouch(r,n)?'✓ ':''}ポーチ${MARK[n]}</button>`).join('')}</div>`;
       if(r.status==='持ち物リスト'){
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
         <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>`;
-      }else if(r.status==='捨てた')h+=`<button class="btn primary" data-mact="repeat" data-id="${esc(r.id)}"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3"/><path d="M4 12V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v3a3 3 0 0 1-3 3H4"/></svg> リピート(持ち物に戻す)</button>`;
-      else h+=`<button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button>`;
+      }
       h+=`<button class="btn small" data-mact="edit" data-id="${esc(r.id)}">画像・内容を編集</button>`;
-      h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div>${ingH(r)?`<div class="ml-ing">${ingH(r)}</div>`:''}</div>`;
+      h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div>`;
+      }
+      h+='</div>';
     }
     return h;
   }
@@ -540,7 +551,7 @@
   /* 成分のまとめと棚卸しの案内は、一覧がすぐ見えるように下に置く */
   function foot(k){
     const s=statusOf(k);
-    if(past||!data[s]||(k==='makeup'&&pouch))return '';
+    if(past||!data[s]||(k==='makeup'&&(mpv||pouch))||(k==='all'&&pv))return '';
     let h='';
     if(k==='makeup'&&window.MochiCosme)h+=MochiCosme.common(data[s].rows.filter(r=>[3,4,5].includes(big(r))));
     if(window.MochiShelf&&(k==='makeup'||k==='skin'||(k==='all'&&!shop)))h+=MochiShelf.banner(rowsFor(k).filter(r=>[3,4,5].includes(big(r))),{sub:subName,name:itemName,thumb:pic});
@@ -553,19 +564,20 @@
     if(note)h+=`<p class="msg bad">${esc(note)}</p>`;
     if(errors[s])h+=`<p class="msg bad">読み込めませんでした: ${esc(errors[s])}</p><button class="btn small" data-mact="reload">もう一度</button>`;
     if(!data[s])return h+(loading[s]?'<p class="muted">Notionから読み込み中…</p>':'');
-    if(k==='makeup'&&pouch&&!past)return h+pouchView();
+    if(k==='makeup'&&!past&&pouch&&picking)return h+pouchView();
+    if(k==='makeup'&&!past&&mpv)return h+placeView(rows,true);
     if(!past&&((k==='all'&&pv)||(k==='clothes'&&report==='place')))return h+placeView(rows);
     if(k==='all'&&shop&&!past&&window.MochiBuy){
       setTimeout(()=>load('捨てた'),0);
       const items=['持ち物リスト','捨てた'].flatMap(x=>((data[x]||{}).rows||[]));
       return h+MochiBuy.view({items,name:itemName,brand:brandOf,thumb:pic});
     }
-    if(hasFreq(k))h+=`<label class="ml-dd">${freq||'使用頻度'}<select data-msel="freq" aria-label="使用頻度">${['',...FREQS,'未設定'].map(f=>`<option value="${f}"${freq===f?' selected':''}>${f||'すべて'}</option>`).join('')}</select></label>`;
+    let ctl='';
+    if(hasFreq(k))ctl+=`<label class="ml-dd">${freq||'使用頻度'}<select data-msel="freq" aria-label="使用頻度">${['',...FREQS,'未設定'].map(f=>`<option value="${f}"${freq===f?' selected':''}>${f||'すべて'}</option>`).join('')}</select></label>`;
     if(k==='sort'&&!past)return h+sortView(rows);
-    if(!rows.length)return h+'<p class="muted">ありません。</p>';
     if(k==='clothes'&&report==='coord'&&!past&&window.MochiWear)return h+MochiWear.coord(clothesOf('持ち物リスト'),{sub:subName,name:itemName,thumb:pic,past:clothesOf('捨てた')});
     if(k==='clothes'&&window.MochiWear){
-      h+=MochiWear.chips(rows,subName);rows=rows.filter(MochiWear.match);
+      ctl+=MochiWear.chips(rows,subName);rows=rows.filter(MochiWear.match);
     }else if(k!=='clothes'){
       /* 大きな括り(g:…)でも、細かい種類(番号/名前)でも絞れる。並びは分類の番号順 */
       const key=r=>big(r)+'/'+subName(r), tree=new Map();
@@ -574,9 +586,16 @@
       if(part&&!rows.some(hit))part='';
       const opt=(v,t)=>`<option value="${esc(v)}"${part===v?' selected':''}>${esc(t)}</option>`;
       const body_=[...tree].map(([g,m])=>g?`<optgroup label="${esc(g)}">${opt('g:'+g,g+'ぜんぶ')}${[...m].map(([v,t])=>opt(v,t)).join('')}</optgroup>`:[...m].map(([v,t])=>opt(v,t)).join('')).join('');
-      h+=`<label class="ml-dd">${esc(part?partName():'カテゴリ')}<select data-msel="part" aria-label="カテゴリ">${opt('','すべて')}${body_}</select></label>`;
+      ctl+=`<label class="ml-dd">${esc(part?partName():'カテゴリ')}<select data-msel="part" aria-label="カテゴリ">${opt('','すべて')}${body_}</select></label>`;
       if(part)rows=rows.filter(hit);
     }
+    if(k==='clothes'&&report&&!past)h+=ctl;
+    else{
+      if(k!=='want')ctl+=`<label class="ml-dd">${order?ORDERS.find(x=>x[0]===order)[1]:'並び順'}<select data-msel="order" aria-label="並び順">${ORDERS.filter(([v])=>v!=='recent'||k==='all').map(([v,l])=>`<option value="${v}"${order===v?' selected':''}>${v?l:'標準'}</option>`).join('')}</select></label>`;
+      if(k==='clothes'&&!past)ctl+=homeChips();
+      h+=filterBar(k,ctl);
+    }
+    if(!rows.length)return h+'<p class="muted">ありません。</p>';
     if(k==='clothes'&&report&&!past&&window.MochiWear)return h+MochiWear.analysis(rows,{sub:subName,brand:brandOf,name:itemName,thumb:pic,cell:r=>`<button class="ml-cell" data-wact="open" data-id="${esc(r.id)}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span></button>`});
     const away=past||k==='want'?[]:rows.filter(homeOf), tail=away.length?awayH(away):'';
     if(order&&k!=='want'){
@@ -637,8 +656,15 @@
       ${canBuy()&&statusOf(cur)==='持ち物リスト'?`<div class="field"><label for="ml-bought">購入日</label><input type="date" id="ml-bought" value="${todayStr()}"></div>`:''}
       <div class="two"><button class="btn" data-mact="add">やめる</button><button class="btn primary" data-mact="save">追加する</button></div></div>`;
   }
+  const seg=(act,opts,on)=>`<div class="fcats multi cattabs">${opts.map(([v,l])=>`<button data-mact="${act}" data-v="${v}" aria-pressed="${on===v}">${l}</button>`).join('')}</div>`;
+  /* 絞り込みと並び順は、押した時だけ出す。選んでいる内容はボタンに出して、× で外せる */
+  let fopen=false, mpv=false, more='';
+  function filterBar(k,ctl){
+    const on=[order?ORDERS.find(x=>x[0]===order)[1]:'',part?partName():'',freq,loc?(loc==='here'?'今の家':loc):'',k==='clothes'&&window.MochiWear?MochiWear.picked():''].filter(Boolean);
+    return `<div class="ml-fbar"><button class="btn small" data-mact="fopen" aria-expanded="${fopen}">絞り込み・並び順${on.length?'：'+esc(on.join('・')):''} ${fopen?'▲':'▼'}</button>${on.length?'<button class="btn small" data-mact="fclear" aria-label="絞り込みを外す">×</button>':''}</div>`+(fopen?`<div class="ml-fpanel">${ctl}</div>`:'');
+  }
   function view(k){
-    if(k!==cur){cur=k;loc='';moving=false;trying=false;putting=false;unsetOpen=false;if(order==='recent')order='';part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
+    if(k!==cur){cur=k;loc='';moving=false;trying=false;putting=false;unsetOpen=false;fopen=false;more='';if(order==='recent')order='';part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
     const s=statusOf(k);
     setTimeout(()=>{load(s);watch()},0);
     if(!token())return `<div class="card"><h2>Notionとつなぎます</h2><input type="password" id="ml-token" class="ml-q" placeholder="合言葉" autocomplete="off" aria-label="合言葉"><button class="btn primary" data-mact="token">つなぐ</button></div>`;
@@ -646,11 +672,9 @@
     let h=`<div class="head2"><h2>${title} <span class="num">${data[s]?rowsFor(k).length:'…'}</span> 点</h2>${k==='want'?'<button class="btn primary small" data-mact="add">+ 追加</button>':past?'<button class="btn small" data-mact="past">← 戻る</button>':'<div class="hbtns"><button class="btn small" data-mact="past"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg> 過去</button><button class="btn primary small" data-mact="add">+ 追加</button></div>'}</div>`;
     if(adding)h+=addForm();
     h+=`<input type="search" id="ml-q" class="ml-q" placeholder="名前・場所で検索" value="${esc(q)}" autocomplete="off">`;
-    if(k==='all'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['place','保管場所'],['1','買い物']].map(([v,l])=>`<button data-mact="shop" data-v="${v}" aria-pressed="${v===(pv?'place':shop?'1':'')}">${l}</button>`).join('')}</div>`;
-    if(k==='clothes'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['place','保管場所'],['coord','コーデ'],['1','分析']].map(([v,l])=>`<button data-mact="report" data-v="${v}" aria-pressed="${report===v}">${l}</button>`).join('')}</div>`;
-    if(k!=='want'&&k!=='sort'&&!(k==='makeup'&&pouch&&!past)&&!(k==='clothes'&&report&&!past)&&!(k==='all'&&(shop||pv)&&!past))h+=`<div class="fcats multi cattabs">${ORDERS.filter(([v])=>v!=='recent'||k==='all').map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
-    if(k==='makeup'&&!past)h+=`<div class="fcats multi cattabs">${[['','メイク全部'],...Object.keys(POUCHES).map(n=>[n,'外出用ポーチ'+MARK[n]+(data[s]?' '+cosmetics().filter(r=>inPouch(r,n)).length:'')])].map(([v,l])=>`<button data-mact="pouch" data-v="${v}" aria-pressed="${pouch===v}">${l}</button>`).join('')}</div>`;
-    if(k==='clothes'&&!past&&!report)h+=homeChips();
+    if(k==='all'&&!past)h+=seg('shop',[['','一覧'],['place','所在'],['1','買い物']],pv?'place':shop?'1':'');
+    if(k==='clothes'&&!past)h+=seg('report',[['','一覧'],['place','所在'],['coord','コーデ'],['try','試着'],['1','分析']],trying?'try':report);
+    if(k==='makeup'&&!past)h+=seg('mseg',[['','メイク全部'],['place','所在']],mpv?'place':'');
     return h+`<div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
   }
   /* 食材タブ用: 持ち物リストの食べものを、置き場所ごとに分ける */
@@ -794,7 +818,7 @@
   }
 
   /* Cloudflare の控え用: 一覧を渡す/空の端末に戻す */
-  window.MochiList={screen:()=>({report,shop,pv,pouch,order}),setScreen:v=>{report=String(v.report||'');shop=!!v.shop;pv=!!v.pv;pouch=v.pouch===true?'1':POUCHES[v.pouch]?String(v.pouch):'';order=v.order==='recent'?'':String(v.order||'')},binTap:id=>{const r=find(id);if(r)drop(r)},sortCount:()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===9).length,view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
+  window.MochiList={screen:()=>({report,shop,pv,mpv,order}),setScreen:v=>{report=String(v.report||'');shop=!!v.shop;pv=!!v.pv;mpv=!!(v.mpv||v.pouch);order=v.order==='recent'?'':String(v.order||'')},binTap:id=>{const r=find(id);if(r)drop(r)},sortCount:()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===9).length,view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
 
   const find=id=>{for(const s in data){const r=data[s].rows.find(x=>x.id===id);if(r)return r}return null};
   async function update(r,change){
@@ -852,14 +876,19 @@
     else if(a==='mv'&&r)setHome(r,homeOf(r)===dest?'':dest);
     else if(a==='home'&&r)setHome(r,v||'');
     else if(a==='pouch'){pouch=v||'';picking=false;sel=null;draft=null;redraw()}
-    else if(a==='picking'){picking=!picking;sel=null;paint()}
+    else if(a==='picking'){picking=!picking;if(!picking)pouch='';sel=null;paint()}
     else if(a==='pk'&&r){const n=v||pouch||'1';setPouch(r,n,!inPouch(r,n))}
     else if(a==='part'){part=v;sel=null;draft=null;paint()}
-    else if(a==='report'){report=v;if(v==='coord')load('捨てた');sel=null;draft=null;redraw()}
+    else if(a==='report'){trying=v==='try';report=trying?'':v;if(trying)loadBody();if(v==='coord')load('捨てた');moving=false;putting=false;if(v){order='';loc=''}sel=null;draft=null;redraw()}
     else if(a==='putting'){putting=!putting;sel=null;draft=null;paint()}
     else if(a==='put'&&r){if(putTo)setPlace(r,placeOf(r)===putTo?'':putTo);else window.MochiToast&&MochiToast('先に入れる場所を選んでください。')}
     else if(a==='unset'){unsetOpen=!unsetOpen;sel=null;paint()}
-    else if(a==='shop'){pv=v==='place';shop=v==='1';putting=false;sel=null;draft=null;redraw()}
+    else if(a==='fopen'){fopen=!fopen;paint()}
+    else if(a==='fclear'){order='';part='';freq='';loc='';if(window.MochiWear)MochiWear.clear();sel=null;draft=null;redraw()}
+    else if(a==='more'&&r){more=more===r.id?'':r.id;draft=null;paint()}
+    else if(a==='mseg'){mpv=v==='place';pouch='';picking=false;putting=false;freq='';part='';sel=null;draft=null;redraw()}
+    else if(a==='fill'){pouch=v;picking=true;sel=null;paint()}
+    else if(a==='shop'){pv=v==='place';if(pv){part='';loc=''}shop=v==='1';putting=false;sel=null;draft=null;redraw()}
     else if(a==='freq'&&r)update(r,{freq:r.freq===v?'':v});
     else if(a==='qty'&&r)update(r,{qty:Math.max(1,(r.qty==null?1:r.qty)+Number(v))});
     else if(a==='status'&&r){if(v==='捨てた'&&!window.confirm(`「${nameOf(r)}」を${big(r)===1?'レビュー':'過去フォルダ'}に移しますか?`))return;update(r,{status:v})}
@@ -883,7 +912,7 @@
       redraw();
     }
   });
-  document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.msel;if(!k)return;sel=null;draft=null;if(k==='freq'){freq=e.target.value;redraw()}else{part=e.target.value;paint()}});
+  document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.msel;if(!k)return;sel=null;draft=null;if(k==='order'){order=e.target.value;if(order){freq='';part=''}redraw();const s_=statusOf(cur);if(order&&((data[s_]||{}).rows||[]).some(x=>x.added===undefined))load(s_,true);return}if(k==='freq'){freq=e.target.value;redraw()}else{part=e.target.value;paint()}});
   document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.mbig;if(!id)return;
     const t=document.getElementById(id);const one=(PICK.find(x=>x[0]===e.target.value)||[0,[]])[1], v=one.length===1?one[0][1]:'';
     t.innerHTML=smallOpts(e.target.value,v,'細かい枠を選ぶ');if(id==='ml-e-kind'&&draft)draft.kind=v});
@@ -929,6 +958,15 @@
 .ml-head{display:flex;justify-content:space-between;margin:12px 2px 6px;font-size:.8rem;font-weight:900;color:var(--ink)}
 .ml-group .zone-h{font-size:.75rem;margin:8px 2px 4px}
 .ml-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px 6px;grid-auto-flow:row dense}
+.ml-fbar{display:flex;gap:6px;margin:4px 0}
+.ml-fbar .btn:first-child{flex:1;text-align:left}
+.ml-fpanel{display:flex;flex-wrap:wrap;gap:6px;padding:8px;border:1.5px solid var(--line);border-radius:12px;margin-bottom:6px}
+.ml-fpanel .fcats{width:100%;margin:0}
+.pl-add{margin-left:8px}
+.ml-head:has(.pl-add) .num{margin-left:auto}
+.ml-head:has(.pl-add){align-items:center}
+.pl-pouch::before{content:'';display:block;height:6px;margin:0 8px 8px;background:repeating-linear-gradient(90deg,#d995aa 0 4px,transparent 4px 7px);border-radius:3px}
+.pl .ml-grid:empty{min-height:34px}
 .pl-field{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0}
 .pl-field select,.pl-field input{flex:1;min-width:120px;min-height:38px;font:inherit;padding:4px 8px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
 .pl{border-radius:14px;padding:8px 6px;overflow:hidden}
