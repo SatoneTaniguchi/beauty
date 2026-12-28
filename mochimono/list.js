@@ -1024,6 +1024,8 @@
   });
   /* Notion の画像の URL は1時間で切れるので、読めなければ読み直す */
   const retried=new Set();
+  /* ホーム画面のアプリは開いたまま戻ってくるので、その時も読み直す(Muse などが外から足した物が出るように) */
+  document.addEventListener('visibilitychange',()=>{const st=statusOf(cur),c=data[st];if(!document.hidden&&document.getElementById('ml-body')&&!draft&&c&&Date.now()-c.t>30e3)load(st,true)});
   document.addEventListener('error',e=>{const id=e.target&&e.target.dataset&&e.target.dataset.mcover;if(id&&!retried.has(id)){retried.add(id);load(statusOf(cur),true)}},true);
   /* 期限切れなどで読めない画像は、取り直す */
   document.addEventListener('error',e=>{const id=e.target&&e.target.dataset&&e.target.dataset.mbroken;if(id){imgs[id]={u:'',t:Date.now()};keep(IMG,imgs);paint()}},true);
