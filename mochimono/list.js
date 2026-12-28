@@ -304,7 +304,7 @@
   }
   function homeChips(){
     const all=clothes(), n=v=>all.filter(r=>homeOf(r)===v).length;
-    return `<div class="fcats multi cattabs">${[['','どこでも',all.length],['here','今の家',n('')],...homes().map(h=>[h,h,n(h)])].map(([v,l,c])=>`<button data-mact="loc" data-v="${esc(v)}" aria-pressed="${!moving&&loc===v}">${esc(l)} ${c}</button>`).join('')}<button data-mact="moving" aria-pressed="${moving}">${moving?'✓ 選び終わる':'まとめて移す'}</button></div>`;
+    return `<div class="fcats multi cattabs">${[['','どこでも',all.length],['here','今の家',n('')],...homes().map(h=>[h,h,n(h)])].map(([v,l,c])=>`<button data-mact="loc" data-v="${esc(v)}" aria-pressed="${!moving&&loc===v}">${esc(l)} ${c}</button>`).join('')}<button data-mact="moving" aria-pressed="${moving}">${moving?'✓ 選び終わる':'まとめて移す'}</button><button data-mact="trying" aria-pressed="${trying}">${trying?'✓ 着てみるを終わる':'AIで着てみる'}</button></div>`;
   }
   function moveView(){
     let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
@@ -312,6 +312,59 @@
     const q2=q.toLowerCase(), found=clothes().filter(r=>!q2||(r.name+' '+brandOf(r)+' '+r.cat).toLowerCase().includes(q2));
     return h+bySub(found).map(([name,l])=>group('mv'+name,name,l,()=>`<div class="ml-grid">${l.map(r=>`<button class="ml-cell pk${homeOf(r)===dest?' on':''}" data-mact="mv" data-id="${esc(r.id)}" aria-pressed="${homeOf(r)===dest}">${framed(r,pic(r))}<span class="ml-name">${esc(itemName(r))}</span>${homeOf(r)?`<span class="ml-exp">${homeOf(r)===dest?'✓ ':''}${esc(homeOf(r))}</span>`:''}</button>`).join('')}</div>`)).join('');
   }
+  /* AIで着てみる: 選んだ服を1枚の画像にして、共有メニューから Gemini などへ渡す。
+     自分の写真は端末にもサーバーにも保存せず、渡す時にだけ使う */
+  let trying=false, mine=null, outfit=null, outfitMsg='', outfitSeq=0;
+  const picked=new Set(), srcCache={};
+  const loadImg=(src,cors)=>new Promise((ok,ng)=>{const i=new Image();if(cors){i.crossOrigin='anonymous';i.referrerPolicy='no-referrer'}i.onload=()=>ok(i);i.onerror=ng;i.src=src});
+  function srcOf(r){
+    return srcCache[r.id]||(srcCache[r.id]=(async()=>{
+      try{const j=await api('thumb-source',{page_id:r.id});if(j.data)return await loadImg(`data:${j.type};base64,${j.data}`)}catch(e){}
+      const u=r.cover||(imgs[r.id]&&imgs[r.id].u);
+      if(u){try{return await loadImg(u+(u.includes('?')?'&':'?')+'fit=1',true)}catch(e){}}
+      delete srcCache[r.id];return null;
+    })());
+  }
+  async function compose(){
+    const seq=++outfitSeq, list=[...picked].map(find).filter(Boolean);
+    outfit=null;outfitMsg=list.length?'画像を用意しています…':'';redraw();
+    if(!list.length)return;
+    const got=await Promise.all(list.map(srcOf));
+    if(seq!==outfitSeq)return;
+    const ok=got.filter(Boolean), miss=list.filter((r,i)=>!got[i]).map(itemName);
+    if(!ok.length){outfitMsg='画像を取り出せませんでした。下の服の写真をスクリーンショットして渡してください。';redraw();return}
+    const W=1024, cols=ok.length>2?2:1, cellW=W/cols, cellH=cols===2?640:800, rows=Math.ceil(ok.length/cols);
+    const c=document.createElement('canvas');c.width=W;c.height=cellH*rows;
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+    ok.forEach((im,i)=>{const w=im.naturalWidth,h=im.naturalHeight,k=Math.min((cellW-24)/w,(cellH-24)/h);
+      g.drawImage(im,(i%cols)*cellW+(cellW-w*k)/2,Math.floor(i/cols)*cellH+(cellH-h*k)/2,w*k,h*k)});
+    const blob=await new Promise(res=>c.toBlob(res,'image/jpeg',0.9));
+    if(seq!==outfitSeq||!blob)return;
+    outfit={file:new File([blob],'outfit.jpg',{type:'image/jpeg'}),url:URL.createObjectURL(blob)};
+    outfitMsg=miss.length?`画像を取り出せなかった服: ${miss.join('、')}`:'';redraw();
+  }
+  const tryText=()=>mine?'1枚目の写真の人に、2枚目の画像の服を着せた全身の画像を作ってください。服の色・柄・ロゴ・形は変えないでください。顔と体型はそのままにしてください。'
+    :'この画像の服を全部着たモデルの全身の画像を作ってください。服の色・柄・ロゴ・形は変えないでください。';
+  function shareOutfit(){
+    if(!outfit)return;
+    try{navigator.clipboard.writeText(tryText()).catch(()=>{})}catch(e){}
+    const files=mine?[mine,outfit.file]:[outfit.file];
+    if(!(navigator.canShare&&navigator.canShare({files}))){window.MochiToast&&MochiToast('共有できない端末です。画像を長押しして保存してください。');return}
+    navigator.share({files}).catch(e=>{if(e&&e.name!=='AbortError')window.MochiToast&&MochiToast('渡せませんでした: '+e.message)});
+  }
+  function tryView(){
+    let h=`<p class="wr-sub">着たい服をタップ → 「Geminiなどに渡す」→ 開いた先で貼り付けて送信します(依頼文は自動でコピーされます)。</p>
+    <div class="ml-panel ml-try">
+      <label class="btn small">${mine?'✓ 自分の写真を選び直す':'自分の写真を選ぶ(任意・保存しません)'}<input type="file" accept="image/*" id="ml-mine" hidden></label>
+      ${outfit?`<img class="ml-tryimg" src="${outfit.url}" alt="選んだ服">`:''}
+      ${outfitMsg?`<p class="muted">${esc(outfitMsg)}</p>`:''}
+      <button class="btn primary" data-mact="share"${outfit?'':' disabled'}>Geminiなどに渡す</button>
+      <button class="btn small" data-mact="tcopy">依頼文だけコピー</button>
+    </div>`;
+    const q2=q.toLowerCase(), found=clothes().filter(r=>!q2||(r.name+' '+brandOf(r)+' '+r.cat).toLowerCase().includes(q2));
+    return h+bySub(found).map(([name,l])=>group('tr'+name,name,l,()=>`<div class="ml-grid">${l.map(r=>`<button class="ml-cell pk${picked.has(r.id)?' on':''}" data-mact="tp" data-id="${esc(r.id)}" aria-pressed="${picked.has(r.id)}">${pic(r)}<span class="ml-name">${picked.has(r.id)?'✓ ':''}${esc(itemName(r))}</span></button>`).join('')}</div>`)).join('');
+  }
+  document.addEventListener('change',e=>{if(e.target.id==='ml-mine'){mine=e.target.files[0]||null;redraw()}});
   function pouchView(){
     const all=cosmetics(), mine=all.filter(inPouch);
     let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
@@ -418,7 +471,7 @@
     if(window.MochiShelf&&(k==='makeup'||k==='skin'||(k==='all'&&!shop)))h+=MochiShelf.banner(rowsFor(k).filter(r=>[3,4,5].includes(big(r))),{sub:subName,name:itemName,thumb:pic});
     return h;
   }
-  const body=k=>k==='clothes'&&moving&&!past&&!report?moveView():list_(k)+foot(k);
+  const body=k=>k==='clothes'&&trying&&!past&&!report?tryView():k==='clothes'&&moving&&!past&&!report?moveView():list_(k)+foot(k);
   function list_(k){
     const s=statusOf(k); let rows=rowsFor(k);
     let h='';
@@ -509,7 +562,7 @@
       <div class="two"><button class="btn" data-mact="add">やめる</button><button class="btn primary" data-mact="save">追加する</button></div></div>`;
   }
   function view(k){
-    if(k!==cur){cur=k;loc='';moving=false;if(order==='recent')order='';part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
+    if(k!==cur){cur=k;loc='';moving=false;trying=false;if(order==='recent')order='';part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
     const s=statusOf(k);
     setTimeout(()=>{load(s);watch()},0);
     if(!token())return `<div class="card"><h2>Notionとつなぎます</h2><input type="password" id="ml-token" class="ml-q" placeholder="合言葉" autocomplete="off" aria-label="合言葉"><button class="btn primary" data-mact="token">つなぐ</button></div>`;
@@ -713,8 +766,12 @@
     else if(a==='order'){order=v;sel=null;if(v){freq='';part=''}redraw(); /* 並べ替えは、絞り込みを外して全部から出す */
       /* 古い控えには追加日が無いので、読み直す */
       const s=statusOf(cur);if(v&&((data[s]||{}).rows||[]).some(x=>x.added===undefined))load(s,true)}
-    else if(a==='loc'){loc=v;moving=false;sel=null;draft=null;redraw()}
-    else if(a==='moving'){moving=!moving;loc='';sel=null;draft=null;redraw()}
+    else if(a==='loc'){loc=v;moving=false;trying=false;sel=null;draft=null;redraw()}
+    else if(a==='trying'){trying=!trying;moving=false;loc='';sel=null;draft=null;redraw()}
+    else if(a==='tp'&&r){if(picked.has(r.id))picked.delete(r.id);else if(picked.size>=4){window.MochiToast&&MochiToast('一度に選べるのは4点までです。');return}else picked.add(r.id);compose()}
+    else if(a==='share')shareOutfit();
+    else if(a==='tcopy'){navigator.clipboard.writeText(tryText()).then(()=>window.MochiToast&&MochiToast('依頼文をコピーしました。'),()=>window.MochiToast&&MochiToast('コピーできませんでした。'))}
+    else if(a==='moving'){trying=false;moving=!moving;loc='';sel=null;draft=null;redraw()}
     else if(a==='dest'){dest=v;redraw()}
     else if(a==='mv'&&r)setHome(r,homeOf(r)===dest?'':dest);
     else if(a==='home'&&r)setHome(r,v||'');
@@ -845,6 +902,9 @@
 .ml-thumb{flex:none;width:84px;height:84px;padding:0;border:0;border-radius:12px;background:#fff;overflow:hidden}
 .ml-thumb img{width:100%;height:100%;object-fit:contain}
 .ml-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left;overflow-wrap:anywhere}
+.ml-try{display:grid;gap:8px;justify-items:stretch}
+.ml-try .btn{justify-content:center;text-align:center}
+.ml-tryimg{display:block;max-width:100%;max-height:300px;margin:0 auto;border-radius:12px;border:1.5px solid var(--line)}
 .ml-detail{gap:6px;position:relative}
 .ml-corner{position:absolute;top:6px;right:6px;display:flex;gap:4px;z-index:1}
 .ml-corner button{width:32px;height:32px;display:grid;place-items:center;padding:0;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);color:var(--ink-2)}
