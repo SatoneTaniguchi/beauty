@@ -551,8 +551,105 @@ async function museData(env) {
   return out;
 }
 
+/* ---------- アプリの通知(Web Push) ----------
+   鍵は初回にここで作って KV に置く(手で登録するものはない)。
+   中身の無い通知を送り、アプリ側(sw.js)が /push-msg から文面を読む。毎朝の実行は Cron Trigger「0 23 * * *」(日本の8時) */
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const enc = t => new TextEncoder().encode(t);
+const PUSH_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
+const kvJson = async (env, key, other) => { const t = await env.IMG.get(key); try { return t ? JSON.parse(t) : other; } catch (e) { return other; } };
+async function vapid(env) {
+  let v = await kvJson(env, 'push/vapid', null);
+  if (v) return v;
+  const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  v = { jwk: await crypto.subtle.exportKey('jwk', k.privateKey), pub: b64u(await crypto.subtle.exportKey('raw', k.publicKey)) };
+  await env.IMG.put('push/vapid', JSON.stringify(v));
+  return v;
+}
+async function pushAll(env, msg) {
+  const subs = await kvJson(env, 'push/subs', []);
+  if (!subs.length) return { sent: 0 };
+  await env.IMG.put('push/msg', JSON.stringify(msg));
+  const v = await vapid(env);
+  const key = await crypto.subtle.importKey('jwk', v.jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const keep = [], errors = [];
+  let sent = 0;
+  for (const endpoint of subs) {
+    const head = b64u(enc(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+    const body = b64u(enc(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: ORIGIN })));
+    const sig = b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc(head + '.' + body)));
+    const r = await fetch(endpoint, { method: 'POST', headers: { Authorization: `vapid t=${head}.${body}.${sig}, k=${v.pub}`, TTL: '86400', Urgency: 'normal' } });
+    if (r.status !== 404 && r.status !== 410) keep.push(endpoint);
+    if (r.ok) sent++; else errors.push(r.status);
+  }
+  if (keep.length !== subs.length) await env.IMG.put('push/subs', JSON.stringify(keep));
+  return { sent, errors };
+}
+/* 棚卸しの目安(アプリの shelf.js と同じ考え方。開けてからの月数の2倍) */
+const NOEXP = /道具|グッズ|日用品|ブラシ|パフ|スポンジ|カーラー|ミラー|鏡|ドライヤー|ケース|コットン|タオル|クリップ|ローラー/;
+const MONTHS = [[/マスカラ(?!.*下地)|まつ毛|まつげ|ライナー/, 3], [/ペンシル|アイブロウ|眉|アイシャドウ|パレット|チーク|ハイライト|パウダー|ネイル/, 12], [/香水|コロン|ヘアカラー|ヘアスプレー/, 36], [/シャンプー|トリートメント|ヘア|ボディ|ハンド|石鹸/, 12], [/./, 6]];
+const addMonths = (s, n) => { const [y, m, d] = s.slice(0, 10).split('-').map(Number), t = new Date(Date.UTC(y, m - 1 + n, 1)); t.setUTCDate(Math.min(d, new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate())); return t.toISOString().slice(0, 10); };
+const names = list => list.slice(0, 3).map(n => n.slice(0, 18)).join('、') + (list.length > 3 ? ` ほか${list.length - 3}点` : '');
+async function morning(env, now = Date.now()) {
+  const jst = new Date(now + 9 * 3600e3), day = jst.toISOString().slice(0, 10), monday = jst.getUTCDay() === 1;
+  const ahead = new Date(jst.getTime() + 3 * 864e5).toISOString().slice(0, 10), past = new Date(jst.getTime() - 7 * 864e5).toISOString().slice(0, 10);
+  let rows = [], start_cursor;
+  for (let i = 0; i < 30; i++) {
+    const j = await notion(env, 'POST', `/data_sources/${LIST}/query`, { page_size: 100, start_cursor, filter: { property: 'ステータス', status: { equals: '持ち物リスト' } } });
+    rows = rows.concat(j.results.map(listRow));
+    if (!j.has_more) break;
+    start_cursor = j.next_cursor;
+  }
+  rows = rows.filter(r => !r.places.includes('削除'));
+  const big = r => parseInt(r.cat, 10) || 9, soon = d => d && d.slice(0, 10) <= ahead && d.slice(0, 10) >= past;
+  const snap = await kvJson(env, 's/app', null);
+  const foods = ((snap && snap.state && snap.state.foods) || []).filter(f => f && !f.noexp && soon(f.exp)).map(f => String(f.name));
+  const expiring = [...new Set([...foods, ...rows.filter(r => soon(r.exp)).map(r => r.name)])];
+  const lines = [];
+  if (expiring.length) lines.push('期限が近い: ' + names(expiring));
+  const added = rows.filter(r => r.created && now - Date.parse(r.created) < 864e5);
+  if (added.length) lines.push(`昨日から追加 ${added.length}点`);
+  if (monday) {
+    const sort = rows.filter(r => big(r) === 9).length;
+    if (sort) lines.push(`仕分け確認 ${sort}点`);
+    const old = rows.filter(r => (big(r) === 3 || big(r) === 4) && !r.exp && r.bought && !NOEXP.test(r.name) && addMonths(r.added, MONTHS.find(x => x[0].test(r.name))[1] * 2) <= day);
+    if (old.length) lines.push(`棚卸し ${old.length}点: ` + names(old.map(r => r.name)));
+  }
+  return lines.length ? pushAll(env, { title: '持ち物チェック', body: lines.join('\n') }) : { sent: 0, nothing: true };
+}
+Object.assign(TOOLS, {
+  async 'push-key'(env) {
+    if (!env.IMG) return { unset: true };
+    return { key: (await vapid(env)).pub };
+  },
+  async 'push-subscribe'(env, { endpoint, remove }) {
+    if (!env.IMG) return { unset: true };
+    let u;
+    try { u = new URL(endpoint); } catch (e) { throw fail(400, '通知の宛先が不正です'); }
+    if (u.protocol !== 'https:' || !PUSH_HOSTS.test(u.hostname) || endpoint.length > 1000) throw fail(400, '通知の宛先が不正です');
+    const subs = (await kvJson(env, 'push/subs', [])).filter(x => x !== endpoint);
+    if (!remove) subs.push(endpoint);
+    await env.IMG.put('push/subs', JSON.stringify(subs.slice(-5)));
+    return {};
+  },
+  async 'push-test'(env) {
+    if (!env.IMG) return { unset: true };
+    return pushAll(env, { title: '持ち物チェック', body: '通知が届きました。毎朝8時ごろ、お知らせがある日に届きます。' });
+  },
+});
+
 export default {
+  async scheduled(event, env, ctx) {
+    if (env.IMG && env.NOTION_SECRET) ctx.waitUntil(morning(env));
+  },
   async fetch(req, env) {
+    if (req.method === 'GET' && new URL(req.url).pathname === '/push-msg') {
+      /* 通知の宛先(端末だけが知っている長いURL)のハッシュが合う時だけ文面を返す */
+      const want = new URL(req.url).searchParams.get('e') || '';
+      let ok = false;
+      if (env.IMG) for (const x of await kvJson(env, 'push/subs', [])) if (hex(await crypto.subtle.digest('SHA-256', enc(x))) === want) ok = true;
+      return ok ? reply(await kvJson(env, 'push/msg', {})) : reply({ error: 'not found' }, 404);
+    }
     const img = req.method === 'GET' && new URL(req.url).pathname.match(/^\/img\/([0-9a-f]{32})\.([0-9a-f]{24})$/);
     if (img) {
       if (!env.IMG || !env.APP_TOKEN || img[2] !== await sign(env, img[1])) return new Response('not found', { status: 404 });
