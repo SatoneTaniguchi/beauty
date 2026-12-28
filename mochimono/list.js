@@ -519,7 +519,7 @@
     /* 上の「最近着た服」と下の一覧の両方に出る服は、タップした方だけ開く */
     const spot=typeof where==='string'?where:'';
     const on=sel===r.id&&selSpot===spot;
-    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" data-spot="${spot}" aria-expanded="${on}">${framed(r,pic(r))}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span>${window.MochiWear&&MochiWear.rep(r)?'<span class="ml-rep">リピあり</span>':''}${cellDate(r)}${spot==='rv'?`<span class="ml-exp">${tasteOf(r)}</span>`:''}</button>`;
+    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" data-spot="${spot}" aria-expanded="${on}">${framed(r,pic(r))}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span>${window.MochiWear&&MochiWear.rep(r)?`<span class="ml-rep">${MochiWear.repN(r)?'リピ×'+MochiWear.repN(r):'リピあり'}</span>`:''}${cellDate(r)}${spot==='rv'?`<span class="ml-exp">${tasteOf(r)}</span>`:''}</button>`;
     if(on&&draft&&draft.id===r.id)return h+editForm(r);
     if(on){
       const link=/^https?:\/\//.test(r.link)?`<a class="nslink" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">商品ページ</a>`:'';
@@ -930,7 +930,7 @@
     else if(a==='discard'&&r)remove([r]);
     else if(a==='rate'&&r)update(r,{rating:r.rating===Number(v)?0:Number(v)});
     else if(a==='past'){past=!past;sel=null;draft=null;adding=false;note='';redraw()}
-    else if(a==='repeat'&&r)update(r,Object.assign({status:'持ち物リスト',qty:1},r.bought!==undefined?{bought:todayStr()}:{}));
+    else if(a==='repeat'&&r&&(window.MochiWear&&MochiWear.repeated(r),true))update(r,Object.assign({status:'持ち物リスト',qty:1},r.bought!==undefined?{bought:todayStr()}:{}));
     else if(a==='reload'){imgs={};keep(IMG,imgs);load(statusOf(cur),true);redraw()}
     else if(a==='add'){adding=!adding;redraw()}
     else if(a==='token'){const i=document.getElementById('ml-token'),t=((i&&i.value)||'').trim();if(t){try{localStorage.setItem('mochimono-token',t)}catch(x){}if(window.mochiNsStart)window.mochiNsStart();redraw()}}
@@ -1007,6 +1007,8 @@
 .ml-mini .ml-cell span.ml-pic.glyph{font-size:16px}
 .ml-mini .pl .ml-grid{gap:8px 0}
 .ml-mini .ml-cell .ml-name,.ml-mini .ml-cell .ml-brand{font-size:.56rem}
+.ml-reprow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ml-reprow .lbl{margin:0}
 .ml-rep{font-size:.5rem;font-weight:800;color:var(--pop-ink);line-height:1.3}
 .pl .ml-rep{display:none}
 .ml-detail{gap:5px!important;padding:8px!important;font-size:.72rem}
