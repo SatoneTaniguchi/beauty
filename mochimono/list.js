@@ -265,14 +265,15 @@
   /* 追加した日と期限(賞味期限・使用期限) */
   let part=''; /* カテゴリの絞り込み(服以外) */
   /* 外出用ポーチ: Notion の「保管場所」の「持ち運びメイクポーチ」を使う(使用頻度とは別) */
-  const POUCH='持ち運びメイクポーチ';
-  let pouch=false, picking=false;
-  const inPouch=r=>(r.places||[]).includes(POUCH);
+  /* ①は今までの「持ち運びメイクポーチ」。②は別の印を付ける */
+  const POUCHES={'1':'持ち運びメイクポーチ','2':'持ち運びメイクポーチ②'}, MARK={'1':'①','2':'②'};
+  let pouch='', picking=false;
+  const inPouch=(r,n)=>(r.places||[]).includes(POUCHES[n]);
   const cosmetics=()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>[3,4,5].includes(big(r)));
   const pouchChain={};
-  function setPouch(r,on){
+  function setPouch(r,n,on){
     const before=r.places.slice();
-    r.places=on?[...before.filter(p=>p!==POUCH),POUCH]:before.filter(p=>p!==POUCH);
+    r.places=on?[...before.filter(p=>p!==POUCHES[n]),POUCHES[n]]:before.filter(p=>p!==POUCHES[n]);
     note='';keep(CACHE,data);redraw();
     const places=r.places.slice();
     pouchChain[r.id]=(pouchChain[r.id]||Promise.resolve()).then(async()=>{
@@ -440,17 +441,17 @@
   document.addEventListener('change',e=>{if(e.target.id==='ml-mine'){mine=e.target.files[0]||null;compose()}
     const k=e.target.dataset&&e.target.dataset.size;if(k){body_[k]=Number(e.target.value)>0?Number(e.target.value):'';saveBody();compose()}});
   function pouchView(){
-    const all=cosmetics(), mine=all.filter(inPouch);
+    const all=cosmetics(), n=pouch, mine=all.filter(r=>inPouch(r,n));
     let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
-    h+=`<button class="btn ${picking?'primary':''} wide" data-mact="picking">${picking?'選び終わる':'ポーチに入れる物を選ぶ'}</button>`;
+    h+=`<button class="btn ${picking?'primary':''} wide" data-mact="picking">${picking?'選び終わる':'ポーチ'+MARK[n]+'に入れる物を選ぶ'}</button>`;
     if(picking){
       const q2=q.toLowerCase();
       const found=all.filter(r=>!q2||(r.name+' '+brandOf(r)+' '+r.cat).toLowerCase().includes(q2));
-      h+=`<p class="wr-sub">タップで出し入れします(${mine.length}点)。</p>`+bySub(found).map(([name,l])=>group('pk'+name,name,l,()=>`<div class="ml-grid">${l.map(r=>`<button class="ml-cell pk${inPouch(r)?' on':''}" data-mact="pk" data-id="${esc(r.id)}" aria-pressed="${inPouch(r)}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span>${inPouch(r)?'<span class="ml-exp">✓ ポーチ</span>':''}</button>`).join('')}</div>`)).join('');
+      h+=`<p class="wr-sub">タップでポーチ${MARK[n]}に出し入れします(${mine.length}点)。</p>`+bySub(found).map(([name,l])=>group('pk'+name,name,l,()=>`<div class="ml-grid">${l.map(r=>`<button class="ml-cell pk${inPouch(r,n)?' on':''}" data-mact="pk" data-id="${esc(r.id)}" aria-pressed="${inPouch(r,n)}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span>${inPouch(r,n)?'<span class="ml-exp">✓ ポーチ${MARK[n]}</span>':''}</button>`).join('')}</div>`)).join('');
       return h;
     }
-    if(!mine.length)return h+'<p class="muted">ポーチはまだ空です。</p>';
-    return h+bySub(mine).map(([name,l])=>group('po'+name,name,l,()=>grid(l))).join('');
+    if(!mine.length)return h+'<p class="muted">このポーチはまだ空です。</p>';
+    return h+bySub(mine).map(([name,l])=>group('po'+n+name,name,l,()=>grid(l))).join('');
   }
   let report=''; /* 服タブの表示: '' 一覧 / 'coord' コーデ / '1' 分析 */
   const clothesOf=s=>((data[s]||{}).rows||[]).filter(r=>big(r)===6);
@@ -504,7 +505,7 @@
       /* 小さい画像の横に、ブランド・名前・評価を並べる */
       h+=`<div class="ml-panel ml-detail">${corner(r)}<div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
       h+=expH(r);
-      if([3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=`<button class="btn small wide" data-mact="pk" data-id="${esc(r.id)}" aria-pressed="${inPouch(r)}">${inPouch(r)?'✓ 外出用ポーチに入っています(タップで出す)':'外出用ポーチに入れる'}</button>`;
+      if([3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=`<span class="lbl">外出用ポーチ</span><div class="fcats multi">${Object.keys(POUCHES).map(n=>`<button data-mact="pk" data-id="${esc(r.id)}" data-v="${n}" aria-pressed="${inPouch(r,n)}">${inPouch(r,n)?'✓ ':''}ポーチ${MARK[n]}</button>`).join('')}</div>`;
       if(window.MochiShelf&&[3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=MochiShelf.detail(r,subName(r));
       if(big(r)!==1&&r.status==='持ち物リスト')h+=placeField(r);
       if(window.MochiWear&&big(r)===6&&r.status==='持ち物リスト')h+=MochiWear.detail(r);
@@ -648,7 +649,7 @@
     if(k==='all'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['place','保管場所'],['1','買い物']].map(([v,l])=>`<button data-mact="shop" data-v="${v}" aria-pressed="${v===(pv?'place':shop?'1':'')}">${l}</button>`).join('')}</div>`;
     if(k==='clothes'&&!past)h+=`<div class="fcats multi cattabs">${[['','一覧'],['place','保管場所'],['coord','コーデ'],['1','分析']].map(([v,l])=>`<button data-mact="report" data-v="${v}" aria-pressed="${report===v}">${l}</button>`).join('')}</div>`;
     if(k!=='want'&&k!=='sort'&&!(k==='makeup'&&pouch&&!past)&&!(k==='clothes'&&report&&!past)&&!(k==='all'&&(shop||pv)&&!past))h+=`<div class="fcats multi cattabs">${ORDERS.filter(([v])=>v!=='recent'||k==='all').map(([v,l])=>`<button data-mact="order" data-v="${v}" aria-pressed="${order===v}">${l}</button>`).join('')}</div>`;
-    if(k==='makeup'&&!past)h+=`<div class="fcats multi cattabs">${[['','メイク全部'],['1','外出用ポーチ'+(data[s]?' '+cosmetics().filter(inPouch).length:'')]].map(([v,l])=>`<button data-mact="pouch" data-v="${v}" aria-pressed="${pouch===!!v}">${l}</button>`).join('')}</div>`;
+    if(k==='makeup'&&!past)h+=`<div class="fcats multi cattabs">${[['','メイク全部'],...Object.keys(POUCHES).map(n=>[n,'外出用ポーチ'+MARK[n]+(data[s]?' '+cosmetics().filter(r=>inPouch(r,n)).length:'')])].map(([v,l])=>`<button data-mact="pouch" data-v="${v}" aria-pressed="${pouch===v}">${l}</button>`).join('')}</div>`;
     if(k==='clothes'&&!past&&!report)h+=homeChips();
     return h+`<div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
   }
@@ -793,7 +794,7 @@
   }
 
   /* Cloudflare の控え用: 一覧を渡す/空の端末に戻す */
-  window.MochiList={screen:()=>({report,shop,pv,pouch,order}),setScreen:v=>{report=String(v.report||'');shop=!!v.shop;pv=!!v.pv;pouch=!!v.pouch;order=v.order==='recent'?'':String(v.order||'')},binTap:id=>{const r=find(id);if(r)drop(r)},sortCount:()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===9).length,view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
+  window.MochiList={screen:()=>({report,shop,pv,pouch,order}),setScreen:v=>{report=String(v.report||'');shop=!!v.shop;pv=!!v.pv;pouch=v.pouch===true?'1':POUCHES[v.pouch]?String(v.pouch):'';order=v.order==='recent'?'':String(v.order||'')},binTap:id=>{const r=find(id);if(r)drop(r)},sortCount:()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===9).length,view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
 
   const find=id=>{for(const s in data){const r=data[s].rows.find(x=>x.id===id);if(r)return r}return null};
   async function update(r,change){
@@ -850,9 +851,9 @@
     else if(a==='dest'){dest=v;redraw()}
     else if(a==='mv'&&r)setHome(r,homeOf(r)===dest?'':dest);
     else if(a==='home'&&r)setHome(r,v||'');
-    else if(a==='pouch'){pouch=!!v;picking=false;sel=null;draft=null;redraw()}
+    else if(a==='pouch'){pouch=v||'';picking=false;sel=null;draft=null;redraw()}
     else if(a==='picking'){picking=!picking;sel=null;paint()}
-    else if(a==='pk'&&r)setPouch(r,!inPouch(r));
+    else if(a==='pk'&&r){const n=v||pouch||'1';setPouch(r,n,!inPouch(r,n))}
     else if(a==='part'){part=v;sel=null;draft=null;paint()}
     else if(a==='report'){report=v;if(v==='coord')load('捨てた');sel=null;draft=null;redraw()}
     else if(a==='putting'){putting=!putting;sel=null;draft=null;paint()}
