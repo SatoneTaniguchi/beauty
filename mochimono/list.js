@@ -660,8 +660,9 @@
   /* 絞り込みと並び順は、押した時だけ出す。選んでいる内容はボタンに出して、× で外せる */
   let fopen=false, mpv=false, more='';
   function filterBar(k,ctl){
-    const on=[order?ORDERS.find(x=>x[0]===order)[1]:'',part?partName():'',freq,loc?(loc==='here'?'今の家':loc):'',k==='clothes'&&window.MochiWear?MochiWear.picked():''].filter(Boolean);
-    return `<div class="ml-fbar"><button class="btn small" data-mact="fopen" aria-expanded="${fopen}">絞り込み・並び順${on.length?'：'+esc(on.join('・')):''} ${fopen?'▲':'▼'}</button>${on.length?'<button class="btn small" data-mact="fclear" aria-label="絞り込みを外す">×</button>':''}</div>`+(fopen?`<div class="ml-fpanel">${ctl}</div>`:'');
+    const bought=order==='bought';
+    const on=[order&&!bought?ORDERS.find(x=>x[0]===order)[1]:'',part?partName():'',freq,loc?(loc==='here'?'今の家':loc):'',k==='clothes'&&window.MochiWear?MochiWear.picked():''].filter(Boolean);
+    return `<div class="ml-fbar"><button class="btn small" data-mact="fopen" aria-expanded="${fopen}">絞り込み・並び順${on.length?'：'+esc(on.join('・')):''} ${fopen?'▲':'▼'}</button>${k==='want'?'':`<button class="btn small ml-bought${bought?' primary':''}" data-mact="order" data-v="${bought?'':'bought'}" aria-pressed="${bought}">最近購入</button>`}${on.length?'<button class="btn small" data-mact="fclear" aria-label="絞り込みを外す">×</button>':''}</div>`+(fopen?`<div class="ml-fpanel">${ctl}</div>`:'');
   }
   function view(k){
     if(k!==cur){cur=k;loc='';moving=false;trying=false;putting=false;unsetOpen=false;fopen=false;more='';if(order==='recent')order='';part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
@@ -959,7 +960,8 @@
 .ml-group .zone-h{font-size:.75rem;margin:8px 2px 4px}
 .ml-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px 6px;grid-auto-flow:row dense}
 .ml-fbar{display:flex;gap:6px;margin:4px 0}
-.ml-fbar .btn:first-child{flex:1;text-align:left}
+.ml-fbar .btn:first-child{flex:1;min-width:0;text-align:left}
+.ml-fbar .ml-bought{flex:none}
 .ml-fpanel{display:flex;flex-wrap:wrap;gap:6px;padding:8px;border:1.5px solid var(--line);border-radius:12px;margin-bottom:6px}
 .ml-fpanel .fcats{width:100%;margin:0}
 .pl-add{margin-left:8px}
