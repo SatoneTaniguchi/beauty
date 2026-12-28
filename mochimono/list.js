@@ -348,7 +348,7 @@
     const pno=p=>Object.keys(POUCHES).find(k=>POUCHES[k]===p);
     let h='';
     h+=[...m.keys()].sort((a,b)=>at(a)-at(b)).map(p=>{const l=m.get(p), look=lookOf(p);
-      return `<section class="ml-group"><h3 class="ml-head"><span>${esc(pno(p)?'ポーチ'+MARK[pno(p)]:p)}</span><span class="num">${l.length}</span>${makeup&&pno(p)?`<button class="btn small pl-add" data-mact="fill" data-v="${pno(p)}">+ 入れる</button>`:''}</h3><div class="pl pl-${look}">${look==='dresser'?'<i class="pl-mirror" aria-hidden="true"></i>':''}<div class="ml-grid">${l.length?byCat(l).map(r=>itemH(r,key+'pl:'+p)).join(''):''}</div></div></section>`}).join('');
+      return `<section class="ml-group" data-drop="${esc(p)}"><h3 class="ml-head"><span>${esc(pno(p)?'ポーチ'+MARK[pno(p)]:p)}</span><span class="num">${l.length}</span>${makeup&&pno(p)?`<button class="btn small pl-add" data-mact="fill" data-v="${pno(p)}">+ 入れる</button>`:''}</h3><div class="pl pl-${look}">${look==='dresser'?'<i class="pl-mirror" aria-hidden="true"></i>':''}<div class="ml-grid">${l.length?byCat(l).map(r=>itemH(r,key+'pl:'+p)).join(''):''}</div></div></section>`}).join('');
     return {h,unset};
     };
     const main=furniture(wear?rows.filter(r=>!isSmall(r)):rows,'');
@@ -754,13 +754,14 @@
   }
   /* 食材欄: アイコンを長押しで持ち上げ、ゴミ箱へ動かすと捨てる。動かさずに離すと確認を出す */
   let press=null, swallow=0;
-  const endPress=()=>{if(!press)return;clearTimeout(press.t);if(press.ghost)press.ghost.remove();if(press.held){press.el.classList.remove('dragging');window.MochiBin&&MochiBin.hot(false)}press=null};
+  const endPress=()=>{if(!press)return;clearTimeout(press.t);clearInterval(press.scroll);if(press.tray)press.tray.remove();if(press.ghost)press.ghost.remove();if(press.held){press.el.classList.remove('dragging');window.MochiBin&&MochiBin.hot(false)}press=null};
   const place=(x,y)=>{press.ghost.style.left=x+'px';press.ghost.style.top=y+'px'};
   function pressStart(el,x,y){
-    press={el,id:el.dataset.id,x,y,held:false,moved:false};
+    press={el,id:el.dataset.id,x,y,held:false,moved:false,from:el.closest('.ml-grid.food')?null:String(el.dataset.spot).split('pl:')[1]||''};
     press.t=setTimeout(()=>{
       press.held=true;
       try{navigator.vibrate&&navigator.vibrate(20)}catch(_){}
+      if(press.from!==null){carryStart(el);return}
       const g=el.cloneNode(true);g.removeAttribute('data-mact');g.classList.add('ml-ghost');g.style.width=el.offsetWidth+'px';
       el.closest('.ml-grid').appendChild(g);press.ghost=g;el.classList.add('dragging');place(press.x,press.y);
     },350);
@@ -770,10 +771,19 @@
     const far=Math.hypot(x-press.x,y-press.y)>12;
     if(!press.held){if(far)endPress();return} /* 持ち上げる前に指が動いたらスクロール */
     if(far)press.moved=true;
-    place(x,y);window.MochiBin&&MochiBin.hot(MochiBin.over(x,y));
+    place(x,y);
+    if(press.from!==null){press.cx=x;press.cy=y;aim(x,y);return}
+    window.MochiBin&&MochiBin.hot(MochiBin.over(x,y));
   }
   function pressEnd(x,y){
     if(!press)return;
+    if(press.from!==null){
+      const {held,moved,id,from}=press, to=held&&moved?dropAt(x,y):null;
+      endPress();if(!held)return;
+      swallow=Date.now()+700;
+      const r=find(id);if(r&&to)moveTo(r,from,to.dataset.drop);
+      return;
+    }
     const {held,moved,id}=press, bin=held&&window.MochiBin&&MochiBin.over(x,y);
     endPress();if(!held)return;
     swallow=Date.now()+700; /* 指を離した時に詳細が開かないように */
@@ -784,7 +794,47 @@
       else if(window.confirm(`「${nameOf(r)}」をレビューに移しますか?`))update(r,{status:'捨てた'});
     }
   }
-  const cellOf=e=>e.target.closest&&e.target.closest('.ml-grid.food .ml-cell[data-id]');
+  const DRAGGABLE='.ml-grid.food .ml-cell, .ml-cell[data-spot*="pl:"]';
+  const cellOf=e=>e.target.closest&&e.target.closest('.ml-grid.food .ml-cell[data-id], .ml-cell[data-spot*="pl:"][data-id]');
+  /* 所在: 長押しで持ち上げて、別の家具か、下に出る場所の名前の上で離すと移動する */
+  const placeLabel=p=>{const n=Object.keys(POUCHES).find(k=>POUCHES[k]===p);return n?'ポーチ'+MARK[n]:p};
+  function carryStart(el){
+    const r=find(press.id);if(!r)return;
+    const wear=big(r)===6&&!isSmall(r);
+    const names=[...([3,4,5].includes(big(r))?Object.values(POUCHES):[]),...(wear?clothesPlaces():allPlaces())].filter(p=>p!==press.from);
+    const tray=document.createElement('div');tray.className='pl-tray';
+    tray.innerHTML=`<p>移動先の上で指を離す</p><div>${names.map(p=>`<span data-drop="${esc(p)}">${esc(placeLabel(p))}</span>`).join('')}</div>`;
+    document.body.appendChild(tray);press.tray=tray;
+    const g=el.cloneNode(true);g.removeAttribute('data-mact');g.classList.add('pl-ghost');g.style.width=el.offsetWidth+'px';
+    document.body.appendChild(g);press.ghost=g;el.classList.add('dragging');press.cx=press.x;press.cy=press.y;place(press.x,press.y);
+    /* 画面の上の端・下の枠のすぐ上では、少しずつ送る */
+    press.scroll=setInterval(()=>{
+      if(!press||!press.moved)return;
+      const low=press.tray.getBoundingClientRect().top;
+      const d=press.cy<90?-10:press.cy<low&&press.cy>low-60?10:0;
+      if(d){scrollBy(0,d);aim(press.cx,press.cy)}
+    },16);
+  }
+  const dropAt=(x,y)=>{const e=document.elementFromPoint(x,y);return e&&e.closest('[data-drop]')};
+  function aim(x,y){
+    const t=dropAt(x,y);
+    if(press.over&&press.over!==t)press.over.classList.remove('pl-over');
+    press.over=t;if(t)t.classList.add('pl-over');
+  }
+  function moveTo(r,from,to){
+    if(!to||to===from)return;
+    const before=r.places.slice(), rest=before.filter(p=>p!==from||!isTag(from));
+    const next=isTag(to)?[...rest.filter(p=>p!==to),to]:[...rest.filter(isTag),to];
+    const send=places=>{
+      const old=r.places.slice();r.places=places;note='';keep(CACHE,data);redraw();
+      pouchChain[r.id]=(pouchChain[r.id]||Promise.resolve()).then(async()=>{
+        try{await api('list-edit',{page_id:r.id,places})}
+        catch(e){r.places=old;keep(CACHE,data);note='保存できませんでした: '+e.message;redraw();window.MochiToast&&MochiToast(note)}
+      });
+    };
+    send(next);
+    window.MochiToast&&MochiToast(`${nameOf(r).slice(0,20)}を「${placeLabel(to)}」に移しました。`,()=>send(before));
+  }
   /* 指の操作は touch イベントで追う(iPhone は途中で pointercancel が来ることがある)。触った要素そのものにつなぐ */
   document.addEventListener('touchstart',e=>{
     endPress();swallow=0;
@@ -802,8 +852,8 @@
   document.addEventListener('pointermove',e=>{if(e.pointerType!=='touch')pressMove(e.clientX,e.clientY)});
   document.addEventListener('pointerup',e=>{if(e.pointerType!=='touch')pressEnd(e.clientX,e.clientY)});
   document.addEventListener('scroll',()=>{if(press&&!press.held)endPress()},true);
-  window.addEventListener('click',e=>{if(Date.now()<swallow&&e.target.closest&&e.target.closest('.ml-grid.food .ml-cell')){e.preventDefault();e.stopImmediatePropagation()}swallow=0},true);
-  document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('.ml-grid.food .ml-cell'))e.preventDefault()});
+  window.addEventListener('click',e=>{if(Date.now()<swallow&&e.target.closest&&e.target.closest(DRAGGABLE)){e.preventDefault();e.stopImmediatePropagation()}swallow=0},true);
+  document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest(DRAGGABLE))e.preventDefault()});
   /* ゴミ箱に入れた物 */
   function drop(r){
     if(!plainFood(r)){ /* ブランドや写真がある物は過去フォルダへ */
@@ -1031,6 +1081,17 @@
 .ml-detail .wr-box{margin:2px 0;padding:6px}
 .ml-detail .wr-row input{width:auto}
 .ml-detail .wr-row input[type=number]{width:5em}
+.ml-cell[data-spot*="pl:"]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.ml-cell[data-spot*="pl:"] img{-webkit-touch-callout:none;pointer-events:none}
+.ml-cell.dragging{opacity:.25}
+.pl-ghost{position:fixed;z-index:120;pointer-events:none;transform:translate(-50%,-80%) scale(1.2)}
+.pl-ghost .ml-name,.pl-ghost .ml-brand,.pl-ghost .ml-exp,.pl-ghost .ml-rep{display:none}
+.pl-tray{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:110;background:var(--surface);border:1.5px solid var(--line);border-radius:16px;box-shadow:0 6px 24px rgba(20,60,90,.22);padding:8px;max-height:40vh;overflow:hidden}
+.pl-tray p{margin:0 0 6px;font-size:.66rem;color:var(--ink-2);text-align:center}
+.pl-tray div{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}
+.pl-tray span{padding:8px 10px;border-radius:99px;background:#e3f4fd;font-size:.7rem;font-weight:700;border:2px solid transparent}
+.pl-tray span.pl-over{background:#8fd0ee;border-color:#3198d2}
+section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px}
 .pl-field{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0}
 .pl-field select,.pl-field input{flex:1;min-width:120px;min-height:38px;font:inherit;padding:4px 8px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
 .pl{border-radius:14px;padding:8px 6px;overflow:hidden}
