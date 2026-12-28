@@ -334,10 +334,17 @@
     const ok=got.filter(Boolean), miss=list.filter((r,i)=>!got[i]).map(itemName);
     if(!ok.length){outfitMsg='画像を取り出せませんでした。下の服の写真をスクリーンショットして渡してください。';redraw();return}
     const W=1024, cols=ok.length>2?2:1, cellW=W/cols, cellH=cols===2?640:800, rows=Math.ceil(ok.length/cols);
-    const c=document.createElement('canvas');c.width=W;c.height=cellH*rows;
-    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+    const c=document.createElement('canvas');/* 共有先が文章を受け取らないことがあるので、指示文は画像の上にも書き込む */
+    const g=c.getContext('2d'), FONT='bold 36px -apple-system, "Hiragino Sans", sans-serif';
+    const order=(mine?'【指示】一緒に送った写真の人に、この画像の服を全部着せた全身の画像を作ってください。顔と体型はそのままにしてください。':'【指示】この画像の服を全部着たモデルの全身の画像を作ってください。')+'服の色・柄・ロゴ・形は変えないでください。作る画像には文字を入れないでください。';
+    g.font=FONT;const lines=[''];for(const ch of order){if(g.measureText(lines[lines.length-1]+ch).width>W-48)lines.push('');lines[lines.length-1]+=ch}
+    const head=lines.length*50+32;
+    c.width=W;c.height=head+cellH*rows;
+    g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+    g.fillStyle='#e3f4fd';g.fillRect(0,0,W,head);
+    g.fillStyle='#14384d';g.font=FONT;g.textBaseline='top';lines.forEach((l,i)=>g.fillText(l,24,22+i*50));
     ok.forEach((im,i)=>{const w=im.naturalWidth,h=im.naturalHeight,k=Math.min((cellW-24)/w,(cellH-24)/h);
-      g.drawImage(im,(i%cols)*cellW+(cellW-w*k)/2,Math.floor(i/cols)*cellH+(cellH-h*k)/2,w*k,h*k)});
+      g.drawImage(im,(i%cols)*cellW+(cellW-w*k)/2,head+Math.floor(i/cols)*cellH+(cellH-h*k)/2,w*k,h*k)});
     const blob=await new Promise(res=>c.toBlob(res,'image/jpeg',0.9));
     if(seq!==outfitSeq||!blob)return;
     outfit={file:new File([blob],'outfit.jpg',{type:'image/jpeg'}),url:URL.createObjectURL(blob)};
@@ -350,10 +357,10 @@
     try{navigator.clipboard.writeText(tryText()).catch(()=>{})}catch(e){}
     const files=mine?[mine,outfit.file]:[outfit.file];
     if(!(navigator.canShare&&navigator.canShare({files}))){window.MochiToast&&MochiToast('共有できない端末です。画像を長押しして保存してください。');return}
-    navigator.share({files}).catch(e=>{if(e&&e.name!=='AbortError')window.MochiToast&&MochiToast('渡せませんでした: '+e.message)});
+    navigator.share({files,text:tryText()}).catch(e=>{if(e&&e.name!=='AbortError')window.MochiToast&&MochiToast('渡せませんでした: '+e.message)});
   }
   function tryView(){
-    let h=`<p class="wr-sub">着たい服をタップ → 「Geminiなどに渡す」→ 開いた先で貼り付けて送信します(依頼文は自動でコピーされます)。</p>
+    let h=`<p class="wr-sub">着たい服をタップ → 「Geminiなどに渡す」→ Geminiでそのまま送信します。指示文は画像の上に書いてあります(コピーもされるので、貼り付けても大丈夫です)。</p>
     <div class="ml-panel ml-try">
       <label class="btn small">${mine?'✓ 自分の写真を選び直す':'自分の写真を選ぶ(任意・保存しません)'}<input type="file" accept="image/*" id="ml-mine" hidden></label>
       ${outfit?`<img class="ml-tryimg" src="${outfit.url}" alt="選んだ服">`:''}
@@ -364,7 +371,7 @@
     const q2=q.toLowerCase(), found=clothes().filter(r=>!q2||(r.name+' '+brandOf(r)+' '+r.cat).toLowerCase().includes(q2));
     return h+bySub(found).map(([name,l])=>group('tr'+name,name,l,()=>`<div class="ml-grid">${l.map(r=>`<button class="ml-cell pk${picked.has(r.id)?' on':''}" data-mact="tp" data-id="${esc(r.id)}" aria-pressed="${picked.has(r.id)}">${pic(r)}<span class="ml-name">${picked.has(r.id)?'✓ ':''}${esc(itemName(r))}</span></button>`).join('')}</div>`)).join('');
   }
-  document.addEventListener('change',e=>{if(e.target.id==='ml-mine'){mine=e.target.files[0]||null;redraw()}});
+  document.addEventListener('change',e=>{if(e.target.id==='ml-mine'){mine=e.target.files[0]||null;compose()}});
   function pouchView(){
     const all=cosmetics(), mine=all.filter(inPouch);
     let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
