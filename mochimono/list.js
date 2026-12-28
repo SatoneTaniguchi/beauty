@@ -704,9 +704,9 @@
   /* 絞り込みと並び順は、押した時だけ出す。選んでいる内容はボタンに出して、× で外せる */
   let fopen=false, mpv=false, more='', repOnly=false;
   function filterBar(k,ctl){
-    const bought=order==='bought';
-    const on=[order&&!bought?ORDERS.find(x=>x[0]===order)[1]:'',part?partName():'',freq,repOnly?'リピあり':'',loc?(loc==='here'?'今の家':loc):'',k==='clothes'&&window.MochiWear?MochiWear.picked():''].filter(Boolean);
-    return `<div class="ml-fbar"><button class="btn small" data-mact="fopen" aria-expanded="${fopen}">絞り込み・並び順${on.length?'：'+esc(on.join('・')):''} ${fopen?'▲':'▼'}</button>${k==='want'||past?'':`<button class="btn small ml-bought${bought?' primary':''}" data-mact="order" data-v="${bought?'':'bought'}" aria-pressed="${bought}">最近購入</button>`}${on.length?'<button class="btn small" data-mact="fclear" aria-label="絞り込みを外す">×</button>':''}</div>`+(fopen?`<div class="ml-fpanel">${ctl}</div>`:'');
+    const bought=order==='bought', added=order==='recent';
+    const on=[order&&!bought&&!added?ORDERS.find(x=>x[0]===order)[1]:'',part?partName():'',freq,repOnly?'リピあり':'',loc?(loc==='here'?'今の家':loc):'',k==='clothes'&&window.MochiWear?MochiWear.picked():''].filter(Boolean);
+    return `<div class="ml-fbar"><button class="btn small" data-mact="fopen" aria-expanded="${fopen}">絞り込み・並び順${on.length?'：'+esc(on.join('・')):''} ${fopen?'▲':'▼'}</button>${k==='all'&&!past?`<button class="btn small ml-bought${added?' primary':''}" data-mact="order" data-v="${added?'':'recent'}" aria-pressed="${added}">最近追加</button>`:''}${k==='want'||past?'':`<button class="btn small ml-bought${bought?' primary':''}" data-mact="order" data-v="${bought?'':'bought'}" aria-pressed="${bought}">最近購入</button>`}${on.length?'<button class="btn small" data-mact="fclear" aria-label="絞り込みを外す">×</button>':''}</div>`+(fopen?`<div class="ml-fpanel">${ctl}</div>`:'');
   }
   function view(k){
     if(k!==cur){cur=k;loc='';moving=false;trying=false;putting=false;unsetOpen=false;fopen=false;more='';repOnly=false;if(order==='recent')order='';part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
