@@ -336,7 +336,7 @@
     const W=1024, cols=ok.length>2?2:1, cellW=W/cols, cellH=cols===2?640:800, rows=Math.ceil(ok.length/cols);
     const c=document.createElement('canvas');/* 共有先が文章を受け取らないことがあるので、指示文は画像の上にも書き込む */
     const g=c.getContext('2d'), FONT='bold 36px -apple-system, "Hiragino Sans", sans-serif';
-    const order=(mine?'【指示】一緒に送った写真の人に、この画像の服を全部着せた全身の画像を作ってください。顔と体型はそのままにしてください。':'【指示】この画像の服を全部着たモデルの全身の画像を作ってください。')+'服の色・柄・ロゴ・形は変えないでください。作る画像には文字を入れないでください。';
+    const order='【指示】'+tryText();
     g.font=FONT;const lines=[''];for(const ch of order){if(g.measureText(lines[lines.length-1]+ch).width>W-48)lines.push('');lines[lines.length-1]+=ch}
     const head=lines.length*50+32;
     c.width=W;c.height=head+cellH*rows;
@@ -350,8 +350,34 @@
     outfit={file:new File([blob],'outfit.jpg',{type:'image/jpeg'}),url:URL.createObjectURL(blob)};
     outfitMsg=miss.length?`画像を取り出せなかった服: ${miss.join('、')}`:'';redraw();
   }
-  const tryText=()=>mine?'1枚目の写真の人に、2枚目の画像の服を着せた全身の画像を作ってください。服の色・柄・ロゴ・形は変えないでください。顔と体型はそのままにしてください。'
-    :'この画像の服を全部着たモデルの全身の画像を作ってください。服の色・柄・ロゴ・形は変えないでください。';
+  /* 着る人のサイズは Notion の「好みの設定」に1行で保存する(コードには書かない) */
+  const PREFS='44261552-809a-810c-a104-000b3f87c047';
+  let body_={h:'',w:'',page:''}, bodyAsked=false, bodyChain=Promise.resolve();
+  async function loadBody(){
+    if(bodyAsked||!window.MochiRows)return;bodyAsked=true;
+    try{
+      const row=(await window.MochiRows(api)).find(x=>String(x['アプリID']||'')==='wear:body');
+      if(!row)return;
+      const v=JSON.parse(row['メモ']||'{}'), m=String(row.url||'').match(/([0-9a-f]{32})(?:\?|$)/i);
+      body_={h:Number(v.h)||'',w:Number(v.w)||'',page:m?m[1]:''};
+      compose();
+    }catch(e){bodyAsked=false}
+  }
+  function saveBody(){
+    bodyChain=bodyChain.then(async()=>{
+      const props={'名前':'着てみるのサイズ','アプリID':'wear:body','メモ':JSON.stringify({h:body_.h,w:body_.w})};
+      try{
+        if(body_.page)await api('notion-update-page',{page_id:body_.page,properties:props});
+        else{const j=await api('notion-create-pages',{parent:{data_source_id:PREFS},pages:[{properties:props}]});body_.page=String(j.pages[0].id).replace(/-/g,'')}
+      }catch(e){window.MochiToast&&MochiToast('サイズを保存できませんでした: '+e.message)}
+    });
+  }
+  function tryText(){
+    const size=[body_.h?`身長${body_.h}cm`:'',body_.w?`体重${body_.w}kg`:''].filter(Boolean).join('・');
+    return (mine?'一緒に送った写真の人に、この画像の服を全部着せた全身の画像を作ってください。顔と体型はそのままにしてください。'+(size?`写真の人は${size}です。`:'')
+      :'この画像の服を全部着たモデルの全身の画像を作ってください。'+(size?`モデルは${size}の体型にしてください。脚長のモデル体型にしないでください。`:''))
+      +'服の丈は変えないでください。元の画像の服の丈をもとに、'+(body_.h?`身長${body_.h}cmの人が着た時の`:'着る人の身長に合った')+'裾や袖の位置にしてください(長い丈は長いまま、余る分はたまらせてください)。服の色・柄・ロゴ・形も変えないでください。作る画像には文字を入れないでください。';
+  }
   function shareOutfit(){
     if(!outfit)return;
     try{navigator.clipboard.writeText(tryText()).catch(()=>{})}catch(e){}
@@ -363,6 +389,7 @@
     let h=`<p class="wr-sub">着たい服をタップ → 「Geminiなどに渡す」→ Geminiでそのまま送信します。指示文は画像の上に書いてあります(コピーもされるので、貼り付けても大丈夫です)。</p>
     <div class="ml-panel ml-try">
       <label class="btn small">${mine?'✓ 自分の写真を選び直す':'自分の写真を選ぶ(任意・保存しません)'}<input type="file" accept="image/*" id="ml-mine" hidden></label>
+      <div class="ml-size"><label>身長 <input type="number" inputmode="numeric" data-size="h" value="${body_.h}" onfocus="this.select()"> cm</label><label>体重 <input type="number" inputmode="numeric" data-size="w" value="${body_.w}" onfocus="this.select()"> kg</label></div>
       ${outfit?`<img class="ml-tryimg" src="${outfit.url}" alt="選んだ服">`:''}
       ${outfitMsg?`<p class="muted">${esc(outfitMsg)}</p>`:''}
       <button class="btn primary" data-mact="share"${outfit?'':' disabled'}>Geminiなどに渡す</button>
@@ -371,7 +398,8 @@
     const q2=q.toLowerCase(), found=clothes().filter(r=>!q2||(r.name+' '+brandOf(r)+' '+r.cat).toLowerCase().includes(q2));
     return h+bySub(found).map(([name,l])=>group('tr'+name,name,l,()=>`<div class="ml-grid">${l.map(r=>`<button class="ml-cell pk${picked.has(r.id)?' on':''}" data-mact="tp" data-id="${esc(r.id)}" aria-pressed="${picked.has(r.id)}">${pic(r)}<span class="ml-name">${picked.has(r.id)?'✓ ':''}${esc(itemName(r))}</span></button>`).join('')}</div>`)).join('');
   }
-  document.addEventListener('change',e=>{if(e.target.id==='ml-mine'){mine=e.target.files[0]||null;compose()}});
+  document.addEventListener('change',e=>{if(e.target.id==='ml-mine'){mine=e.target.files[0]||null;compose()}
+    const k=e.target.dataset&&e.target.dataset.size;if(k){body_[k]=Number(e.target.value)>0?Number(e.target.value):'';saveBody();compose()}});
   function pouchView(){
     const all=cosmetics(), mine=all.filter(inPouch);
     let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
@@ -774,7 +802,7 @@
       /* 古い控えには追加日が無いので、読み直す */
       const s=statusOf(cur);if(v&&((data[s]||{}).rows||[]).some(x=>x.added===undefined))load(s,true)}
     else if(a==='loc'){loc=v;moving=false;trying=false;sel=null;draft=null;redraw()}
-    else if(a==='trying'){trying=!trying;moving=false;loc='';sel=null;draft=null;redraw()}
+    else if(a==='trying'){trying=!trying;if(trying)loadBody();moving=false;loc='';sel=null;draft=null;redraw()}
     else if(a==='tp'&&r){if(picked.has(r.id))picked.delete(r.id);else if(picked.size>=4){window.MochiToast&&MochiToast('一度に選べるのは4点までです。');return}else picked.add(r.id);compose()}
     else if(a==='share')shareOutfit();
     else if(a==='tcopy'){navigator.clipboard.writeText(tryText()).then(()=>window.MochiToast&&MochiToast('依頼文をコピーしました。'),()=>window.MochiToast&&MochiToast('コピーできませんでした。'))}
@@ -909,6 +937,8 @@
 .ml-thumb{flex:none;width:84px;height:84px;padding:0;border:0;border-radius:12px;background:#fff;overflow:hidden}
 .ml-thumb img{width:100%;height:100%;object-fit:contain}
 .ml-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left;overflow-wrap:anywhere}
+.ml-size{display:flex;gap:14px;justify-content:center}
+.ml-size input{width:4.5em;text-align:center}
 .ml-try{display:grid;gap:8px;justify-items:stretch}
 .ml-try .btn{justify-content:center;text-align:center}
 .ml-tryimg{display:block;max-width:100%;max-height:300px;margin:0 auto;border-radius:12px;border:1.5px solid var(--line)}
