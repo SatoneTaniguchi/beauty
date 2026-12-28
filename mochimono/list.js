@@ -508,7 +508,7 @@
     /* 上の「最近着た服」と下の一覧の両方に出る服は、タップした方だけ開く */
     const spot=typeof where==='string'?where:'';
     const on=sel===r.id&&selSpot===spot;
-    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" data-spot="${spot}" aria-expanded="${on}">${framed(r,pic(r))}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span>${cellDate(r)}${spot==='rv'?`<span class="ml-exp">${tasteOf(r)}</span>`:''}</button>`;
+    let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" data-spot="${spot}" aria-expanded="${on}">${framed(r,pic(r))}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span>${window.MochiWear&&MochiWear.rep(r)?'<span class="ml-rep">リピあり</span>':''}${cellDate(r)}${spot==='rv'?`<span class="ml-exp">${tasteOf(r)}</span>`:''}</button>`;
     if(on&&draft&&draft.id===r.id)return h+editForm(r);
     if(on){
       const link=/^https?:\/\//.test(r.link)?`<a class="nslink" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">商品ページ</a>`:'';
@@ -519,6 +519,7 @@
       /* 小さい画像の横に、ブランド・名前・評価を並べる */
       h+=`<div class="ml-panel ml-detail">${corner(r)}<div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
       h+=expH(r);
+      if(window.MochiWear&&r.status!=='欲しい！'&&!plainFood(r))h+=MochiWear.repButton(r);
       if(window.MochiShelf&&[3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=MochiShelf.detail(r,subName(r));
       if(window.MochiWear&&big(r)===6&&r.status==='持ち物リスト')h+=MochiWear.detail(r);
       if(rate)h+=rate.slice(rate.indexOf('<textarea')).replace('rows="2"','rows="1"');
@@ -590,7 +591,9 @@
       const items=['持ち物リスト','捨てた'].flatMap(x=>((data[x]||{}).rows||[]));
       return h+MochiBuy.view({items,name:itemName,brand:brandOf,thumb:pic});
     }
-    let ctl='';
+    const repOk=r=>!repOnly||(!!window.MochiWear&&MochiWear.rep(r));
+    rows=rows.filter(repOk);
+    let ctl=k==='want'?'':`<button class="btn small${repOnly?' primary':''}" data-mact="reponly" aria-pressed="${repOnly}">リピありだけ</button>`;
     if(hasFreq(k))ctl+=`<label class="ml-dd">${freq||'使用頻度'}<select data-msel="freq" aria-label="使用頻度">${['',...FREQS,'未設定'].map(f=>`<option value="${f}"${freq===f?' selected':''}>${f||'すべて'}</option>`).join('')}</select></label>`;
     if(k==='sort'&&!past)return h+sortView(rows);
     if(k==='clothes'&&report==='coord'&&!past&&window.MochiWear)return h+MochiWear.coord(clothesOf('持ち物リスト'),{sub:subName,name:itemName,thumb:pic,past:clothesOf('捨てた')});
@@ -676,14 +679,14 @@
   }
   const seg=(act,opts,on)=>`<div class="fcats multi cattabs">${opts.map(([v,l])=>`<button data-mact="${act}" data-v="${v}" aria-pressed="${on===v}">${l}</button>`).join('')}</div>`;
   /* 絞り込みと並び順は、押した時だけ出す。選んでいる内容はボタンに出して、× で外せる */
-  let fopen=false, mpv=false, more='';
+  let fopen=false, mpv=false, more='', repOnly=false;
   function filterBar(k,ctl){
     const bought=order==='bought';
-    const on=[order&&!bought?ORDERS.find(x=>x[0]===order)[1]:'',part?partName():'',freq,loc?(loc==='here'?'今の家':loc):'',k==='clothes'&&window.MochiWear?MochiWear.picked():''].filter(Boolean);
+    const on=[order&&!bought?ORDERS.find(x=>x[0]===order)[1]:'',part?partName():'',freq,repOnly?'リピあり':'',loc?(loc==='here'?'今の家':loc):'',k==='clothes'&&window.MochiWear?MochiWear.picked():''].filter(Boolean);
     return `<div class="ml-fbar"><button class="btn small" data-mact="fopen" aria-expanded="${fopen}">絞り込み・並び順${on.length?'：'+esc(on.join('・')):''} ${fopen?'▲':'▼'}</button>${k==='want'||past?'':`<button class="btn small ml-bought${bought?' primary':''}" data-mact="order" data-v="${bought?'':'bought'}" aria-pressed="${bought}">最近購入</button>`}${on.length?'<button class="btn small" data-mact="fclear" aria-label="絞り込みを外す">×</button>':''}</div>`+(fopen?`<div class="ml-fpanel">${ctl}</div>`:'');
   }
   function view(k){
-    if(k!==cur){cur=k;loc='';moving=false;trying=false;putting=false;unsetOpen=false;fopen=false;more='';if(order==='recent')order='';part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
+    if(k!==cur){cur=k;loc='';moving=false;trying=false;putting=false;unsetOpen=false;fopen=false;more='';repOnly=false;if(order==='recent')order='';part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
     const s=statusOf(k);
     setTimeout(()=>{load(s);watch()},0);
     if(!token())return `<div class="card"><h2>Notionとつなぎます</h2><input type="password" id="ml-token" class="ml-q" placeholder="合言葉" autocomplete="off" aria-label="合言葉"><button class="btn primary" data-mact="token">つなぐ</button></div>`;
@@ -903,7 +906,8 @@
     else if(a==='put'&&r){if(putTo)setPlace(r,placeOf(r)===putTo?'':putTo);else window.MochiToast&&MochiToast('先に入れる場所を選んでください。')}
     else if(a==='unset'){unsetOpen=!unsetOpen;sel=null;paint()}
     else if(a==='fopen'){fopen=!fopen;paint()}
-    else if(a==='fclear'){order='';part='';freq='';loc='';if(window.MochiWear)MochiWear.clear();sel=null;draft=null;redraw()}
+    else if(a==='reponly'){repOnly=!repOnly;sel=null;draft=null;paint()}
+    else if(a==='fclear'){repOnly=false;order='';part='';freq='';loc='';if(window.MochiWear)MochiWear.clear();sel=null;draft=null;redraw()}
     else if(a==='more'&&r){more=more===r.id?'':r.id;draft=null;paint()}
     else if(a==='mseg'){mpv=v==='place';pouch='';picking=false;putting=false;freq='';part='';sel=null;draft=null;redraw()}
     else if(a==='fill'){pouch=v;picking=true;sel=null;paint()}
@@ -992,6 +996,8 @@
 .ml-mini .ml-cell span.ml-pic.glyph{font-size:16px}
 .ml-mini .pl .ml-grid{gap:8px 0}
 .ml-mini .ml-cell .ml-name,.ml-mini .ml-cell .ml-brand{font-size:.56rem}
+.ml-rep{font-size:.5rem;font-weight:800;color:var(--pop-ink);line-height:1.3}
+.pl .ml-rep{display:none}
 .pl-field{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0}
 .pl-field select,.pl-field input{flex:1;min-width:120px;min-height:38px;font:inherit;padding:4px 8px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
 .pl{border-radius:14px;padding:8px 6px;overflow:hidden}

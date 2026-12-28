@@ -54,7 +54,7 @@
           const key=String(row['アプリID']||'');if(!key.startsWith('wear:'))continue;
           let v={};try{v=JSON.parse(row['メモ']||'{}')}catch(e){}
           const m=String(row.url||'').match(/([0-9a-f]{32})(?:\?|$)/i);
-          out[key.slice(5)]={page:m?m[1]:'',base:Math.max(0,Number(v.base)||0),dates:Array.isArray(v.dates)?v.dates.filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)):[],color:HEX[v.color]?v.color:'',season:SEASONS.includes(v.season)?v.season:''};
+          out[key.slice(5)]={page:m?m[1]:'',base:Math.max(0,Number(v.base)||0),dates:Array.isArray(v.dates)?v.dates.filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)):[],color:HEX[v.color]?v.color:'',season:SEASONS.includes(v.season)?v.season:'',rep:v.rep===true};
         }
       if(!pending){recs=out;loadedAt=Date.now()}
     }catch(e){error=e.message}
@@ -94,7 +94,7 @@
     change(next);recs[key]=next;pending++;error='';redraw();
     chain[key]=(chain[key]||Promise.resolve()).then(async()=>{
       const now=recs[key];
-      const props={'名前':('着用:'+(r.name||'')).slice(0,200),'アプリID':'wear:'+key,'メモ':JSON.stringify({base:now.base,dates:now.dates,color:now.color,season:now.season})};
+      const props={'名前':((now.dates.length||now.base?'着用:':'記録:')+(r.name||'')).slice(0,200),'アプリID':'wear:'+key,'メモ':JSON.stringify({base:now.base,dates:now.dates,color:now.color,season:now.season,rep:!!now.rep})};
       try{
         if(now.page)await api('notion-update-page',{page_id:now.page,properties:props});
         else{
@@ -290,6 +290,7 @@
       const el=e.target.closest&&e.target.closest('[data-wact]');if(!el)return;
       const a=el.dataset.wact, r=el.dataset.id&&o.find(el.dataset.id);
       if(a.startsWith('co-')){coordAct(a,el);return}
+      if(a==='rep'){if(r&&recs)save(r,x=>x.rep=!x.rep);return}
       if(a==='season'){showOff=!showOff;redraw();return}
       if(a==='wear'&&r)save(r,x=>x.dates.push(today()));
       else if(a==='undo'&&r)save(r,x=>{if(x.dates.length){x.dates.sort();x.dates.pop()}else x.base=Math.max(0,x.base-1)});
@@ -375,5 +376,7 @@
 .wr-brand.on{font-weight:800}
 .wr-head{font-size:10px;font-weight:700}`;
   document.head.appendChild(style);
-  window.MochiWear={picked:()=>group.replace(/^s:/,''),clear:()=>{group=''},inSeason,init,detail,analysis,coord,openToday,chips,match,recent};
+  window.MochiWear={rep:r=>!!rec(r).rep,
+    /* 詳細の「リピあり」ボタン(服以外の物でも使う) */
+    repButton:r=>{setTimeout(()=>load(),0);const on=!!rec(r).rep;return `<button class="btn small wide${on?' primary':''}" data-wact="rep" data-id="${esc(r.id)}" aria-pressed="${on}"${recs?'':' disabled'}>${on?'✓ リピあり':'リピあり'}</button>`},picked:()=>group.replace(/^s:/,''),clear:()=>{group=''},inSeason,init,detail,analysis,coord,openToday,chips,match,recent};
 })();
