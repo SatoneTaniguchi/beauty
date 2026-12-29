@@ -11,13 +11,11 @@
  *
  * ラベル
  *   持ち物取込済み … 追加した／対象外だった
- *   持ち物AI待ち   … プログラムで読めないので、毎日の AI の取り込みが担当する
- *                    （AI が読めるのは AI_TO の Gmail だけなので、そのメールは AI_TO に転送する）
+ *   持ち物AI待ち   … プログラムがまだ読めないお店（どこにも転送しない。読み方を worker.js に足す）
  */
 var API = 'https://mochimono-api.fituni19taniguchi.workers.dev/inbox';
 var DONE = '持ち物取込済み';
 var AI = '持ち物AI待ち';
-var AI_TO = 'sasamochi.jyuyo@gmail.com';
 /* 2026/12/27 より前の分は、お店の購入履歴から取り込み済み(二重にしない) */
 var QUERY = 'newer_than:14d after:2026/12/27 {subject:注文 subject:購入 "注文番号" "注文ID"}';
 
@@ -44,10 +42,7 @@ function run() {
       var text = res.getContentText();
       Logger.log(msg.getSubject() + ' → ' + res.getResponseCode() + ' ' + text.slice(0, 120));
       if (res.getResponseCode() !== 200) { ok = false; return; }
-      if (JSON.parse(text).status === 'ai') {
-        needAi = true;
-        if (msg.getTo().indexOf(AI_TO) < 0) msg.forward(AI_TO);
-      }
+      if (JSON.parse(text).status === 'ai') needAi = true;
     });
     if (ok) th.addLabel(needAi ? ai : done);   // 失敗した分は次回やり直す
   });
