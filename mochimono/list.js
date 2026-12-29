@@ -167,6 +167,33 @@
     return (c&&fresh(c)&&c.u)||(!(c&&c.skip)&&amazon(r.link))||(r.thumb?API+r.thumb:'');
   }
   const bigPic=u=>u?`<button class="ml-big" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"><span>タップで拡大</span></button>`:'';
+  /* 本文の写真(2枚目以降のスウォッチなど)。Notion の画像URLは1時間で切れるので、30分で読み直す */
+  const gallery={};let tidy='';
+  function loadPhotos(id){
+    const g=gallery[id];
+    if(g&&(g.loading||Date.now()-g.t<30*60e3))return;
+    gallery[id]={list:(g&&g.list)||[],t:Date.now(),loading:true};
+    api('list-photos',{page_id:id}).then(j=>{gallery[id]={list:j.photos||[],t:Date.now()};if((gallery[id].list.length))redraw()})
+      .catch(()=>{gallery[id]={list:[],t:Date.now()-29*60e3}}); /* 読めない時は1分後にまた試せる */
+  }
+  function photosH(r){
+    setTimeout(()=>loadPhotos(r.id),0);
+    const l=(gallery[r.id]||{}).list||[];
+    if(!l.length||(l.length<2&&tidy!==r.id))return '';
+    const on=tidy===r.id;
+    return `<div class="ml-photos">${l.map((p,i)=>`<span class="ml-photo"><button data-mact="zoom" data-v="${esc(p.u)}" aria-label="写真${i+1}を拡大"><img src="${esc(p.u)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>${on?`<button class="ml-photo-x" data-mact="photodel" data-id="${esc(r.id)}" data-v="${esc(p.block)}" aria-label="写真${i+1}を消す">×</button>`:''}</span>`).join('')}</div>
+      <button class="btn small" data-mact="phototidy" data-id="${esc(r.id)}" aria-pressed="${on}">${on?'整理を終わる':`写真を整理(${l.length}枚)`}</button>`;
+  }
+  async function photoDel(r,block){
+    if(!confirm('この写真を消しますか?(Notion のページからも消えます)'))return;
+    const g=gallery[r.id];if(!g)return;
+    const before=g.list;g.list=before.filter(p=>p.block!==block);redraw();
+    try{
+      await api('list-photo-remove',{page_id:r.id,block});
+      /* 一覧の小さい画像が、消した写真のままにならないように取り直す */
+      delete imgs[r.id];keep(IMG,imgs);redraw();
+    }catch(e){g.list=before;redraw();window.MochiToast&&MochiToast('消せませんでした: '+e.message)}
+  }
   function zoom(u){
     const d=document.createElement('div');d.className='ml-zoom';
     d.innerHTML=`<img src="${esc(u)}" alt="" referrerpolicy="no-referrer"><button type="button">閉じる</button>`;
@@ -544,6 +571,7 @@
         `<textarea class="ml-q ml-memo" data-mmemo="${esc(r.id)}" rows="2" placeholder="美味しかったブランドなどメモ" aria-label="ブランドのメモ">${esc(r.memo||'')}</textarea>`;
       /* 小さい画像の横に、ブランド・名前・評価を並べる */
       h+=`<div class="ml-panel ml-detail">${corner(r)}<div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
+      if(!plainFood(r))h+=photosH(r);
       h+=expH(r);
       if(window.MochiWear&&r.status!=='欲しい！'&&!plainFood(r))h+=MochiWear.repButton(r);
       if(window.MochiShelf&&[3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=MochiShelf.detail(r,subName(r));
@@ -954,6 +982,8 @@
     if(a==='sel'){const spot=el.dataset.spot||'';sel=sel===id&&selSpot===spot?null:id;selSpot=spot;draft=null;note='';paint();
       if(sel&&r&&r.thumb&&!r.cover&&!fresh(imgs[id])&&!inflight.has(id)){queue.add(id);pump()}}
     else if(a==='zoom')zoom(v);
+    else if(a==='phototidy'){tidy=tidy===id?'':id;redraw()}
+    else if(a==='photodel'&&r)photoDel(r,v);
     else if(a==='edit'&&r){draft=startDraft(r);note='';paint()}
     else if(a==='cancel'){draft=null;note='';paint()}
     else if(a==='ysearch'&&draft&&!draft.searching)ysearch();
@@ -1150,6 +1180,11 @@ section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px
 .ml-meta{font-size:.75rem;color:var(--ink-2)}
 .ml-big{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;padding:0;font:inherit;font-size:.7rem;color:var(--ink-2)}
 .ml-big img{width:100%;max-height:300px;object-fit:contain;border-radius:12px;background:#fff}
+.ml-photos{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:4px 0}
+.ml-photo{position:relative;flex:none}
+.ml-photo>button:first-child{display:block;padding:0;border:1px solid #D6E8F2;border-radius:9px;background:#fff;overflow:hidden;width:64px;height:64px}
+.ml-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.ml-photo-x{position:absolute;top:0;right:0;width:24px;height:24px;border-radius:99px;border:0;background:#153F57;color:#fff;font-size:15px;line-height:1;padding:0}
 .ml-zoom{position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.92);overflow:auto;display:flex}
 .ml-zoom img{margin:auto;max-width:100%;max-height:100%;object-fit:contain}
 .ml-zoom.x2 img{max-width:none;max-height:none;width:220%}

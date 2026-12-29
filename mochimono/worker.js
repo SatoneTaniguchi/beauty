@@ -217,6 +217,41 @@ const TOOLS = {
     if (Math.random() < 0.1) await trimThumbs(env); // 毎回は一覧を数えない(無料枠の節約)
     return { thumb: `img/${id}.${await sign(env, id)}?v=${at}` };
   },
+  /* ページ本文の画像を全部(箇条書きなどの中も)。1回の呼び出し数に上限があるので、読む数と枚数を絞る */
+  async 'list-photos'(env, { page_id }) {
+    await listPage(env, page_id);
+    const photos = [];
+    let calls = 0;
+    const walk = async (id, depth) => {
+      let cursor = '';
+      while (calls < 25 && photos.length < 40) {
+        calls++;
+        const j = await notion(env, 'GET', `/blocks/${id}/children?page_size=100` + (cursor ? '&start_cursor=' + cursor : ''));
+        for (const b of j.results) {
+          if (photos.length >= 40) return;
+          if (b.type === 'image') { const u = fileUrl(b.image); if (u.startsWith('https://')) photos.push({ block: b.id, u }); }
+          else if (b.has_children && depth < 3 && b.type !== 'child_page' && b.type !== 'child_database') await walk(b.id, depth + 1);
+        }
+        if (!j.has_more) return;
+        cursor = j.next_cursor;
+      }
+    };
+    await walk(page_id, 0);
+    return { photos };
+  },
+  /* 本文の画像を1枚消す(Notion のゴミ箱に入る)。そのページの中の画像だけ */
+  async 'list-photo-remove'(env, { page_id, block }) {
+    await listPage(env, page_id);
+    if (!/^[0-9a-f-]{32,36}$/.test(block || '')) throw fail(400, 'ID が不正です');
+    const plainId = s => String(s || '').replace(/-/g, '');
+    const b = await notion(env, 'GET', '/blocks/' + block);
+    if (b.type !== 'image') throw fail(400, '画像ではありません');
+    let parent = b.parent;
+    for (let i = 0; i < 6 && parent && parent.type === 'block_id'; i++) parent = (await notion(env, 'GET', '/blocks/' + parent.block_id)).parent;
+    if (!parent || plainId(parent.page_id) !== plainId(page_id)) throw fail(403, 'このページの画像ではありません');
+    await notion(env, 'DELETE', '/blocks/' + block);
+    return {};
+  },
   async 'list-query'(env, { status, start_cursor }) {
     if (!STATUSES.includes(status)) throw fail(400, '状態が不正です');
     const j = await notion(env, 'POST', `/data_sources/${LIST}/query`, { page_size: 100, start_cursor, filter: { property: 'ステータス', status: { equals: status } } });
