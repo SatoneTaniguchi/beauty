@@ -190,12 +190,15 @@
       <div class="field"><label for="ml-e-kind">種類(いま: ${esc(subName(r))})</label>${pick2('ml-e-kind','data-mf="kind"',draft.kind,'変えない')}</div>
       ${f('places','保管場所(複数は「、」で区切る)','text')}
       ${f('price','価格','number',' inputmode="numeric" min="0"')}
+      ${r.shop!==undefined?f('shop','購入元','text',' list="ml-shops" placeholder="例: 楽天市場、無印良品"')+`<datalist id="ml-shops">${shopList().map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`:''}
       ${f('url','商品ページのURL','url')}
       ${r.bought!==undefined?f('bought','購入日','date'):''}
       ${note?`<p class="msg bad">${esc(note)}</p>`:''}
       <div class="two"><button class="btn" data-mact="cancel"${saving?' disabled':''}>やめる</button><button class="btn primary" data-mact="apply" data-id="${esc(r.id)}"${saving?' disabled':''}>${saving?'保存中…':'保存する'}</button></div></div>`;
   }
-  const startDraft=r=>({id:r.id,name:r.name,brand:r.brand||'',kind:'',places:r.places.join('、'),price:r.price==null?'':String(r.price),url:r.link,imageUrl:'',photo:'',removeImage:false,bought:r.bought?String(r.added).slice(0,10):''});
+  const startDraft=r=>({id:r.id,name:r.name,brand:r.brand||'',kind:'',places:r.places.join('、'),price:r.price==null?'':String(r.price),url:r.link,imageUrl:'',photo:'',removeImage:false,shop:r.shop||'',bought:r.bought?String(r.added).slice(0,10):''});
+  const SHOPLIST=['Amazon','楽天市場','Yahoo!ショッピング','Qoo10','ZOZOTOWN','ドラッグストア','100均'];
+  const shopList=()=>[...new Set(Object.values(data).flatMap(x=>x.rows.map(r=>r.shop)).filter(Boolean).concat(SHOPLIST))];
   const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
   /* サーバーが購入日に対応している時だけ、入力欄を出す */
   const canBuy=()=>Object.values(data).some(x=>x.rows.some(r=>r.bought!==undefined));
@@ -221,7 +224,7 @@
   }
   async function apply(r){
     const d=draft, before=startDraft(r), body={page_id:r.id};
-    ['name','brand','price','url'].forEach(k=>{if(d[k].trim()!==before[k])body[k]=d[k].trim()});
+    ['name','brand','price','url','shop'].forEach(k=>{if(d[k].trim()!==before[k])body[k]=d[k].trim()});
     if(d.bought!==before.bought)body.bought=d.bought;
     if(d.places!==before.places)body.places=d.places.split(/[、,，]/).map(x=>x.trim()).filter(Boolean);
     if(d.kind){const [type,sub]=d.kind.split('|');body.type=type;body.sub=sub}
@@ -535,7 +538,7 @@
     if(on&&draft&&draft.id===r.id)return h+editForm(r);
     if(on){
       const link=/^https?:\/\//.test(r.link)?`<a class="nslink" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">商品ページ</a>`:'';
-      const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':'',r.added?(r.bought?'購入 ':'追加 ')+ymdS(r.added):''].filter(Boolean).join(' ・ ');
+      const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':'',r.shop?'購入元 '+r.shop:'',r.added?(r.bought?'購入 ':'追加 ')+ymdS(r.added):''].filter(Boolean).join(' ・ ');
       const u=src(r), rate=r.status==='欲しい！'?'':big(r)!==1?rateH(r):reviewable(r)?tasteH(r):
         /* メーカーの分からない食材は、メモだけにする */
         `<textarea class="ml-q ml-memo" data-mmemo="${esc(r.id)}" rows="2" placeholder="美味しかったブランドなどメモ" aria-label="ブランドのメモ">${esc(r.memo||'')}</textarea>`;

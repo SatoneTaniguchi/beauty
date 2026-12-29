@@ -95,6 +95,7 @@ function listRow(page) {
     places: ((p['保管場所'] && p['保管場所'].multi_select) || []).map(x => x.name),
     price: p['価格'] ? p['価格'].number : null,
     link: (p.URL && p.URL.url) || '',
+    shop: (p['購入場所'] && p['購入場所'].select && p['購入場所'].select.name) || '',
     cover: fileUrl(page.cover),
     rating: ((p['評価'] && p['評価'].select && p['評価'].select.name) || '').length,
     memo: plain(p['感想'] && p['感想'].rich_text),
@@ -257,7 +258,7 @@ const TOOLS = {
     return { row: listRow(await notion(env, 'GET', '/pages/' + r.id)) };
   },
   /* 内容と画像の編集。写真は Notion に保存して、ページのカバー画像にする */
-  async 'list-edit'(env, { page_id, brand, name, type, sub, places, price, url, photo, imageUrl, removeImage, bought }) {
+  async 'list-edit'(env, { page_id, brand, name, type, sub, places, price, url, photo, imageUrl, removeImage, bought, shop }) {
     await listPage(env, page_id);
     const props = {}, body = {};
     if (name !== undefined) {
@@ -275,6 +276,7 @@ const TOOLS = {
       if (bought && !isDay(bought)) throw fail(400, '購入日が不正です');
       props['購入日'] = { date: bought ? { start: bought } : null };
     }
+    if (shop !== undefined) { const n = shopName(shop); props['購入場所'] = { select: n ? { name: n } : null }; }
     if (brand !== undefined) props['ブランド'] = { rich_text: chunks(String(brand).trim().slice(0, 100)) };
     if (Array.isArray(places)) props['保管場所'] = { multi_select: places.map(x => String(x).trim().slice(0, 100)).filter(Boolean).slice(0, 10).map(x => ({ name: x })) };
     if (price !== undefined) props['価格'] = { number: price === null || price === '' ? null : Math.max(0, Math.round(Number(price)) || 0) };
@@ -446,6 +448,8 @@ function parseZozo(t) {
   return { shop: 'ZOZOTOWN', order: order[1], date: `${date[1]}-${date[2].padStart(2, '0')}-${date[3].padStart(2, '0')}`, items };
 }
 const PARSERS = [parseYahoo, parseZozo];
+/* 購入元(Notion の「購入場所」)。選択肢の名前にカンマは使えない */
+const shopName = s => { s = String(s || '').replace(/[,、，]/g, ' ').trim().slice(0, 50); return s.startsWith('Yahoo!ショッピング') ? 'Yahoo!ショッピング' : s; };
 function parseOrder(subject, body) {
   const t = mailText(body), head = String(subject || '') + '\n' + t;
   if (!/注文|購入|お買い上げ/.test(head)) return { skip: true };
@@ -504,6 +508,7 @@ async function inbox(env, mail) {
     const c = classify(it.hint + ' ' + it.name, learned);
     const props = { '名前': { title: chunks(it.name) }, 'ステータス': { status: { name: '持ち物リスト' } }, '価格': { number: it.price }, '個数': { number: it.qty }, '購入日': { date: { start: isDay(order.date) ? order.date : today() } } };
     const ok = c && schema[SUBS[c.type]].select.options.some(o => o.name === c.sub);
+    if (schema['購入場所']) props['購入場所'] = { select: { name: shopName(order.shop) } };
     if (ok) { props['種類'] = { select: { name: c.type } }; props[SUBS[c.type]] = { select: { name: c.sub } }; }
     const made = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: LIST }, properties: props,
       children: [{ type: 'paragraph', paragraph: { rich_text: chunks(`購入：${order.shop}　${order.date}（${order.order}）`) } }] });
