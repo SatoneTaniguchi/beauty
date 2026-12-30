@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon6-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612302053';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon6-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612302130';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612302053"></script><script src="images.js?v=202612302053"></script><script src="cosme.js?v=202612302053"></script><script src="foodicons.js?v=202612302053"></script>
-<script src="wear.js?v=202612302053"></script><script src="buy.js?v=202612302053"></script><script src="shelf.js?v=202612302053"></script><script src="recipe.js?v=202612302053"></script><script src="list.js?v=202612302053"></script><script src="notify.js?v=202612302053"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612302130"></script><script src="images.js?v=202612302130"></script><script src="cosme.js?v=202612302130"></script><script src="foodicons.js?v=202612302130"></script>
+<script src="wear.js?v=202612302130"></script><script src="buy.js?v=202612302130"></script><script src="shelf.js?v=202612302130"></script><script src="recipe.js?v=202612302130"></script><script src="list.js?v=202612302130"></script><script src="notify.js?v=202612302130"></script><script src="receipt.js?v=202612302130"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -1427,7 +1427,7 @@ function render(){
   const sb=$('#selbar');if(sb){sb.hidden=!ui.sel;if(ui.sel)$('#sb-count').textContent=ui.sel.size+'件を選択中'}
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===ui.tab?'page':'false'));
   syncText();
-  const onFood=ui.tab==='food',sn=onFood?(window.MochiRecipe?MochiRecipe.checkCount(checkFoods()):0):window.MochiList&&MochiList.sortCount?MochiList.sortCount():0,sbg=$('#sortbadge');
+  const onFood=ui.tab==='food',sn=onFood?(window.MochiRecipe?MochiRecipe.checkCount(checkFoods()):0)+(window.MochiReceipt?MochiReceipt.count():0):window.MochiList&&MochiList.sortCount?MochiList.sortCount():0,sbg=$('#sortbadge');
   sbg.textContent=sn>99?'99+':sn;sbg.hidden=!sn;$('#sortbtn').setAttribute('aria-label',(onFood?'レシピ・食材の確認':'仕分け確認')+(sn?' '+sn+'点':''));$('#sortbtn').setAttribute('aria-pressed',onFood?ui.fview==='check':ui.cat==='sort');
   const fb=document.querySelector('.tabs [data-tab=food]');
   if(fb){const n=urgentCount(),tb=$('#tbadge');tb.textContent=n||'';tb.hidden=!n;tb.setAttribute('aria-label','期限が近い食材'+n+'点')}
@@ -1662,7 +1662,7 @@ function viewSea(){
 /* 食材・レシピの画面の確認は、持ち物の仕分け確認と分ける */
 function checkFoods(){return S.foods.filter(f=>!f.sea&&catOf(f)==='他')}
 function viewFood(){
-  if(ui.fview==='check')return fviewSeg()+'<div class="head2"><h2>レシピ・食材の確認</h2></div>'+(window.MochiRecipe?MochiRecipe.checkView(checkFoods(),CATL):'');
+  if(ui.fview==='check')return fviewSeg()+'<div class="head2"><h2>レシピ・食材の確認</h2></div>'+(window.MochiRecipe?MochiRecipe.checkView(checkFoods(),CATL):'')+(window.MochiReceipt?MochiReceipt.view():'');
   if(ui.fview==='sea')return viewSea();
   if(ui.fview==='recipe')return viewRecipes();
   if(ui.fview==='review')return fviewSeg()+'<div class="head2"><h2>レビュー</h2></div>'+(window.MochiList?MochiList.review():'');

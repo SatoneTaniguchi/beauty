@@ -897,6 +897,61 @@ const NOEXP = /道具|グッズ|日用品|ブラシ|パフ|スポンジ|カー�
 const MONTHS = [[/マスカラ(?!.*下地)|まつ毛|まつげ|ライナー/, 3], [/ペンシル|アイブロウ|眉|アイシャドウ|パレット|チーク|ハイライト|パウダー|ネイル/, 12], [/香水|コロン|ヘアカラー|ヘアスプレー/, 36], [/シャンプー|トリートメント|ヘア|ボディ|ハンド|石鹸/, 12], [/./, 6]];
 const addMonths = (s, n) => { const [y, m, d] = s.slice(0, 10).split('-').map(Number), t = new Date(Date.UTC(y, m - 1 + n, 1)); t.setUTCDate(Math.min(d, new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate())); return t.toISOString().slice(0, 10); };
 const names = list => list.slice(0, 3).map(n => n.slice(0, 18)).join('、') + (list.length > 3 ? ` ほか${list.length - 3}点` : '');
+/* ── レシート未登録の確認 ──
+   スーパーの支払い(くらしログの家計簿・取引候補)があるのに、その日から2日後までに食材・調味料が1件も登録されていないものを拾う。家計簿は読むだけ。
+   NOTION_SECRET のインテグレーションを「家計簿-お金アクティビティ」と「家計簿-取引候補」にも接続しておくこと */
+const PAY_LEDGER = 'd4dc8a29-7a15-405d-8f09-7b3faf51fa8d', PAY_INBOX = '43a61552-809a-81d1-baf5-000b40c31aa8';
+const RECEIPT_FROM = '2026-12-30', RECEIPT_DAYS = 14; // これより前の支払いは見ない
+const dayAdd = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+async function queryRows(env, ds, filter) {
+  let rows = [], start_cursor;
+  for (let i = 0; i < 5; i++) {
+    const j = await notion(env, 'POST', `/data_sources/${ds}/query`, { page_size: 100, start_cursor, filter });
+    rows = rows.concat(j.results);
+    if (!j.has_more) break;
+    start_cursor = j.next_cursor;
+  }
+  return rows;
+}
+async function receiptMissing(env, now = Date.now()) {
+  const day = new Date(now + 9 * 36e5).toISOString().slice(0, 10);
+  const from = [dayAdd(day, -RECEIPT_DAYS), RECEIPT_FROM].sort()[1];
+  const [done, waiting] = await Promise.all([
+    queryRows(env, PAY_LEDGER, { and: [{ property: '(A)日付', date: { on_or_after: from } }, { property: '(B)サブカテゴリー', select: { equals: 'スーパー' } }] }),
+    queryRows(env, PAY_INBOX, { and: [{ property: '日付', date: { on_or_after: from } }, { property: 'サブカテゴリー', rich_text: { equals: 'スーパー' } },
+      { or: [{ property: '状態', select: { equals: '未確認' } }, { property: '状態', select: { equals: '確定' } }] }] }),
+  ]);
+  const text = p => ((p && (p.title || p.rich_text)) || []).map(t => t.plain_text).join('');
+  const pays = new Map(); // 同じ日・同じ金額は1件(候補を確定すると家計簿にも同じ支払いができる)
+  for (const [rows, dk, ak] of [[done, '(A)日付', '(A)金額'], [waiting, '日付', '金額']]) {
+    for (const r of rows) {
+      const date = String(r.properties[dk]?.date?.start || '').slice(0, 10), yen = r.properties[ak]?.number;
+      if (!date || !(yen > 0) || pays.has(date + '|' + yen)) continue;
+      pays.set(date + '|' + yen, { id: date + '|' + yen, date, yen, store: text(r.properties['お店・メモ']) });
+    }
+  }
+  if (!pays.size) return [];
+  const since = [...pays.values()].map(p => p.date).sort()[0];
+  const filter = { or: [{ property: '買った日', date: { on_or_after: since } }, { timestamp: 'created_time', created_time: { on_or_after: since + 'T00:00:00+09:00' } }] };
+  const foods = (await Promise.all([SOURCES[0], SOURCES[1]].map(ds => queryRows(env, ds, filter)))).flat();
+  const days = foods.map(r => String(r.properties['買った日']?.date?.start || '').slice(0, 10) || new Date(Date.parse(r.created_time) + 9 * 36e5).toISOString().slice(0, 10));
+  const skip = new Set(env.IMG ? await kvJson(env, 'receipt/skip', []) : []);
+  return [...pays.values()].filter(p => !skip.has(p.id) && !days.some(d => d >= p.date && d <= dayAdd(p.date, 2)))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+Object.assign(TOOLS, {
+  async 'receipt-check'(env) {
+    try { return { list: await receiptMissing(env) }; }
+    catch (e) { return { list: [], error: e.message }; }
+  },
+  async 'receipt-skip'(env, { id }) {
+    if (!env.IMG) return { unset: true };
+    if (!/^\d{4}-\d{2}-\d{2}\|\d+(\.\d+)?$/.test(String(id))) throw fail(400, '指定が不正です');
+    const skip = (await kvJson(env, 'receipt/skip', [])).filter(x => x !== id);
+    await env.IMG.put('receipt/skip', JSON.stringify([...skip, id].slice(-200)));
+    return {};
+  },
+});
 async function morning(env, now = Date.now()) {
   const jst = new Date(now + 9 * 3600e3), day = jst.toISOString().slice(0, 10), monday = jst.getUTCDay() === 1;
   const ahead = new Date(jst.getTime() + 3 * 864e5).toISOString().slice(0, 10), past = new Date(jst.getTime() - 7 * 864e5).toISOString().slice(0, 10);
@@ -914,6 +969,8 @@ async function morning(env, now = Date.now()) {
   const expiring = [...new Set([...foods, ...rows.filter(r => soon(r.exp)).map(r => r.name)])];
   const lines = [];
   if (expiring.length) lines.push('期限が近い: ' + names(expiring));
+  const noReceipt = await receiptMissing(env, now).catch(() => []); // 家計簿に接続していなくても、ほかの通知は送る
+  if (noReceipt.length) lines.push(`レシート未登録 ${noReceipt.length}件: ` + names(noReceipt.map(p => `${Number(p.date.slice(5, 7))}/${Number(p.date.slice(8))} ${p.store || 'スーパー'} ¥${p.yen.toLocaleString('ja-JP')}`)));
   const added = rows.filter(r => r.created && now - Date.parse(r.created) < 864e5);
   if (added.length) lines.push(`昨日から追加 ${added.length}点`);
   if (monday) {
