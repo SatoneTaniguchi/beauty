@@ -28,7 +28,7 @@
     try{
       let rows=[],start;
       for(let i=0;i<15;i++){const j=await api('book-list',{start_cursor:start});rows=rows.concat(j.results);if(!j.has_more||!j.next_cursor)break;start=j.next_cursor}
-      book=rows.map(x=>({id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:x.ings,url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),src:'ブックマーク',steps:''}));
+      book=rows.map(x=>({id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:x.ings,url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),src:'ブックマーク',steps:'',week:!!x.week}));
       bookErr='';try{localStorage.setItem(BK,JSON.stringify(book))}catch(e){}
     }catch(e){bookErr=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':/Could not find|not found/i.test(e.message)?'Notion の Bookmarklist に、接続(インテグレーション)の追加が必要です。':'Bookmarklist を読めませんでした: '+e.message}
     bookAt=Date.now();loading=false;redraw();
@@ -398,6 +398,7 @@
   function view(){
     if(sub==='list')return '';
     let h=tabs();
+    if(sub==='plan'){const w=book.filter(r=>r.week);if(w.length)h+=`<div class="rc-day"><b>今週のメニュー(Notionでチェックした料理)</b>${w.map(r=>`<button class="rc-dish" data-act="rdOpen" data-id="${esc(r.id)}"><span>${esc(r.name)}</span><span>›</span></button>`).join('')}</div>`}
     if(sub==='hold'){h+=holdView()}
     else if(sub==='set'){h+=setView()}
     else if(sub==='plan'){
