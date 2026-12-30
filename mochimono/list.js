@@ -335,7 +335,7 @@
   const homes=()=>[...new Set([...HOMES,...((data['持ち物リスト']||{}).rows||[]).map(homeOf).filter(Boolean)])];
   let loc='', moving=false, dest=HOMES[0];
   /* 保管場所: Notion の「保管場所」に付ける。ポーチと「削除」の印はそのまま残し、場所(実家も含む)は1つにする */
-  const PLACES=['クローゼット','キッチン洋服ラック','ドレッサー','ドレッサー奥底','ロフト','無印収納ケース','靴箱','玄関','リビング','テレビ台','ベッド','洗面台','洗面台1段目','洗面台2段目','脱衣場','トイレ','シンク上','シンク下','キッチンワゴン','冷蔵庫/冷凍庫'];
+  const PLACES=['クローゼット','キッチン洋服ラック','ドレッサー','ネイルボックス','ドレッサー奥底','ロフト','無印収納ケース','靴箱','玄関','リビング','テレビ台','ベッド','洗面台','洗面台1段目','洗面台2段目','脱衣場','トイレ','シンク上','シンク下','キッチンワゴン','冷蔵庫/冷凍庫'];
   const isTag=p=>/持ち運び/.test(p)||p===GONE;
   const placesOf=r=>[...new Set((r.places||[]).filter(p=>p!==GONE).map(p=>isHome(p)?homeName(p):p))];
   const placeOf=r=>(r.places||[]).filter(p=>!isTag(p)).map(p=>isHome(p)?homeName(p):p)[0]||'';
@@ -354,7 +354,7 @@
   const CLOSET=['クローゼット','キッチン洋服ラック','ロフト','無印収納ケース','靴箱','玄関','リビング','ベッド'];
   const clothesPlaces=()=>[...new Set([...CLOSET,...clothes().filter(r=>!isSmall(r)).map(placeOf).filter(p=>p&&!isHome(p)),...homes()])];
   /* メイクの行き先は、ドレッサー・奥底(とポーチ)だけ。今メイクが置いてある場所があれば、それも出す */
-  const makeupPlaces=()=>[...new Set(['ドレッサー','ドレッサー奥底',...cosmetics().filter(r=>big(r)===3).map(placeOf).filter(Boolean)])];
+  const makeupPlaces=()=>[...new Set(['ドレッサー','ネイルボックス','ドレッサー奥底',...cosmetics().filter(r=>big(r)===3).map(placeOf).filter(Boolean)])];
   const placeOpts=(cur_,none,wear,makeup)=>`<option value="">${none}</option>`+[...new Set([...(makeup?makeupPlaces():wear?clothesPlaces():allPlaces()),...(cur_?[cur_]:[])])].map(p=>`<option${p===cur_?' selected':''}>${esc(p)}</option>`).join('');
   const placeField=r=>`<span class="lbl">保管場所</span><div class="pl-field"><select data-mplace="${esc(r.id)}" aria-label="保管場所">${placeOpts(placeOf(r),'まだ決めていない',big(r)===6&&!isSmall(r),big(r)===3)}</select><input type="text" data-mnewplace="${esc(r.id)}" placeholder="新しい場所を入力" autocomplete="off" aria-label="新しい保管場所"></div>`;
   /* 保管場所ごとの見た目 */
@@ -387,10 +387,13 @@
     const tags=Object.values(POUCHES);
     /* メイクは、ポーチ①② → ドレッサー → その他。空でも出して、そこから入れられる */
     /* ドレッサーの上(天板)には1軍を置く。場所をまだ決めていない1軍も、ここに出す(保存はしない) */
-    const top=makeup?rows.filter(r=>r.freq==='1軍'&&(placeOf(r)==='ドレッサー'||!placesOf(r).length)):[];
+    /* 場所をまだ決めていないネイル用品は、ネイルボックスに出す(保存はしない) */
+    const nails=makeup?rows.filter(r=>/ネイル/.test(subName(r))&&!placesOf(r).length):[];
+    nails.forEach(r=>{const i=unset.indexOf(r);if(i>=0)unset.splice(i,1)});
+    const top=makeup?rows.filter(r=>r.freq==='1軍'&&(placeOf(r)==='ドレッサー'||!placesOf(r).length)&&!nails.includes(r)):[];
     top.forEach(r=>{const i=unset.indexOf(r);if(i>=0)unset.splice(i,1)});
-    if(makeup){['ドレッサー','ドレッサー奥底'].forEach(p=>{if(!m.has(p))m.set(p,[])});if(top.length)m.set('ドレッサー',[...m.get('ドレッサー').filter(r=>!top.includes(r)),...top]);tags.forEach(t=>m.set(t,cosmetics().filter(r=>(r.places||[]).includes(t))))}
-    const order_=makeup?[...tags,'ドレッサー','ドレッサー奥底',...allPlaces()]:allPlaces(), at=p=>{const i=order_.indexOf(p);return i<0?999:i};
+    if(makeup){['ドレッサー','ネイルボックス','ドレッサー奥底'].forEach(p=>{if(!m.has(p))m.set(p,[])});if(nails.length)m.set('ネイルボックス',[...m.get('ネイルボックス'),...nails]);if(top.length)m.set('ドレッサー',[...m.get('ドレッサー').filter(r=>!top.includes(r)),...top]);tags.forEach(t=>m.set(t,cosmetics().filter(r=>(r.places||[]).includes(t))))}
+    const order_=makeup?[...tags,'ドレッサー','ネイルボックス','ドレッサー奥底',...allPlaces()]:allPlaces(), at=p=>{const i=order_.indexOf(p);return i<0?999:i};
     const pno=p=>Object.keys(POUCHES).find(k=>POUCHES[k]===p);
     let h='';
     h+=[...m.keys()].sort((a,b)=>at(a)-at(b)).map(p=>{const all=m.get(p), look=lookOf(p), l=p==='ドレッサー'?all.filter(r=>!top.includes(r)):all;
