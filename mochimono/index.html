@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon6-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612302253';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon6-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612302257';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612302253"></script><script src="images.js?v=202612302253"></script><script src="cosme.js?v=202612302253"></script><script src="foodicons.js?v=202612302253"></script>
-<script src="wear.js?v=202612302253"></script><script src="buy.js?v=202612302253"></script><script src="shelf.js?v=202612302253"></script><script src="recipe.js?v=202612302253"></script><script src="list.js?v=202612302253"></script><script src="notify.js?v=202612302253"></script><script src="receipt.js?v=202612302253"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612302257"></script><script src="images.js?v=202612302257"></script><script src="cosme.js?v=202612302257"></script><script src="foodicons.js?v=202612302257"></script>
+<script src="wear.js?v=202612302257"></script><script src="buy.js?v=202612302257"></script><script src="shelf.js?v=202612302257"></script><script src="recipe.js?v=202612302257"></script><script src="list.js?v=202612302257"></script><script src="notify.js?v=202612302257"></script><script src="receipt.js?v=202612302257"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -2001,10 +2001,23 @@ function isSeasoning(r){
 /* ごはんを炊くだけの物と、主菜・副菜をまとめた献立の行は、欄に出さない */
 const PLAIN_RICE=/^(白米|玄米|雑穀米|白?ご飯|白?ごはん)(の炊き方)?$|炊飯$|(白米|玄米)の炊き方/;
 const isKondate=r=>/献立$/.test(r.name||'')||(r.made||[]).some(x=>/^【(主菜|副菜|汁物)】/.test(String(x)));
+/* 欄の並び順: 今ある肉・魚を使う物 → 肉や魚のおかず → ほかのおかず → ごはん・麺 → お菓子・パン */
+const PROTEIN=/豚|鶏|牛|とり(もも|むね)|ひき肉|ミンチ|ささみ|手羽|鮭|さけ|サーモン|タラ|たら(?!こ)|鱈|ぶり|ブリ|さば|サバ|鯖|えび|エビ|海老|いか|イカ|ほたて|あさり|魚/;
+const PROCESSED=/ベーコン|ハム|ウインナー|ウィンナー|ソーセージ/;
+const cut=t=>String(t).replace(/(薄切り|うす切り|切り落とし|こま切れ|こま|スライス|ブロック|肉)+$/,'');
+function dishRank(r,b){
+  const n=r.name||'';
+  if((r.tags||[]).some(t=>t==='お菓子'||t==='パン')||/ケーキ|クッキー|プリン|ゼリー|アイス|タルト|マフィン|スコーン|ドーナツ|チョコ|団子|だんご|トースト|サンド|スムージー|ラテ|(?<!フライ|ワン)パン$/.test(n))return 0;
+  if(/丼|ご飯|ごはん|おにぎり|チャーハン|炒飯|パスタ|うどん|そば|そうめん|ラーメン|麺|リゾット|雑炊|粥/.test(n))return 1;
+  return b.some(x=>PROTEIN.test(x))||PROTEIN.test(n)?3:2;
+}
 function quickH(){
   const ix=stockIndex(),ready=[],one=[];
   /* 欄では、名前がきっちり合う物だけを「ある」にする(「ごま油」があっても「ごま」は数えない) */
+  const mine=S.foods.filter(f=>!f.sea);
   const own=x=>{const f=fold1(x);if(ALWAYS.includes(f))return true;
+    /* 「豚バラ薄切り肉」は豚バラ、「豚肉」は豚のどの部位があっても「ある」にする */
+    const c=cut(f);if(c&&ix.names.some(n=>cut(n)===c||(/^(豚|鶏|とり|牛)$/.test(c)&&n.startsWith(c))))return true;
     if(ix.names.some(n=>n===f||(n.length>=2&&f.endsWith(n))))return true;
     const p=matchPreset(x,FKEYS)||matchPreset(x,SKEYS);return !!(p&&ix.pres.has(p.name))};
   for(const r of allRecipes()){
@@ -2014,9 +2027,13 @@ function quickH(){
     const b=[...new Set(made.map(x=>ingBase(String(x).replace(/^[\s　]*[（(]?[A-CＡ-Ｃ][）)]?[\s　:：.．、]+/,''))).flatMap(x=>x.split(/[、,，／\/]/)).map(x=>x.trim()).filter(x=>x&&!/^[A-CＡ-Ｃ]$/.test(x)))];
     if(b.length<2)continue;
     const miss=b.filter(x=>!own(x));
-    if(!miss.length)ready.push({r});else if(miss.length===1)one.push({r,miss:miss[0]});
+    if(miss.length>1)continue;
+    /* 今ある肉・魚を使うレシピを一番前に(加工肉はその次) */
+    const used=b.filter(own);
+    const main=used.some(x=>PROTEIN.test(x)&&mine.some(f=>PROTEIN.test(f.name)))?2:used.some(x=>PROCESSED.test(x))?1:0;
+    const e={r,main,rank:dishRank(r,b),miss:miss[0]};(miss.length?one:ready).push(e);
   }
-  const by=(a,b)=>(b.r.stars||0)-(a.r.stars||0)||String(b.r.added||'').localeCompare(String(a.r.added||''));
+  const by=(a,b)=>b.main-a.main||b.rank-a.rank||(b.r.stars||0)-(a.r.stars||0)||String(b.r.added||'').localeCompare(String(a.r.added||''));
   const row=(title,l,none)=>`<div class="rc-quick"><span class="lbl">${title} ${l.length}件</span>${l.length?`<div class="rc-strip">${l.sort(by).slice(0,20).map(({r,miss})=>`<button type="button" data-act="rdOpen" data-id="${esc(r.id)}">${(window.MochiRecipe&&MochiRecipe.thumb(r))||'<span class="rc-thumb"></span>'}<span class="q-name">${esc(r.name)}</span>${miss?`<span class="q-miss">＋${esc(miss)}</span>`:''}</button>`).join('')}</div>`:`<p class="muted">${none}</p>`}</div>`;
   return row('今の材料で作れる',ready,'まだありません。')+row('あと1品で作れる',one,'まだありません。');
 }
