@@ -2226,6 +2226,13 @@ document.addEventListener('click',e=>{
   else if(b.dataset.sg==='go'){const v=i?i.value.trim():'';if(v!==sg.q)sg.ids=[];sg.q=v}
   sgRun();
 });
+/* 検索欄を空にしたら(×ボタンも)、提案を消して元の画面に戻す */
+document.addEventListener('input',e=>{
+  if(e.target.id!=='sg-q'||e.target.value.trim())return;
+  sg.q='';sg.ids=[];sg.done=false;
+  const out=document.getElementById('sg-out');if(out)out.innerHTML='';
+  document.querySelectorAll('[data-sg=word]').forEach(b=>b.setAttribute('aria-pressed','false'));
+});
 document.addEventListener('keydown',e=>{if(e.target.id==='sg-q'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();const v=e.target.value.trim();if(v!==sg.q)sg.ids=[];sg.q=v;e.target.blur();sgRun()}});
 function viewRecipes(){
   const other=window.MochiRecipe&&MochiRecipe.view();
