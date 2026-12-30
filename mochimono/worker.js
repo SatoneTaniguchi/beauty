@@ -135,6 +135,40 @@ async function shopImage(link) {
   } catch (e) { /* 読めないサイトは画像なし */ }
   return '';
 }
+const BOOK = '869306bf-c888-4d5e-974f-6ec4165c4909'; // Bookmarklist
+/* 公開されているウェブページだけ(IP アドレスや社内向けの名前は読まない) */
+const publicUrl = u => { try { const x = new URL(u); return x.protocol === 'https:' && x.hostname.includes('.') && !/^[\d.]+$|[:\[]|\.(local|internal)$/.test(x.hostname); } catch (e) { return false; } };
+async function webRecipe(link) {
+  if (!publicUrl(link)) return null;
+  try {
+    const r = await fetch(link, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; mochimono/1.0)', 'Accept': 'text/html', 'Accept-Language': 'ja' }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok || !publicUrl(r.url || link) || !(r.headers.get('content-type') || '').includes('html') || !r.body) return null;
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let html = '';
+    while (html.length < 900000) { const { done, value } = await reader.read(); if (done) break; html += dec.decode(value, { stream: true }); }
+    reader.cancel().catch(() => {});
+    const clean = s => String(s || '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+    const meta = key => { for (const tag of html.match(/<meta\b[^>]*>/gi) || []) if (new RegExp(`(property|name)\\s*=\\s*["']${key}["']`, 'i').test(tag)) { const m = tag.match(/content\s*=\s*["']([^"']*)["']/i); if (m) return clean(m[1]); } return ''; };
+    let found = null;
+    const find = o => {
+      if (!o || found) return;
+      if (Array.isArray(o)) return o.forEach(find);
+      if (typeof o !== 'object') return;
+      if ([].concat(o['@type']).includes('Recipe')) { found = o; return; }
+      find(o['@graph']);
+    };
+    for (const m of html.matchAll(/<script[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) { try { find(JSON.parse(m[1].trim())); } catch (e) { /* 壊れた JSON は飛ばす */ } }
+    const imgOf = v => typeof v === 'string' ? v : Array.isArray(v) ? imgOf(v[0]) : (v && v.url) || '';
+    const stepsOf = v => typeof v === 'string' ? v.split(/\n+/).map(clean) : [].concat(v || []).flatMap(x => typeof x === 'string' ? [clean(x)] : x.itemListElement ? stepsOf(x.itemListElement) : [clean(x.text || x.name)]);
+    const o = found || {};
+    let image = imgOf(o.image) || meta('og:image');
+    try { image = image ? new URL(image, r.url || link).href.replace(/^http:/, 'https:') : ''; } catch (e) { image = ''; }
+    const name = clean(o.name) || meta('og:title');
+    if (!name) return null;
+    return { name: name.slice(0, 100), image, ings: [].concat(o.recipeIngredient || []).map(clean).filter(Boolean).slice(0, 60),
+      steps: stepsOf(o.recipeInstructions).filter(Boolean).slice(0, 40), servings: parseInt(String([].concat(o.recipeYield || '')[0]).match(/\d+/), 10) || 0 };
+  } catch (e) { return null; }
+}
 async function listPage(env, pageId) {
   if (!/^[0-9a-f-]{32,36}$/.test(pageId || '')) throw fail(400, 'ID が不正です');
   const page = await notion(env, 'GET', '/pages/' + pageId);
@@ -363,6 +397,58 @@ const TOOLS = {
     if (!r.ok) throw fail(502, 'Yahoo ' + r.status);
     const j = await r.json();
     return { images: (j.hits || []).map(h => (h.exImage && h.exImage.url) || (h.image && h.image.medium)).filter(u => typeof u === 'string' && u.startsWith('https://')) };
+  },
+  /* レシピ: Notion の Bookmarklist のうち「料理」を読むだけ(書きかえない) */
+  async 'book-list'(env, { start_cursor }) {
+    const j = await notion(env, 'POST', `/data_sources/${BOOK}/query`, { page_size: 100, start_cursor, filter: { property: 'サブタグ', multi_select: { contains: '料理' } } });
+    const names = v => ((v && v.multi_select) || []).map(x => x.name);
+    return { results: j.results.map(pg => {
+      const p = pg.properties;
+      return { id: pg.id, name: plain(p['名前'] && p['名前'].title), url: (p.URL && p.URL.url) || '', memo: plain(p['MEMO'] && p['MEMO'].rich_text),
+        rate: (p['評価'] && p['評価'].select && p['評価'].select.name) || '', tags: names(p['詳細タグ']).concat(names(p['サブタグ']).filter(x => x !== '料理')),
+        ings: names(p['材料(肉/魚) ']).concat(names(p['材料(野菜)']), names(p['材料(調味料/その他)'])), at: pg.created_time };
+    }), has_more: j.has_more, next_cursor: j.next_cursor };
+  },
+  async 'book-detail'(env, { page_id }) {
+    if (!/^[0-9a-f-]{32,36}$/.test(page_id || '')) throw fail(400, 'ID が不正です');
+    const page = await notion(env, 'GET', '/pages/' + page_id);
+    if (!page.parent || String(page.parent.data_source_id).replace(/-/g, '') !== BOOK.replace(/-/g, '')) throw fail(403, 'このページは扱えません');
+    const out = { image: '', ings: [], steps: [], servings: 0 };
+    let calls = 0, mode = '';
+    const walk = async (id, depth) => {
+      let cursor = '';
+      while (calls < 14) {
+        calls++;
+        const j = await notion(env, 'GET', `/blocks/${id}/children?page_size=100` + (cursor ? '&start_cursor=' + cursor : ''));
+        for (const b of j.results) {
+          if (b.type === 'image') { const u = fileUrl(b.image); if (!out.image && u.startsWith('https://')) out.image = u; continue; }
+          const t = blockText(b).trim();
+          const m = !out.servings && t.match(/(\d+)\s*(?:servings)?\s*(?:人分|人前)/); if (m) out.servings = +m[1];
+          const item = ['to_do', 'bulleted_list_item', 'numbered_list_item'].includes(b.type);
+          if (t && t.length < 30 && !item && /^[【■●◆\s]*(材料|ざいりょう)/.test(t)) mode = 'ings';
+          else if (t && t.length < 30 && !item && /^[【■●◆\s]*(手順|作り方|つくり方|作りかた)/.test(t)) mode = 'steps';
+          else if (/^heading/.test(b.type)) mode = '';
+          else if (t && mode === 'ings' && (item || b.type === 'paragraph') && t.length < 60 && out.ings.length < 60) out.ings.push(t);
+          else if (t && mode === 'steps' && (item || b.type === 'paragraph') && out.steps.length < 40) out.steps.push(t);
+          if (b.has_children && depth < 3 && b.type !== 'child_page' && b.type !== 'child_database') await walk(b.id, depth + 1);
+        }
+        if (!j.has_more) return;
+        cursor = j.next_cursor;
+      }
+    };
+    await walk(page_id, 0);
+    const link = page.properties.URL && page.properties.URL.url;
+    if (link && (!out.ings.length || !out.image)) {
+      const w = await webRecipe(link);
+      if (w) { out.image = out.image || w.image; if (!out.ings.length) { out.ings = w.ings; out.steps = w.steps; out.servings = w.servings || out.servings; } }
+    }
+    return out;
+  },
+  /* レシピのページの URL から、料理名・材料・作り方・写真を読む */
+  async 'recipe-url'(env, { url }) {
+    const w = await webRecipe(url);
+    if (!w) throw fail(400, 'このページは読み取れませんでした');
+    return w;
   },
   async 'notion-query-data-sources'(env, { data }) {
     const id = source(data.data_source_url.replace('collection://', ''));
