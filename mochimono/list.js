@@ -353,8 +353,10 @@
   const allPlaces=()=>[...new Set([...PLACES,...((data['持ち物リスト']||{}).rows||[]).flatMap(placesOf).filter(p=>!isTag(p)&&!isHome(p)),...homes()])];
   const CLOSET=['クローゼット','キッチン洋服ラック','ロフト','無印収納ケース','靴箱','玄関','リビング','ベッド'];
   const clothesPlaces=()=>[...new Set([...CLOSET,...clothes().filter(r=>!isSmall(r)).map(placeOf).filter(p=>p&&!isHome(p)),...homes()])];
-  const placeOpts=(cur_,none,wear)=>`<option value="">${none}</option>`+[...new Set([...(wear?clothesPlaces():allPlaces()),...(cur_?[cur_]:[])])].map(p=>`<option${p===cur_?' selected':''}>${esc(p)}</option>`).join('');
-  const placeField=r=>`<span class="lbl">保管場所</span><div class="pl-field"><select data-mplace="${esc(r.id)}" aria-label="保管場所">${placeOpts(placeOf(r),'まだ決めていない',big(r)===6&&!isSmall(r))}</select><input type="text" data-mnewplace="${esc(r.id)}" placeholder="新しい場所を入力" autocomplete="off" aria-label="新しい保管場所"></div>`;
+  /* メイクの行き先は、ドレッサー・奥底(とポーチ)だけ。今メイクが置いてある場所があれば、それも出す */
+  const makeupPlaces=()=>[...new Set(['ドレッサー','ドレッサー奥底',...cosmetics().filter(r=>big(r)===3).map(placeOf).filter(Boolean)])];
+  const placeOpts=(cur_,none,wear,makeup)=>`<option value="">${none}</option>`+[...new Set([...(makeup?makeupPlaces():wear?clothesPlaces():allPlaces()),...(cur_?[cur_]:[])])].map(p=>`<option${p===cur_?' selected':''}>${esc(p)}</option>`).join('');
+  const placeField=r=>`<span class="lbl">保管場所</span><div class="pl-field"><select data-mplace="${esc(r.id)}" aria-label="保管場所">${placeOpts(placeOf(r),'まだ決めていない',big(r)===6&&!isSmall(r),big(r)===3)}</select><input type="text" data-mnewplace="${esc(r.id)}" placeholder="新しい場所を入力" autocomplete="off" aria-label="新しい保管場所"></div>`;
   /* 保管場所ごとの見た目 */
   const lookOf=p=>p==='ドレッサー奥底'?'case':/クローゼット|ラック|ハンガー|実家/.test(p)?'closet':/ドレッサー|鏡台/.test(p)?'dresser':/ケース|引き出し|タンス|チェスト|ボックス/.test(p)?'case':/洗面|脱衣|トイレ|シンク|冷蔵|風呂|浴/.test(p)?'tile':/ポーチ|バッグ/.test(p)?'pouch':'shelf';
   let pv=false /* 「全て」の保管場所の画面 */, putting=false, putTo=PLACES[0], unsetOpen=false;
@@ -373,7 +375,7 @@
     let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
     h+=`<button class="btn small wide${putting?' primary':''}" data-mact="putting">${putting?'入れ終わる':'まとめて場所に入れる'}</button>`;
     if(putting){
-      h+=`<div class="pl-field"><select data-mput="1" aria-label="入れる場所">${placeOpts(putTo,'場所を選ぶ',wear)}</select><input type="text" data-mputnew="1" placeholder="新しい場所を入力" autocomplete="off" aria-label="新しい場所"></div>
+      h+=`<div class="pl-field"><select data-mput="1" aria-label="入れる場所">${placeOpts(putTo,'場所を選ぶ',wear,makeup)}</select><input type="text" data-mputnew="1" placeholder="新しい場所を入力" autocomplete="off" aria-label="新しい場所"></div>
         <p class="wr-sub">タップした物が「${esc(putTo)}」に入ります。もう一度タップすると外れます。</p>`;
       /* まだ場所が無い物を先に出す */
       const sorted=rows.slice().sort((a,b)=>(placeOf(a)?1:0)-(placeOf(b)?1:0));
@@ -861,7 +863,7 @@
   function carryStart(el){
     const r=find(press.id);if(!r)return;
     const wear=big(r)===6&&!isSmall(r);
-    const names=[...([3,4,5].includes(big(r))?Object.values(POUCHES):[]),...(wear?clothesPlaces():allPlaces())].filter(p=>p!==press.from);
+    const names=[...([3,4,5].includes(big(r))?Object.values(POUCHES):[]),...(big(r)===3?makeupPlaces():wear?clothesPlaces():allPlaces())].filter(p=>p!==press.from);
     const tray=document.createElement('div');tray.className='pl-tray';
     tray.innerHTML=`<p>移動先の上で指を離す</p><div>${names.map(p=>`<span data-drop="${esc(p)}">${esc(placeLabel(p))}</span>`).join('')}</div>`;
     document.body.appendChild(tray);press.tray=tray;
