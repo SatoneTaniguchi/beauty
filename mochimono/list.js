@@ -552,10 +552,12 @@
   /* 詳細カードの右上: 過去フォルダへ移す・捨てる */
   const BOXI='<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>';
   const BINI='<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M10 11v6M14 11v6"/></svg>';
+  const PENI='<svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
   function corner(r){
+    const edit=`<button data-mact="more" data-id="${esc(r.id)}" aria-expanded="${more===r.id}" aria-label="変更する" title="変更する">${PENI}</button>`;
     const plain=r.status==='持ち物リスト'&&plainFood(r);
     const box=r.status!=='捨てた'&&!plain?`<button data-mact="status" data-id="${esc(r.id)}" data-v="捨てた" aria-label="過去フォルダへ移す" title="過去フォルダへ">${BOXI}</button>`:'';
-    return `<div class="ml-corner">${box}<button data-mact="${plain?'toss':'discard'}" data-id="${esc(r.id)}" aria-label="捨てる" title="捨てる">${BINI}</button></div>`;
+    return `<div class="ml-corner">${edit}${box}<button data-mact="${plain?'toss':'discard'}" data-id="${esc(r.id)}" aria-label="捨てる" title="捨てる">${BINI}</button></div>`;
   }
   function itemH(r,where){
     /* 上の「最近着た服」と下の一覧の両方に出る服は、タップした方だけ開く */
@@ -571,17 +573,6 @@
         `<textarea class="ml-q ml-memo" data-mmemo="${esc(r.id)}" rows="2" placeholder="美味しかったブランドなどメモ" aria-label="ブランドのメモ">${esc(r.memo||'')}</textarea>`;
       /* 小さい画像の横に、ブランド・名前・評価を並べる */
       h+=`<div class="ml-panel ml-detail">${corner(r)}<div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
-      if(!plainFood(r))h+=photosH(r);
-      h+=expH(r);
-      if(window.MochiWear&&r.status!=='欲しい！'&&!plainFood(r))h+=MochiWear.repButton(r);
-      if(window.MochiShelf&&[3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=MochiShelf.detail(r,subName(r));
-      if(window.MochiWear&&big(r)===6&&r.status==='持ち物リスト')h+=MochiWear.detail(r);
-      if(rate)h+=rate.slice(rate.indexOf('<textarea')).replace('rows="2"','rows="1"');
-      if(r.status==='捨てた')h+=`<button class="btn primary" data-mact="repeat" data-id="${esc(r.id)}"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3"/><path d="M4 12V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v3a3 3 0 0 1-3 3H4"/></svg> リピート(持ち物に戻す)</button>`;
-      else if(r.status!=='持ち物リスト')h+=`<button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button>`;
-      h+=extH(r);
-      if(r.ingredients&&ingH(r))h+=`<div class="ml-ing">${ingH(r)}</div>`;
-      h+=`<button class="btn small wide" data-mact="more" data-id="${esc(r.id)}" aria-expanded="${more===r.id}">${more===r.id?'閉じる ▲':'変更する ▼'}</button>`;
       if(more===r.id){
       if(!r.ingredients&&ingH(r))h+=`<div class="ml-ing">${ingH(r)}</div>`;
       if(big(r)!==1&&r.status==='持ち物リスト')h+=placeField(r);
@@ -593,6 +584,16 @@
       h+=`<button class="btn small" data-mact="edit" data-id="${esc(r.id)}">画像・内容を編集</button>`;
       h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div>`;
       }
+      if(!plainFood(r))h+=photosH(r);
+      h+=expH(r);
+      if(window.MochiWear&&r.status!=='欲しい！'&&!plainFood(r))h+=MochiWear.repButton(r);
+      if(window.MochiShelf&&[3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=MochiShelf.detail(r,subName(r));
+      if(window.MochiWear&&big(r)===6&&r.status==='持ち物リスト')h+=MochiWear.detail(r);
+      if(rate)h+=rate.slice(rate.indexOf('<textarea')).replace('rows="2"','rows="1"');
+      if(r.status==='捨てた')h+=`<button class="btn primary" data-mact="repeat" data-id="${esc(r.id)}"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3"/><path d="M4 12V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v3a3 3 0 0 1-3 3H4"/></svg> リピート(持ち物に戻す)</button>`;
+      else if(r.status!=='持ち物リスト')h+=`<button class="btn small ok" data-mact="status" data-id="${esc(r.id)}" data-v="持ち物リスト">買った</button>`;
+      h+=extH(r);
+      if(r.ingredients&&ingH(r))h+=`<div class="ml-ing">${ingH(r)}</div>`;
       h+='</div>';
     }
     return h;
@@ -1230,7 +1231,8 @@ section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px
 .ml-corner{position:absolute;top:6px;right:6px;display:flex;gap:4px;z-index:1}
 .ml-corner button{width:32px;height:32px;display:grid;place-items:center;padding:0;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);color:var(--ink-2)}
 .ml-corner svg{width:16px;height:16px}
-.ml-detail .ml-info{padding-right:72px}
+.ml-corner button[aria-expanded="true"]{background:var(--ink-2);border-color:var(--ink-2);color:var(--surface)}
+.ml-detail .ml-info{padding-right:108px}
 .ml-detail .ml-full{font-size:.78rem;line-height:1.4}
 .ml-detail .ml-brand{font-size:.66rem}
 .ml-detail .ml-meta{font-size:.66rem}
