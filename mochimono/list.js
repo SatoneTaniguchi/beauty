@@ -397,7 +397,7 @@
     const order_=makeup?[...tags,'ドレッサー','ネイルボックス','ドレッサー奥底',...allPlaces()]:allPlaces(), at=p=>{const i=order_.indexOf(p);return i<0?999:i};
     const pno=p=>Object.keys(POUCHES).find(k=>POUCHES[k]===p);
     let h='';
-    h+=[...m.keys()].sort((a,b)=>at(a)-at(b)).map(p=>{const all=m.get(p), look=lookOf(p), l=p==='ドレッサー'?all.filter(r=>!top.includes(r)):all;
+    h+=[...m.keys()].sort((a,b)=>at(a)-at(b)).map(p=>{const all=m.get(p), look=lookOf(p), l=p==='ドレッサー'?all.filter(r=>!top.includes(r)||placeOf(r)==='ドレッサー'):all;
       /* 1軍は枠の外、ドレッサーの上に置く */
       const first=p==='ドレッサー'&&top.length?`<section class="ml-group pl-first"><h3 class="ml-head"><span>1軍</span><span class="num">${top.length}</span></h3><div class="ml-grid">${byCat(top).map(r=>itemH(r,key+'pl:top')).join('')}</div></section>`:'';
       return first+`<section class="ml-group" data-drop="${esc(p)}"><h3 class="ml-head"><span>${esc(pno(p)?'ポーチ'+MARK[pno(p)]:p==='ドレッサー奥底'?'奥底':p)}</span><span class="num">${l.length}</span>${makeup&&pno(p)?`<button class="btn small pl-add" data-mact="fill" data-v="${pno(p)}">+ 入れる</button>`:''}</h3><div class="pl pl-${look}">${look==='dresser'?'<i class="pl-mirror" aria-hidden="true"></i>':''}<div class="ml-grid">${byCat(l).map(r=>itemH(r,key+'pl:'+p)).join('')}</div></div></section>`}).join('');
