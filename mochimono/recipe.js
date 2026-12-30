@@ -124,7 +124,7 @@
   function thumb(r){
     if(r.set||(!r.book&&!/^https:\/\//.test(r.url||'')))return '';
     const v=cache[r.id]&&cache[r.id].v;
-    return `<span class="rc-thumb" data-rthumb="${esc(r.id)}"${v?' data-on="1"':''}>${v&&v.image?`<img src="${esc(v.image)}" alt="" referrerpolicy="no-referrer">`:''}</span>`;
+    return `<span class="rc-thumb" data-rthumb="${esc(r.id)}"${v?' data-on="1"':''}>${v&&v.image?`<img src="${esc(v.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:''}</span>`;
   }
 
   /* ---- 分量 ---- */
