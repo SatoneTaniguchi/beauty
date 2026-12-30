@@ -47,6 +47,13 @@
     try{const j=await api('recipe-mine',{});mine={};for(const x of j.results)if(x.aid)mine[x.aid]=x;try{localStorage.setItem(MK,JSON.stringify(mine))}catch(e){}redraw()}catch(e){}
   }
   const meta=r=>r.book?r:mine[r.id]||{};
+  /* ホーム画面のアプリからは、https のリンクだと Instagram のアプリが開かないので、アプリ用のリンクを作る */
+  function igH(u){
+    const m=String(u||'').match(/^https?:\/\/(?:www\.)?instagram\.com\/(?:[^\/?#]+\/)?(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/);
+    if(!m||m[1].length>15)return '';
+    let n=0n;for(const c of m[1])n=n*64n+BigInt('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'.indexOf(c));
+    return `<a class="btn primary wide rc-open" href="instagram://media?id=${n}">Instagramアプリで開く</a>`;
+  }
   const badge=r=>{if(r.set)return '';const c=meta(r).check;return c==='確認済'?'':`<span class="rc-badge">${c==='読み取れない'?'読み取れない':'要確認'}</span>`};
 
   /* ---- 本文と写真(開いた時・画面に見えた時だけ読む) ---- */
@@ -170,7 +177,7 @@
   function extra(r){
     setTimeout(()=>{loadInfo().then(()=>{const c=document.querySelector('#rd-body .rc-cook');if(c&&c.isConnected)c.innerHTML=cookedH(r.id)})},0);
     const m=mine[r.id]||{};if(m.servings)base[r.id]=m.servings;
-    return `${badge(r)}${r.added?`<p class="muted">登録日: ${esc(r.added.replace(/-/g,'/'))}</p>`:''}${m.note?`<p class="muted">${esc(m.note)}</p>`:''}${nutriH(m.n,m.other)}<div class="rc-cook">${cookedH(r.id)}</div>`;
+    return `${igH(r.url)}${badge(r)}${r.added?`<p class="muted">登録日: ${esc(r.added.replace(/-/g,'/'))}</p>`:''}${m.note?`<p class="muted">${esc(m.note)}</p>`:''}${nutriH(m.n,m.other)}<div class="rc-cook">${cookedH(r.id)}</div>`;
   }
   /* 「にんじん 1本」を名前と分量に分ける */
   function split(line){
@@ -414,7 +421,8 @@
         <div class="field"><span class="lbl">手順</span>${steps.length?`<ol class="rc-steps">${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'<p class="muted">手順は登録されていません</p>'}</div>
         ${r.memo?`<div class="field"><span class="lbl">メモ</span><p class="rd-steps">${esc(r.memo)}</p></div>`:''}
         <div class="rc-cook">${cookedH(r.id)}</div>
-        ${/^https?:\/\//.test(r.url)?`<a class="btn primary wide rc-open" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">レシピサイトを開く</a>`:''}
+        ${igH(r.url)}
+        ${/^https?:\/\//.test(r.url)?`<a class="btn ${igH(r.url)?'':'primary '}wide rc-open" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">レシピサイトを開く</a>`:''}
         ${r.page?`<p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>`:''}
         ${actions(r)}<button class="btn wide" data-act="sheetClose">閉じる</button>`;
     };
