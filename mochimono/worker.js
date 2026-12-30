@@ -475,6 +475,19 @@ const TOOLS = {
     return { results };
   },
   /* アプリで登録したレシピの、AI が確認した結果(確認・人分・栄養) */
+  /* 今の献立と買い物リストは、毎回変わるのでサーバー(KV)に置く。Notion には行を作らない */
+  async 'plan-get'(env) {
+    if (!env.IMG) throw fail(500, 'サーバーの保存場所(KV)がありません');
+    return { data: await env.IMG.get('recipe:plan', 'json') };
+  },
+  async 'plan-put'(env, { plan, buy }) {
+    if (!env.IMG) throw fail(500, 'サーバーの保存場所(KV)がありません');
+    if (!Array.isArray(plan) || !Array.isArray(buy)) throw fail(400, '献立の形が違います');
+    const v = JSON.stringify({ plan: plan.slice(-300), buy: buy.slice(-300) });
+    if (v.length > 200000) throw fail(400, '献立が大きすぎます');
+    await env.IMG.put('recipe:plan', v);
+    return {};
+  },
   async 'recipe-mine'(env) {
     const results = [];
     let cursor;

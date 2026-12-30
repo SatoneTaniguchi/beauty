@@ -1,5 +1,5 @@
 /* レシピ(レピッタ風): Notion の Bookmarklist の料理を読む・URLから登録・人数で分量を変える・献立・買い物リスト。
-   献立と買い物リストは Notion の「好みの設定」の表の1行(アプリID = recipe:plan)に保存する */
+   献立と買い物リストはサーバー(Cloudflare の KV)に保存する。まとめと料理は Notion */
 (function(){
   const API='https://mochimono-api.fituni19taniguchi.workers.dev/';
   const DS='44261552-809a-810c-a104-000b3f87c047';
@@ -99,26 +99,29 @@
   /* ---- 献立と買い物リスト ---- */
   const PK='mochimono-plan';
   let data=(()=>{try{return JSON.parse(localStorage.getItem(PK))||null}catch(e){return null}})()||{plan:[],buy:[]};
-  let page='',planAt=0,dirty=false,chain=Promise.resolve();
+  let planAt=0,dirty=false,chain=Promise.resolve();
   async function loadPlan(){
-    if(!token()||dirty||Date.now()-planAt<60e3||!window.MochiRows)return;
+    if(!token()||dirty||Date.now()-planAt<60e3)return;
     planAt=Date.now();
     try{
-      const row=(await window.MochiRows(api,true)).find(x=>String(x['アプリID']||'')==='recipe:plan');
-      if(row&&!dirty){page=String(row.url).split(/[/-]/).pop().replace(/\?.*$/,'');const v=JSON.parse(row['メモ']||'{}');data={plan:v.plan||[],buy:v.buy||[]};try{localStorage.setItem(PK,JSON.stringify(data))}catch(e){}redraw()}
+      let v=(await api('plan-get',{})).data;
+      /* 前に Notion へ保存した分があれば、引き継ぐ */
+      if(!v&&window.MochiRows){const row=(await window.MochiRows(api,true)).find(x=>String(x['アプリID']||'')==='recipe:plan');if(row){v=JSON.parse(row['メモ']||'{}');setTimeout(savePlan,0)}}
+      if(v&&!dirty){data={plan:v.plan||[],buy:v.buy||[]};try{localStorage.setItem(PK,JSON.stringify(data))}catch(e){}redraw()}
     }catch(e){planAt=0}
   }
+  let edit=0;
   function savePlan(){
     dirty=true;data.plan=data.plan.filter(x=>x.d>=day(-14));
     try{localStorage.setItem(PK,JSON.stringify(data))}catch(e){}
+    const mine=++edit;
     chain=chain.then(async()=>{
-      const props={'名前':'献立と買い物リスト','アプリID':'recipe:plan','メモ':JSON.stringify(data)};
-      try{
-        if(!page){const row=(await window.MochiRows(api,true)).find(x=>String(x['アプリID']||'')==='recipe:plan');if(row)page=String(row.url).split(/[/-]/).pop()}
-        if(page)await api('notion-update-page',{page_id:page,properties:props});
-        else{const j=await api('notion-create-pages',{parent:{data_source_id:DS},pages:[{properties:props}]});page=String(j.pages[0].id).replace(/-/g,'')}
-        dirty=false;
-      }catch(e){say('献立・買い物リストを Notion に保存できませんでした')}
+      if(mine!==edit)return;
+      /* 続けて保存するとサーバーが断ることがあるので、少し待ってもう一度 */
+      for(let i=0;i<3;i++){
+        try{await api('plan-put',{plan:data.plan,buy:data.buy});if(mine===edit)dirty=false;return}
+        catch(e){if(i===2||/unknown tool/.test(e.message)){say(/unknown tool/.test(e.message)?'献立の保存は、ワーカーの貼り替え後に使えます':'献立・買い物リストを保存できませんでした');return}await new Promise(r=>setTimeout(r,1500))}
+      }
     });
   }
   const atHome=x=>{try{return window.hasIng(window.ingBase(x),window.stockIndex())}catch(e){return false}};
