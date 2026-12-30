@@ -197,17 +197,112 @@
     set('re-name',name);set('re-ings',ings.join('\n'));set('re-steps',steps.map((s,i)=>`${i+1}. ${s}`).join('\n'));set('re-src',src);
   }
 
+  /* ---- まとめ(1週間分など)。Notion に1まとめ1行(アプリID = recipe:set:ID) ---- */
+  const SK='mochimono-sets';
+  let sets=(()=>{try{return JSON.parse(localStorage.getItem(SK))||[]}catch(e){return[]}})(),setsAt=0,open='',making=false,note='';
+  const keep=()=>{try{localStorage.setItem(SK,JSON.stringify(sets))}catch(e){}};
+  async function loadSets(){
+    if(!token()||!window.MochiRows||Date.now()-setsAt<5*60e3)return;
+    setsAt=Date.now();
+    try{
+      const rows=await window.MochiRows(api),got=[];
+      for(const row of rows){const k=String(row['アプリID']||'');if(!k.startsWith('recipe:set:'))continue;
+        try{got.push({...JSON.parse(row['メモ']),id:k.slice(11),page:String(row.url).split(/[/-]/).pop()})}catch(e){}}
+      sets=got.concat(sets.filter(x=>x.unsaved&&!got.some(g=>g.id===x.id))).sort((a,b)=>b.id-a.id);keep();redraw();
+    }catch(e){setsAt=0}
+  }
+  function addSet(name,days){
+    const x={id:String(Date.now()),name:name||`${dayName(day())}からのまとめ`,days,unsaved:true};
+    sets.unshift(x);keep();open=x.id;rerender();
+    chain=chain.then(async()=>{
+      try{
+        const j=await api('notion-create-pages',{parent:{data_source_id:DS},pages:[{properties:{'名前':('献立まとめ:'+x.name).slice(0,200),'アプリID':'recipe:set:'+x.id,'メモ':JSON.stringify({name:x.name,days:x.days})}}]});
+        x.page=String(j.pages[0].id).replace(/-/g,'');delete x.unsaved;keep();
+      }catch(e){say('まとめを Notion に保存できませんでした。開いて「もう一度保存」を押してください')}
+      rerender();
+    });
+  }
+  /* 同じ材料をまとめる。単位が同じ数字は足す */
+  function total(x){
+    const m=new Map();
+    for(const d of x.days)for(const q of d.dishes)for(const line of q.ings){const [n,a]=split(line);if(!m.has(n))m.set(n,[]);if(a)m.get(n).push(a)}
+    return [...m].map(([n,l])=>{
+      const sum=new Map(),rest=[];
+      for(const a of l){const h=a.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)),p=h.match(/^([^\d]*)(\d+\/\d+|\d+(?:\.\d+)?)([^\d]*)$/);
+        if(!p){if(!rest.includes(a))rest.push(a);continue}
+        const [u,v]=p[2].split('/'),key=p[1]+'|'+p[3];sum.set(key,(sum.get(key)||0)+(v?u/v:+u))}
+      return [n,[...sum].map(([k,v])=>{const [a,b]=k.split('|');return a+frac(v)+b}).concat(rest).join('、')];
+    });
+  }
+  function setView(){
+    const x=sets.find(y=>y.id===open);
+    if(!x)return `<div class="rc-new"><label class="btn primary wide">スクショから作る(6枚まで)<input type="file" accept="image/*" multiple id="rc-shots" hidden${making?' disabled':''}></label>
+        <details class="rc-more"><summary>文章を貼って作る</summary><textarea id="rc-text" rows="5" aria-label="献立の文章"></textarea><button class="btn small" data-rc="fromtext"${making?' disabled':''}>AIでまとめる</button></details>
+        ${data.plan.some(p=>p.d>=day())?'<button class="btn wide" data-rc="keepplan">今の献立(1週間分)をまとめて保存</button>':''}
+        ${note?`<p class="muted">${esc(note)}</p>`:''}</div>
+      ${sets.map(y=>`<button class="rcard2" data-rc="openset" data-id="${esc(y.id)}"><span class="rc-name">${esc(y.name)}</span><span class="muted">${y.days.length}日分 ・ ${esc(y.days.flatMap(d=>d.dishes.map(q=>q.name)).slice(0,4).join('、'))}</span></button>`).join('')||'<p class="muted">まだありません。</p>'}`;
+    return `<button class="btn small" data-rc="openset" data-id="">← 一覧へ</button><h2>${esc(x.name)}</h2>
+      ${x.unsaved?'<button class="btn small" data-rc="resave">もう一度保存</button>':''}
+      ${x.days.map(d=>`<div class="rc-day"><b>${esc(d.label)}</b>${d.dishes.map(q=>`<details class="rc-more"><summary>${esc(q.name)}</summary>${q.ings.map(l=>{const [n,a]=split(l);return `<div class="rc-line"><span><i>${atHome(l)?'✓':''}</i>${esc(n)}</span><span>${esc(a)}</span></div>`}).join('')||'<p class="muted">材料はありません</p>'}${q.steps&&q.steps.length?`<ol class="rc-steps">${q.steps.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>`:''}${q.rid?`<button class="btn small" data-act="rdOpen" data-id="${esc(q.rid)}">レシピを開く</button>`:''}</details>`).join('')}</div>`).join('')}
+      <div class="field"><span class="lbl">全部の材料(✓は家にある物)</span>${total(x).map(([n,a])=>`<div class="rc-line"><span><i>${atHome(n)?'✓':''}</i>${esc(n)}</span><span>${esc(a)}</span></div>`).join('')}</div>
+      <div class="rc-act"><button class="btn primary" data-rc="setbuy">足りない材料を買い物リストへ</button><button class="btn" data-rc="setplan">今日からの献立に入れる</button><button class="btn" data-rc="delset">このまとめを消す</button></div>`;
+  }
+  async function makeSet(input){
+    making=true;note='AIが読み取っています…(少し時間がかかります)';rerender();
+    try{
+      const a=await api('recipe-week',input);
+      if(a.unset)note='ワーカーに AI の追加が必要です。';
+      else if(!a.days.length)note='献立を読み取れませんでした。';
+      else{note='';making=false;addSet(a.name,a.days);return}
+    }catch(e){note=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':'読み取れませんでした: '+e.message}
+    making=false;rerender();
+  }
+  async function keepPlan(){
+    const days=[];
+    for(let i=0;i<7;i++){
+      const d=day(i),dishes=[];
+      for(const p of data.plan.filter(p=>p.d===d)){
+        const r=window.allRecipes().find(y=>y.id===p.id);let ings=[],steps=[];
+        if(r)try{if(r.book){const v=await detailOf(r);ings=v.ings.length?v.ings:r.ings;steps=v.steps}else ings=window.recipeIngs(r)}catch(e){ings=r.ings||[]}
+        dishes.push({name:p.name,rid:p.id,ings,steps});
+      }
+      if(dishes.length)days.push({label:dayName(d),dishes});
+    }
+    if(days.length)addSet(`${days[0].label}からの1週間`,days);
+  }
+  async function setAct(a,el){
+    const x=sets.find(y=>y.id===open);
+    if(a==='openset'){open=el.dataset.id;rerender()}
+    else if(a==='keepplan'){el.disabled=true;await keepPlan()}
+    else if(a==='fromtext'){const t=document.getElementById('rc-text').value.trim();if(t)makeSet({text:t})}
+    else if(!x)return;
+    else if(a==='setbuy'){const n=toBuy(total(x).map(([n,q])=>`${n} ${q}`.trim()));say(n?`買い物リストに${n}品入れました`:'足りない材料はありません');rerender()}
+    else if(a==='setplan'){x.days.slice(0,31).forEach((d,i)=>{for(const q of d.dishes)data.plan.push({d:day(i),id:q.rid||'',name:q.name})});savePlan();say('今日からの献立に入れました');rerender()}
+    else if(a==='resave'){sets.splice(sets.indexOf(x),1);addSet(x.name,x.days)}
+    else if(a==='delset'){if(!confirm(`「${x.name}」を消しますか?`))return;
+      try{if(x.page)await api('notion-delete-pages',{page_ids:[x.page]});sets.splice(sets.indexOf(x),1);keep();open='';window.MochiRows(api,true);rerender()}catch(e){say('消せませんでした')}}
+  }
+  async function fromShots(files){
+    const images=[];
+    for(const f of files.slice(0,6)){
+      try{const img=await createImageBitmap(f),k=Math.min(1,1400/Math.max(img.width,img.height)),cv=document.createElement('canvas');
+        cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);images.push(cv.toDataURL('image/jpeg',.82))}catch(e){}
+    }
+    if(images.length)makeSet({images});
+  }
+
   /* ---- 画面 ---- */
   let sub='list';
-  const tabs=()=>{loadBook();loadPlan();
-    return `<div class="fcats rc-tabs">${[['list','レシピ'],['plan','献立'],['buy','買い物リスト']].map(([k,l])=>`<button data-rc="tab" data-v="${k}" aria-pressed="${sub===k}">${l}${k==='buy'&&data.buy.some(b=>!b.done)?' '+data.buy.filter(b=>!b.done).length:''}</button>`).join('')}</div>${sub==='list'&&bookErr?`<p class="msg bad">${esc(bookErr)}</p>`:''}${sub==='list'&&loading&&!book.length?'<p class="muted">Bookmarklist を読み込んでいます…</p>':''}`};
+  const tabs=()=>{loadBook();loadPlan();loadSets();
+    return `<div class="fcats rc-tabs">${[['list','レシピ'],['set','まとめ'],['plan','献立'],['buy','買い物リスト']].map(([k,l])=>`<button data-rc="tab" data-v="${k}" aria-pressed="${sub===k}">${l}${k==='buy'&&data.buy.some(b=>!b.done)?' '+data.buy.filter(b=>!b.done).length:''}</button>`).join('')}</div>${sub==='list'&&bookErr?`<p class="msg bad">${esc(bookErr)}</p>`:''}${sub==='list'&&loading&&!book.length?'<p class="muted">Bookmarklist を読み込んでいます…</p>':''}`};
   function view(){
     if(sub==='list')return '';
     let h=tabs();
-    if(sub==='plan'){
+    if(sub==='set'){h+=setView()}
+    else if(sub==='plan'){
       for(let i=0;i<7;i++){
         const d=day(i),l=data.plan.filter(x=>x.d===d);
-        h+=`<div class="rc-day"><b>${i===0?'今日 ':i===1?'明日 ':''}${dayName(d)}</b>${l.length?l.map(x=>`<div class="rc-row"><button class="rc-link" data-act="rdOpen" data-id="${esc(x.id)}">${esc(x.name)}</button><button class="btn small" data-rc="unplan" data-v="${data.plan.indexOf(x)}" aria-label="${esc(x.name)}を献立から外す">×</button></div>`).join(''):'<span class="muted">—</span>'}</div>`;
+        h+=`<div class="rc-day"><b>${i===0?'今日 ':i===1?'明日 ':''}${dayName(d)}</b>${l.length?l.map(x=>`<div class="rc-row">${x.id?`<button class="rc-link" data-act="rdOpen" data-id="${esc(x.id)}">${esc(x.name)}</button>`:`<span class="rc-link">${esc(x.name)}</span>`}<button class="btn small" data-rc="unplan" data-v="${data.plan.indexOf(x)}" aria-label="${esc(x.name)}を献立から外す">×</button></div>`).join(''):'<span class="muted">—</span>'}</div>`;
       }
       if(data.plan.some(x=>x.d>=day()))h+='<button class="btn primary wide" data-rc="weekbuy">この献立の材料を買い物リストに入れる</button>';
       else h+='<p class="muted">レシピを開いて「献立に入れる」を押すと、ここに並びます。</p>';
@@ -260,7 +355,8 @@
   document.addEventListener('click',async e=>{
     const el=e.target.closest&&e.target.closest('[data-rc]');if(!el||!el.matches('button'))return;
     const a=el.dataset.rc,v=el.dataset.v,id=el.dataset.id,r=id&&window.allRecipes().find(x=>x.id===id);
-    if(a==='tab'){sub=v;rerender()}
+    if(['openset','keepplan','fromtext','setbuy','setplan','resave','delset'].includes(a))setAct(a,el);
+    else if(a==='tab'){sub=v;rerender()}
     else if(a==='serv'){const k=times[id]||1,n=base[id]||0;times[id]=Math.max(n?1/n:.5,Math.min(n?20/n:6,k+Number(v)*(n?1/n:.5)));window.renderRd()}
     else if(a==='plan'&&r){const d=document.getElementById('rc-date').value||day();data.plan.push({d,id,name:r.name});savePlan();say(`${dayName(d)}の献立に入れました`);rerender()}
     else if(a==='buy'&&r){el.disabled=true;try{const n=toBuy(await ingsOf(r));say(n?`買い物リストに${n}品入れました`:'足りない材料はありません')}catch(x){say('材料を読み込めませんでした')}el.disabled=false;rerender()}
@@ -271,7 +367,7 @@
     else if(a==='fromurl')fromUrl(el);
     else if(a==='cooked'&&r){await loadInfo();saveInfo(r,{cooked:day()});const c=document.querySelector('#rd-body .rc-cook');if(c)c.innerHTML=cookedH(id);say('最終料理日を今日にしました')}
   });
-  document.addEventListener('change',e=>{if(e.target.id==='re-shot'){const f=e.target.files[0];e.target.value='';if(f)fromShot(f);return}const i=e.target.dataset&&e.target.dataset.rcheck;if(i===undefined)return;const b=data.buy[Number(i)];if(!b)return;b.done=e.target.checked;savePlan();rerender()});
+  document.addEventListener('change',e=>{if(e.target.id==='rc-shots'){const l=[...e.target.files];e.target.value='';if(l.length)fromShots(l);return}if(e.target.id==='re-shot'){const f=e.target.files[0];e.target.value='';if(f)fromShot(f);return}const i=e.target.dataset&&e.target.dataset.rcheck;if(i===undefined)return;const b=data.buy[Number(i)];if(!b)return;b.done=e.target.checked;savePlan();rerender()});
   const css=document.createElement('style');
   css.textContent=`.rcard2:has(.rc-thumb){position:relative;padding-left:90px;min-height:92px}.rc-thumb{position:absolute;left:14px;top:14px;width:64px;height:64px;border-radius:12px;background:#EAF5FB;overflow:hidden}
 .rc-thumb img,.rc-big{width:100%;height:100%;object-fit:cover;display:block}.rc-big{max-height:220px;border-radius:12px}
@@ -281,6 +377,7 @@
 .rc-line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #E3EEF5}.rc-line span:first-child{min-width:0}.rc-line span:last-child{text-align:right}.rc-line i{display:inline-block;width:1.2em;font-style:normal;color:#3A9BC8}
 .rc-more summary{padding:8px 0;cursor:pointer}.rc-chips span{padding:4px 12px;border-radius:999px;background:#EAF5FB;font-size:.8rem}.rc-cooked{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
 a.rc-open{display:block;text-align:center;text-decoration:none;box-sizing:border-box}
+.rc-new{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}.rc-new textarea{width:100%;box-sizing:border-box;font-size:16px}
 .rc-steps{margin:0;padding-left:1.4em;line-height:1.6}
 .rc-day{background:#F5FAFD;border-radius:12px;padding:10px 12px;margin:6px 0;display:flex;flex-direction:column;gap:6px}
 .rc-row{display:flex;gap:8px;align-items:center}.rc-link{flex:1;text-align:left;border:0;background:none;padding:4px 0;font:inherit;color:inherit;min-width:0}
