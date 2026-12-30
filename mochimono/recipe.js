@@ -83,7 +83,10 @@
     while(busy<2&&queue.length){
       const el=queue.shift();if(!el.isConnected)continue;
       const r=window.allRecipes().find(x=>x.id===el.dataset.rthumb);if(!r)continue;
-      busy++;detailOf(r).then(v=>put(el,v.image),()=>{}).finally(()=>{busy--;pump()});
+      busy++;detailOf(r).then(v=>{if(v.image)put(el,v.image);else{const c=cache[r.id];if(c)c.t=Date.now()-29*60e3}},()=>{
+        /* 混んでいて読めなかった時は、少し待ってもう一度(2回まで) */
+        const n=Number(el.dataset.try||0);if(n<2){el.dataset.try=n+1;setTimeout(()=>{queue.push(el);pump()},5000*(n+1))}
+      }).finally(()=>{busy--;pump()});
     }
   }
   const put=(el,u)=>{if(u&&el.isConnected)el.innerHTML=`<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`};

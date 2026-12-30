@@ -460,7 +460,7 @@ const TOOLS = {
     const names = v => ((v && v.multi_select) || []).map(x => x.name);
     const results = [];
     let cursor;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 30; i++) {
       const j = await notion(env, 'POST', `/data_sources/${BOOK}/query`, { page_size: 100, start_cursor: cursor, filter: { property: 'サブタグ', multi_select: { contains: '料理' } } });
       for (const pg of j.results) {
         const p = pg.properties;
@@ -526,7 +526,7 @@ const TOOLS = {
   /* 1件の中身。読み取った結果はサーバー(KV)に1日置いて、次からすぐ返す */
   async 'book-detail'(env, { page_id }) {
     if (!/^[0-9a-f-]{32,36}$/.test(page_id || '')) throw fail(400, 'ID が不正です');
-    const key = 'book:d2:' + page_id.replace(/-/g, '');
+    const key = 'book:d3:' + page_id.replace(/-/g, '');
     const hit = env.IMG && await env.IMG.get(key, 'json');
     if (hit) {
       /* Notion の写真の URL は1時間で切れるので、写真だけ取り直す */
@@ -558,7 +558,7 @@ const TOOLS = {
       const w = await webRecipe(link);
       if (w) { out.image = out.image || w.image; if (!out.ings.length) { out.ings = w.ings; out.steps = w.steps; out.servings = w.servings || out.servings; } }
     }
-    if (env.IMG) await env.IMG.put(key, JSON.stringify(out), { expirationTtl: 86400 }).catch(() => {});
+    if (env.IMG) await env.IMG.put(key, JSON.stringify(out), { expirationTtl: out.image ? 86400 : 120 }).catch(() => {});
     return out;
   },
   /* レシピのページの URL から、料理名・材料・作り方・写真を読む */
