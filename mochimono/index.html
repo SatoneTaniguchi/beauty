@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon6-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612310052';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon6-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612310056';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612310052"></script><script src="images.js?v=202612310052"></script><script src="cosme.js?v=202612310052"></script><script src="foodicons.js?v=202612310052"></script>
-<script src="wear.js?v=202612310052"></script><script src="buy.js?v=202612310052"></script><script src="shelf.js?v=202612310052"></script><script src="recipe.js?v=202612310052"></script><script src="list.js?v=202612310052"></script><script src="notify.js?v=202612310052"></script><script src="receipt.js?v=202612310052"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612310056"></script><script src="images.js?v=202612310056"></script><script src="cosme.js?v=202612310056"></script><script src="foodicons.js?v=202612310056"></script>
+<script src="wear.js?v=202612310056"></script><script src="buy.js?v=202612310056"></script><script src="shelf.js?v=202612310056"></script><script src="recipe.js?v=202612310056"></script><script src="list.js?v=202612310056"></script><script src="notify.js?v=202612310056"></script><script src="receipt.js?v=202612310056"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -1939,18 +1939,74 @@ function ingBase(s){
 }
 function recipeIngs(r){return (Array.isArray(r.ings)?r.ings:[]).map(ingBase).filter(Boolean)}
 const ALWAYS=['水','お湯','湯','氷'].map(fold1);
+/* 材料の照合。部分一致は使わず、「同じ物」と言える書き方だけをまとめる
+   (部分一致だと、卵かけご飯専用醤油→卵、かいわれ大根→大根、ばむころ→ハム のような間違いが出る) */
+const SAME=[
+  [/^(濃口|薄口|うすくち|こいくち|だし|さしみ)?(しょうゆ|しょう油|醤油|正油)$/,'しょうゆ'],
+  [/^(上白糖|きび|てんさい|三温|グラニュー|粉)?(砂)?糖$/,'砂糖'],
+  [/^(白|赤|合わせ|合せ|西京)?(みそ|味噌)$/,'みそ'],
+  [/^(お|米|穀物)?酢$/,'酢'],[/^本?みりん$/,'みりん'],
+  [/^(ごま油|胡麻油|ゴマ油)$/,'ごま油'],[/^(サラダ油|米油|炒め油|キャノーラ油|植物油|揚げ油|油|オイル)$/,'油'],[/^オリーブ(オイル|油)$/,'オリーブオイル'],
+  [/^(いり|炒り|すり)?(白|黒)?(いり|炒り|すり)?(ごま|ゴマ)$/,'ごま'],[/^生?(青のり|あおのり)$/,'青のり'],
+  [/^(味|生)?(ポン酢|ぽん酢|ぽんず|ぽん)(しょうゆ|醤油)?$/,'ポン酢'],
+  /* チューブは、すりおろし・みじん切りの代わりにもなる(薄切り・せん切りは別) */
+  [/^(すりおろし|おろし|チューブ(の)?)?(しょうが|ショウガ|生姜)(チューブ|汁|の?(すりおろし|みじん切り))?$/,'しょうが'],[/^(すりおろし|おろし|チューブ(の)?)?(にんにく|ニンニク)(チューブ|の?(すりおろし|みじん切り))?$/,'にんにく'],
+  [/^(ポッカレモン|レモン(汁|果汁))$/,'レモン汁'],[/^(トマト)?ケチャップ$/,'ケチャップ'],
+  [/^(ウスター|中濃)ソース$/,'ウスターソース'],[/^デミグラスソース缶?$/,'デミグラスソース'],
+  [/^(ご飯|ごはん|御飯|ライス|お?米|白米|精米|玄米|雑穀米|十[五六七八]穀米|十穀米|(玄米|胚芽精米|発芽精米)(ご飯|ごはん)|ごはんパック|パックご飯|パックごはん)$/,'ご飯'],
+  [/^(パスタ(麺)?|スパゲ(ッ)?ティ(ー)?|スパゲッティー?)$/,'パスタ'],
+  [/^(中華(麺|めん)|焼きそば(用)?(麺|めん)|生ラーメン|中華そば)$/,'中華麺'],[/^(ゆで)?うどん$/,'うどん'],
+  [/^(粉チーズ|パルメザン(チーズ)?)$/,'粉チーズ'],
+  [/^(ピザ用)?(とろける|溶ける)?(スライス)?チーズ$|^(ピザ用|シュレッド|ミックス)チーズ$/,'チーズ'],[/^(プロセス|ベビー)チーズ$/,'チーズ'],
+  [/^(固形|顆粒|チキン)?コンソメ(顆粒|キューブ|の素|スープの素)?$/,'コンソメ'],
+  [/^(ツナ|ツナ缶|シーチキン|ライトツナ)$/,'ツナ'],
+  [/^(カットトマト缶?|ホールトマト缶?|トマト缶(詰)?|トマトの?水煮缶?)$/,'トマト缶'],
+  [/^(板|糸|小結糸?|アク抜き不要)?(こんにゃく|しらたき|白滝)$/,'こんにゃく'],[/^(里芋|さといも|サトイモ)$/,'里芋'],
+  [/^大根(おろし)?$|^だいこん$/,'大根'],[/^(蓮根|れんこん|レンコン)$/,'れんこん'],[/^(わかめ|ワカメ)$/,'わかめ'],
+  [/^(梅|梅肉|梅干し?|うめぼし)(チューブ)?$/,'梅干し'],[/^(無調整|調整)?豆乳$/,'豆乳'],
+  [/^(緑豆)?(春雨|はるさめ|マロニー|スープ春雨)$/,'春雨'],
+  [/^((ジャワ|バーモント|ゴールデン)?カレー(ルー|ルウ|ルゥ))$|^(甘口|中辛|辛口)カレー(ルー|ルウ|ルゥ)$/,'カレールー'],
+  [/^(はちみつ|ハチミツ|蜂蜜)$/,'はちみつ'],[/^(三島食品)?[「『]?ゆかり®?[」』]?$/,'ゆかり'],[/^ラカント.*$/,'ラカント'],
+  [/^(たまご|卵|玉子|全卵|溶き卵|ゆで卵|卵黄|卵白|生卵|半熟卵|温泉卵)$/,'卵'],[/^(牛乳|ミルク)$/,'牛乳'],
+  [/^(人参|にんじん|ニンジン)$/,'にんじん'],[/^(玉ねぎ|たまねぎ|玉葱|タマネギ|新玉ねぎ|紫玉ねぎ)$/,'玉ねぎ'],[/^(長ねぎ|長ネギ|長葱|白ねぎ|白ネギ)$/,'長ねぎ'],
+  [/^(きゅうり|胡瓜|キュウリ)$/,'きゅうり'],[/^(なす|茄子|ナス)$/,'なす'],[/^(かぼちゃ|カボチャ|南瓜)$/,'かぼちゃ'],[/^(じゃがいも|ジャガイモ|じゃが芋|馬鈴薯|新じゃが(いも)?)$/,'じゃがいも'],
+  [/^(ハーフ|ブロック|スライス)?ベーコン$/,'ベーコン'],[/^(ロース)?ハム$/,'ハム'],[/^(ウインナー|ウィンナー|ソーセージ)(ソーセージ)?$/,'ウインナー'],
+  [/^鶏(もも|モモ)(肉)?$/,'鶏もも肉'],[/^鶏(むね|ムネ|胸)(肉)?$/,'鶏むね肉'],[/^(鶏ひき肉|鶏挽き?肉|鶏ミンチ)$/,'鶏ひき肉'],[/^(豚ひき肉|豚挽き?肉|豚ミンチ)$/,'豚ひき肉'],[/^(合い?びき|合挽き?)(肉|ミンチ)$/,'合いびき肉'],
+  [/^豚バラ(肉)?(かたまり|塊|ブロック)(肉)?$|^豚バラ(かたまり|塊|ブロック)肉?$|^(かたまり|塊|ブロック)の?豚バラ肉?$/,'豚バラかたまり'],
+  [/^豚バラ(肉)?(の)?(薄切り|うす切り|切り落とし|こま切れ|こま|しゃぶしゃぶ用)?(肉)?$|^豚バラ(薄切り|うす切り|切り落とし|こま切れ|しゃぶしゃぶ用)肉?$/,'豚バラ']];
+const PRE=/^(冷凍|乾燥|カット|刻み|きざみ|市販の|余った|国産|無塩|有塩|温かい|あたたかい|熱々の|あつあつの|炊いた|残った|茹でた)+/;
+function sameKey(s){
+  let t=String(s||'').replace(/[（(【\[].*?[）)】\]]/g,'').replace(/^[\s　・※★☆●○]+|[\s　]+$/g,'').replace(/^[A-CＡ-Ｃ](?=[ぁ-んァ-ヶ一-龠])/,'');
+  const bare=t.replace(PRE,'')||t;
+  const m=SAME.find(([r])=>r.test(t))||SAME.find(([r])=>r.test(bare));
+  return fold1(m?m[1]:bare);
+}
+/* 見出しや料理名など、材料ではない行 */
+const notIng=x=>/^([A-CＡ-Ｃ]|調味料|ベース|炒め用|焼き用)$|トッピング|^ソース材料$|^材料$|分も含む|^[【〈＜<※①-⑳]|などでもOK|[：:]$/.test(String(x).trim());
+/* 「AまたはB」は、どちらかがあればよい */
+const needKeys=x=>String(x).split(/または|もしくは|or/).map(sameKey).filter(Boolean);
+/* 家の食材1つが、何の代わりになるか */
+function foodKeys(f){
+  const n=String(f.name||''),k=sameKey(n),a=new Set([k]),add=(...v)=>v.forEach(x=>a.add(fold1(x)));
+  if(f.sea){
+    if(/(しょうゆ|醤油)$/.test(n))add('しょうゆ');
+    if(/ドレッシング$/.test(n))add('ドレッシング');
+  }else{
+    /* 商品名で登録した物(「おいしい牛乳」など)。名前にその言葉が入っている時だけ */
+    const kd=kindOf(f);if(kd&&fold1(n).includes(fold1(kd)))a.add(sameKey(kd));
+  }
+  if((/油|オイル/.test(n))&&!/ラー油|油あげ|油揚げ|しょうゆ|醤油|オイル漬/.test(n))add('油');
+  if(/すりごま|いりごま|炒りごま|白ごま|黒ごま/.test(n))add('ごま');
+  if(/スライスチーズ|とろけるチーズ|ピザ用チーズ/.test(n))add('チーズ');
+  if(a.has(fold1('豚バラ')))add('豚肉');
+  if(/ネオソフト|マーガリン/.test(n))add('マーガリン');
+  return [...a];
+}
 function stockIndex(){
-  const L=S.foods.filter(f=>!f.sea||f.level!=='out');
-  const names=L.flatMap(f=>[fold1(f.name),fold1(kindOf(f)||'')]).filter(Boolean);
-  const pres=new Set(L.flatMap(f=>{const c=classify(f.name),p=presetOf(f.name)||(c&&c.p)||matchPreset(f.name,f.sea?SKEYS:FKEYS);return [p&&p.name,kindOf(f)]}).filter(Boolean));
-  return {names,pres};
+  return {keys:new Set(S.foods.filter(f=>!f.sea||f.level!=='out').flatMap(foodKeys))};
 }
 function hasIng(base,ix){
-  const fb=fold1(base);if(!fb)return false;
-  if(ALWAYS.includes(fb))return true;
-  if(ix.names.some(n=>n.includes(fb)||(n.length>=2&&fb.includes(n))))return true;
-  const p=matchPreset(base,FKEYS)||matchPreset(base,SKEYS);
-  return !!(p&&ix.pres.has(p.name));
+  return needKeys(base).some(k=>ALWAYS.includes(k)||ix.keys.has(k));
 }
 function rScore(r,ix){const b=recipeIngs(r);const have=b.filter(x=>hasIng(x,ix)).length;return {have,total:b.length}}
 /* 自分で登録したレシピと、Notion の Bookmarklist の料理(recipe.js) */
@@ -2028,21 +2084,11 @@ function quickH(){
   const ix=stockIndex(),ready=[],one=[];
   /* 欄では、名前がきっちり合う物だけを「ある」にする(「ごま油」があっても「ごま」は数えない) */
   const mine=S.foods.filter(f=>!f.sea);
-  const oil=mine.concat(S.foods.filter(f=>f.sea&&f.level!=='out')).some(f=>/油|オイル/.test(f.name)&&!/ラー油|油あげ|油揚げ|しょうゆ|醤油/.test(f.name));
-  const own=x=>{const f=fold1(x);if(ALWAYS.includes(f))return true;
-    /* 炒め油は、ごま油やオリーブオイルがあれば代わりにできる */
-    if(/^(サラダ油|油|炒め油|米油)$/.test(x)&&oil)return true;
-    /* かたまり肉の料理は、かたまりを持っている時だけ(薄切りがあっても数えない) */
-    if(/かたまり|塊|ブロック/.test(x)&&!mine.some(m=>/かたまり|塊|ブロック/.test(m.name)))return false;
-    /* 「豚バラ薄切り肉」は豚バラ、「豚肉」は豚のどの部位があっても「ある」にする */
-    const c=cut(f);if(c&&ix.names.some(n=>cut(n)===c||(/^(豚|鶏|とり|牛)$/.test(c)&&n.startsWith(c))))return true;
-    if(ix.names.some(n=>n===f||(n.length>=2&&f.endsWith(n))))return true;
-    const p=matchPreset(x,FKEYS)||matchPreset(x,SKEYS);return !!(p&&ix.pres.has(p.name))};
+  const own=x=>hasIng(x,ix);
   /* 期限が近い食材(調味料は除く。目安・賞味期限が過ぎた物も出して、過ぎた日数を添える。消費期限が過ぎた物は出さない) */
   const today=Date.parse(ymd(day0()));
-  const soon=mine.filter(f=>f.exp&&(Date.parse(f.exp)>=today||f.kind!=='消費')).map(f=>{const c=classify(f.name),p=presetOf(f.name)||(c&&c.p)||matchPreset(f.name,FKEYS);return {name:f.name,kind:f.kind==='賞味'?'賞味期限':'目安',days:Math.round((Date.parse(f.exp)-today)/864e5),n:[fold1(f.name),fold1(kindOf(f)||'')].filter(Boolean),p:p&&p.name}}).sort((a,b)=>a.days-b.days);
-  const uses=(x,f)=>{const t=fold1(x),c=cut(t),p=matchPreset(x,FKEYS);
-    return f.n.some(n=>n===t||(n.length>=2&&t.endsWith(n))||(c&&(cut(n)===c||(/^(豚|鶏|とり|牛)$/.test(c)&&n.startsWith(c)))))||!!(p&&f.p===p.name)};
+  const soon=mine.filter(f=>f.exp&&(Date.parse(f.exp)>=today||f.kind!=='消費')).map(f=>({name:f.name,kind:f.kind==='賞味'?'賞味期限':'目安',days:Math.round((Date.parse(f.exp)-today)/864e5),keys:new Set(foodKeys(f))})).sort((a,b)=>a.days-b.days);
+  const uses=(x,f)=>needKeys(x).some(k=>f.keys.has(k));
   /* 期限の欄は、30日以内の食材ごとに分けて出す */
   const groups=soon.filter((f,i)=>f.days<=30&&soon.findIndex(g=>g.name===f.name)===i).map(f=>({f,l:[]}));
   for(const r of allRecipes()){
@@ -2050,7 +2096,7 @@ function quickH(){
     const made=r.book&&!r.set?r.made:r.ings;
     if(r.tip||!Array.isArray(made)||!made.length||PLAIN_RICE.test(r.name||'')||isKondate(r)||isSeasoning(r))continue;
     /* 「あれば」「好みで」の物は、なくても作れる */
-    const b=[...new Set(made.filter(x=>!/^[\s　・*＊【（(]*(あれば|お?好みで|お好みの)|[（(](あれば|お?好みで|なくても[^）)]*)[）)]/.test(String(x))).map(x=>ingBase(String(x).replace(/^[\s　]*[（(]?[A-CＡ-Ｃ][）)]?[\s　:：.．、]+/,''))).flatMap(x=>x.split(/[、,，／\/]/)).map(x=>x.trim()).filter(x=>x&&!/^[A-CＡ-Ｃ]$/.test(x)))];
+    const b=[...new Set(made.filter(x=>!/^[\s　・*＊【（(]*(あれば|お?好みで|お好みの)|[（(](あれば|お?好みで|なくても[^）)]*)[）)]/.test(String(x))).map(x=>ingBase(String(x).replace(/^[\s　]*[（(]?[A-CＡ-Ｃ][）)]?[\s　:：.．、]+/,''))).flatMap(x=>x.split(/[、,，／\/]/)).map(x=>x.trim()).filter(x=>x&&!/^[A-CＡ-Ｃ]$/.test(x)&&!notIng(x)))];
     if(b.length<2)continue;
     const miss=b.filter(x=>!own(x));
     if(miss.length>3)continue;
@@ -2058,10 +2104,10 @@ function quickH(){
     const used=b.filter(own);
     const main=used.some(x=>PROTEIN.test(x)&&mine.some(f=>PROTEIN.test(f.name)))?2:used.some(x=>PROCESSED.test(x))?1:0;
     /* 家の食材(調味料以外)をいくつ使えるか */
-    const n=used.filter(x=>mine.some(f=>uses(x,{n:[fold1(f.name)],p:null}))).length;
+    const n=used.filter(x=>mine.some(f=>uses(x,{keys:new Set(foodKeys(f))}))).length;
     const e={r,main,n,rank:dishRank(r),cnt:miss.length,miss:miss.join('・')};
     if(miss.length<2)(miss.length?one:ready).push(e);
-    for(const g of groups)if(used.some(x=>!/切り?干/.test(x)&&uses(x,g.f)))g.l.push(e);
+    for(const g of groups)if(used.some(x=>uses(x,g.f)))g.l.push(e);
   }
   const by=(a,b)=>b.main-a.main||b.rank-a.rank||b.n-a.n||(b.r.stars||0)-(a.r.stars||0)||String(b.r.added||'').localeCompare(String(a.r.added||''));
   const row=(title,l,none,order)=>`<div class="rc-quick"><span class="lbl">${title} ${l.length}件</span>${l.length?`<div class="rc-strip">${l.slice().sort(order||by).slice(0,40).map(({r,miss})=>`<button type="button" data-act="rdOpen" data-id="${esc(r.id)}">${(window.MochiRecipe&&MochiRecipe.thumb(r))||'<span class="rc-thumb"></span>'}<span class="q-kind">${dishKind(r)}</span><span class="q-name">${esc(r.name)}</span>${miss?`<span class="q-miss">＋${esc(miss)}</span>`:''}</button>`).join('')}</div>`:`<p class="muted">${none}</p>`}</div>`;
