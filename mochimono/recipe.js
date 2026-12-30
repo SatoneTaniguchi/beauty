@@ -39,7 +39,7 @@
   function detailOf(r){
     const c=cache[r.id];
     if(c&&Date.now()-c.t<30*60e3)return c.p;
-    const p=(r.book?api('book-detail',{page_id:r.page}):api('recipe-url',{url:r.url}));
+    const p=(r.set?Promise.resolve({ings:r.ings,steps:r.steps0,image:'',servings:0}):r.book?api('book-detail',{page_id:r.page}):api('recipe-url',{url:r.url}));
     cache[r.id]={t:Date.now(),p};p.then(v=>{cache[r.id].v=v;base[r.id]=v.servings},()=>{delete cache[r.id]});
     return p;
   }
@@ -59,7 +59,7 @@
   }
   new MutationObserver(()=>watch()).observe(document.documentElement,{childList:true,subtree:true});
   function thumb(r){
-    if(!r.book&&!/^https:\/\//.test(r.url||''))return '';
+    if(r.set||(!r.book&&!/^https:\/\//.test(r.url||'')))return '';
     const v=cache[r.id]&&cache[r.id].v;
     return `<span class="rc-thumb" data-rthumb="${esc(r.id)}"${v?' data-on="1"':''}>${v&&v.image?`<img src="${esc(v.image)}" alt="" referrerpolicy="no-referrer">`:''}</span>`;
   }
@@ -211,9 +211,20 @@
       sets=got.concat(sets.filter(x=>x.unsaved&&!got.some(g=>g.id===x.id))).sort((a,b)=>b.id-a.id);keep();redraw();
     }catch(e){setsAt=0}
   }
-  function addSet(name,days){
+  const dishes=()=>sets.flatMap(x=>x.days.flatMap((d,i)=>d.dishes.map((q,j)=>q.rid?null:{id:`st:${x.id}:${i}:${j}`,book:true,set:true,page:x.page||'',name:q.name,ings:q.ings||[],steps0:q.steps||[],url:'',memo:'',want:false,stars:0,tags:[x.name],added:new Date(+x.id).toISOString().slice(0,10),src:'まとめ',steps:''}).filter(Boolean)));
+  const dishId=(x,i,j)=>x.days[i].dishes[j].rid||`st:${x.id}:${i}:${j}`;
+  /* まとめを start の日からの献立に入れ、足りない材料を買い物リストへ */
+  function useSet(x,start){
+    data.plan=data.plan.filter(p=>p.sid!==x.id);
+    const from=new Date(start+'T00:00:00'),base0=new Date(day()+'T00:00:00'),off=Math.round((from-base0)/864e5);
+    x.days.forEach((d,i)=>d.dishes.forEach((q,j)=>data.plan.push({d:day(off+i),id:dishId(x,i,j),name:q.name,sid:x.id})));
+    return toBuy(total(x).map(([n,q])=>`${n} ${q}`.trim()));
+  }
+  function addSet(name,days,planned){
     const x={id:String(Date.now()),name:name||`${dayName(day())}からのまとめ`,days,unsaved:true};
-    sets.unshift(x);keep();open=x.id;rerender();
+    sets.unshift(x);keep();open=x.id;
+    if(!planned){const n=useSet(x,day());say(`今日からの献立に入れました。買い物リストに${n}品`)}
+    rerender();
     chain=chain.then(async()=>{
       try{
         const j=await api('notion-create-pages',{parent:{data_source_id:DS},pages:[{properties:{'名前':('献立まとめ:'+x.name).slice(0,200),'アプリID':'recipe:set:'+x.id,'メモ':JSON.stringify({name:x.name,days:x.days})}}]});
@@ -243,9 +254,10 @@
       ${sets.map(y=>`<button class="rcard2" data-rc="openset" data-id="${esc(y.id)}"><span class="rc-name">${esc(y.name)}</span><span class="muted">${y.days.length}日分 ・ ${esc(y.days.flatMap(d=>d.dishes.map(q=>q.name)).slice(0,4).join('、'))}</span></button>`).join('')||'<p class="muted">まだありません。</p>'}`;
     return `<button class="btn small" data-rc="openset" data-id="">← 一覧へ</button><h2>${esc(x.name)}</h2>
       ${x.unsaved?'<button class="btn small" data-rc="resave">もう一度保存</button>':''}
-      ${x.days.map(d=>`<div class="rc-day"><b>${esc(d.label)}</b>${d.dishes.map(q=>`<details class="rc-more"><summary>${esc(q.name)}</summary>${q.ings.map(l=>{const [n,a]=split(l);return `<div class="rc-line"><span><i>${atHome(l)?'✓':''}</i>${esc(n)}</span><span>${esc(a)}</span></div>`}).join('')||'<p class="muted">材料はありません</p>'}${q.steps&&q.steps.length?`<ol class="rc-steps">${q.steps.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>`:''}${q.rid?`<button class="btn small" data-act="rdOpen" data-id="${esc(q.rid)}">レシピを開く</button>`:''}</details>`).join('')}</div>`).join('')}
+      <p class="muted">料理を押すと、材料と作り方が開きます。</p>
+      ${x.days.map((d,i)=>`<div class="rc-day"><b>${esc(d.label)}</b>${d.dishes.map((q,j)=>`<button class="rc-dish" data-act="rdOpen" data-id="${esc(dishId(x,i,j))}"><span>${esc(q.name)}</span><span>›</span></button>`).join('')}</div>`).join('')}
       <div class="field"><span class="lbl">全部の材料(✓は家にある物)</span>${total(x).map(([n,a])=>`<div class="rc-line"><span><i>${atHome(n)?'✓':''}</i>${esc(n)}</span><span>${esc(a)}</span></div>`).join('')}</div>
-      <div class="rc-act"><button class="btn primary" data-rc="setbuy">足りない材料を買い物リストへ</button><button class="btn" data-rc="setplan">今日からの献立に入れる</button><button class="btn" data-rc="delset">このまとめを消す</button></div>`;
+      <div class="rc-act"><label>始める日<input type="date" id="rc-start" value="${day()}"></label><button class="btn primary" data-rc="setplan">この日からの献立に入れ直す</button><button class="btn" data-rc="delset">このまとめを消す</button></div>`;
   }
   async function makeSet(input){
     making=true;note='AIが読み取っています…(少し時間がかかります)';rerender();
@@ -268,7 +280,7 @@
       }
       if(dishes.length)days.push({label:dayName(d),dishes});
     }
-    if(days.length)addSet(`${days[0].label}からの1週間`,days);
+    if(days.length)addSet(`${days[0].label}からの1週間`,days,true);
   }
   async function setAct(a,el){
     const x=sets.find(y=>y.id===open);
@@ -276,11 +288,10 @@
     else if(a==='keepplan'){el.disabled=true;await keepPlan()}
     else if(a==='fromtext'){const t=document.getElementById('rc-text').value.trim();if(t)makeSet({text:t})}
     else if(!x)return;
-    else if(a==='setbuy'){const n=toBuy(total(x).map(([n,q])=>`${n} ${q}`.trim()));say(n?`買い物リストに${n}品入れました`:'足りない材料はありません');rerender()}
-    else if(a==='setplan'){x.days.slice(0,31).forEach((d,i)=>{for(const q of d.dishes)data.plan.push({d:day(i),id:q.rid||'',name:q.name})});savePlan();say('今日からの献立に入れました');rerender()}
+    else if(a==='setplan'){const d=document.getElementById('rc-start').value||day(),n=useSet(x,d);say(`${dayName(d)}からの献立に入れました。買い物リストに${n}品`);rerender()}
     else if(a==='resave'){sets.splice(sets.indexOf(x),1);addSet(x.name,x.days)}
     else if(a==='delset'){if(!confirm(`「${x.name}」を消しますか?`))return;
-      try{if(x.page)await api('notion-delete-pages',{page_ids:[x.page]});sets.splice(sets.indexOf(x),1);keep();open='';window.MochiRows(api,true);rerender()}catch(e){say('消せませんでした')}}
+      try{if(x.page)await api('notion-delete-pages',{page_ids:[x.page]});sets.splice(sets.indexOf(x),1);keep();open='';data.plan=data.plan.filter(p=>p.sid!==x.id);savePlan();window.MochiRows(api,true);rerender()}catch(e){say('消せませんでした')}}
   }
   async function fromShots(files){
     const images=[];
@@ -293,8 +304,12 @@
 
   /* ---- 画面 ---- */
   let sub='list';
+  function todayH(){
+    const l=data.plan.filter(p=>p.d===day());
+    return l.length?`<div class="rc-day"><b>今日のメニュー</b>${l.map(p=>p.id?`<button class="rc-dish" data-act="rdOpen" data-id="${esc(p.id)}"><span>${esc(p.name)}</span><span>›</span></button>`:`<span>${esc(p.name)}</span>`).join('')}</div>`:'';
+  }
   const tabs=()=>{loadBook();loadPlan();loadSets();
-    return `<div class="fcats rc-tabs">${[['list','レシピ'],['set','まとめ'],['plan','献立'],['buy','買い物リスト']].map(([k,l])=>`<button data-rc="tab" data-v="${k}" aria-pressed="${sub===k}">${l}${k==='buy'&&data.buy.some(b=>!b.done)?' '+data.buy.filter(b=>!b.done).length:''}</button>`).join('')}</div>${sub==='list'&&bookErr?`<p class="msg bad">${esc(bookErr)}</p>`:''}${sub==='list'&&loading&&!book.length?'<p class="muted">Bookmarklist を読み込んでいます…</p>':''}`};
+    return `<div class="fcats rc-tabs">${[['list','レシピ'],['set','まとめ'],['plan','献立'],['buy','買い物リスト']].map(([k,l])=>`<button data-rc="tab" data-v="${k}" aria-pressed="${sub===k}">${l}${k==='buy'&&data.buy.some(b=>!b.done)?' '+data.buy.filter(b=>!b.done).length:''}</button>`).join('')}</div>${sub==='list'?todayH():''}${sub==='list'&&bookErr?`<p class="msg bad">${esc(bookErr)}</p>`:''}${sub==='list'&&loading&&!book.length?'<p class="muted">Bookmarklist を読み込んでいます…</p>':''}`};
   function view(){
     if(sub==='list')return '';
     let h=tabs();
@@ -331,7 +346,7 @@
         ${r.memo?`<div class="field"><span class="lbl">メモ</span><p class="rd-steps">${esc(r.memo)}</p></div>`:''}
         <div class="rc-cook">${cookedH(r.id)}</div>
         ${/^https?:\/\//.test(r.url)?`<a class="btn primary wide rc-open" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">レシピサイトを開く</a>`:''}
-        <p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>
+        ${r.page?`<p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>`:''}
         ${actions(r)}<button class="btn wide" data-act="sheetClose">閉じる</button>`;
       if(v||err)analyze(r,{ings,servings:v&&v.servings},el.querySelector('.rc-nutri')).then(()=>{const c=el.querySelector('.rc-cook');if(c&&el.dataset.rc===r.id)c.innerHTML=cookedH(r.id)});
     };
@@ -355,7 +370,7 @@
   document.addEventListener('click',async e=>{
     const el=e.target.closest&&e.target.closest('[data-rc]');if(!el||!el.matches('button'))return;
     const a=el.dataset.rc,v=el.dataset.v,id=el.dataset.id,r=id&&window.allRecipes().find(x=>x.id===id);
-    if(['openset','keepplan','fromtext','setbuy','setplan','resave','delset'].includes(a))setAct(a,el);
+    if(['openset','keepplan','fromtext','setplan','resave','delset'].includes(a))setAct(a,el);
     else if(a==='tab'){sub=v;rerender()}
     else if(a==='serv'){const k=times[id]||1,n=base[id]||0;times[id]=Math.max(n?1/n:.5,Math.min(n?20/n:6,k+Number(v)*(n?1/n:.5)));window.renderRd()}
     else if(a==='plan'&&r){const d=document.getElementById('rc-date').value||day();data.plan.push({d,id,name:r.name});savePlan();say(`${dayName(d)}の献立に入れました`);rerender()}
@@ -378,10 +393,11 @@
 .rc-more summary{padding:8px 0;cursor:pointer}.rc-chips span{padding:4px 12px;border-radius:999px;background:#EAF5FB;font-size:.8rem}.rc-cooked{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
 a.rc-open{display:block;text-align:center;text-decoration:none;box-sizing:border-box}
 .rc-new{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}.rc-new textarea{width:100%;box-sizing:border-box;font-size:16px}
+.rc-dish{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:0;border-radius:10px;background:#fff;padding:12px;font:inherit;color:inherit}
 .rc-steps{margin:0;padding-left:1.4em;line-height:1.6}
 .rc-day{background:#F5FAFD;border-radius:12px;padding:10px 12px;margin:6px 0;display:flex;flex-direction:column;gap:6px}
 .rc-row{display:flex;gap:8px;align-items:center}.rc-link{flex:1;text-align:left;border:0;background:none;padding:4px 0;font:inherit;color:inherit;min-width:0}
 .rc-buy{display:flex;gap:10px;align-items:center;min-height:42px;border-bottom:1px solid #E3EEF5}.rc-buy input{width:22px;height:22px}.rc-buy.done span{text-decoration:line-through;opacity:.5}`;
   document.head.appendChild(css);
-  window.MochiRecipe={book:()=>book,tabs,view,thumb,servings,scale,actions,detail,extra};
+  window.MochiRecipe={book:()=>book.concat(dishes()),tabs,view,thumb,servings,scale,actions,detail,extra};
 })();
