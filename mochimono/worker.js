@@ -270,11 +270,11 @@ async function addThumbs(env, rows) {
     if (m && m.src === await srcKey(r.cover, r.link)) r.thumb = `img/${id}.${await sign(env, id)}?v=${m.at}`;
   }
 }
-async function tipPage(env, pageId) {
+async function tipPage(env, pageId, readOnly) {
   if (!/^[0-9a-f-]{32,36}$/.test(pageId || '')) throw fail(400, 'ID が不正です');
   const page = await notion(env, 'GET', '/pages/' + pageId);
   const tags = ((page.properties && page.properties['詳細タグ'] && page.properties['詳細タグ'].multi_select) || []).map(x => x.name);
-  if (!page.parent || String(page.parent.data_source_id).replace(/-/g, '') !== BOOK.replace(/-/g, '') || !tags.includes('豆知識')) throw fail(403, 'このページは扱えません');
+  if (!page.parent || String(page.parent.data_source_id).replace(/-/g, '') !== BOOK.replace(/-/g, '') || (!readOnly && !tags.includes('豆知識'))) throw fail(403, 'このページは扱えません');
 }
 const TOOLS = {
   /* アプリのデータの控え(元のデータは Notion)。空になった端末がすぐ表示するために使う */
@@ -558,7 +558,7 @@ const TOOLS = {
   },
   /* お役立ち(豆知識)の写真を全部返す。Notion の URL は1時間で切れるので、控えずに毎回読む */
   async 'tip-images'(env, { page_id }) {
-    await tipPage(env, page_id);
+    await tipPage(env, page_id, true); // 写真を読むだけなら、レシピのページ全部でよい
     const images = [];
     let calls = 0;
     const walk = async (id, depth) => {

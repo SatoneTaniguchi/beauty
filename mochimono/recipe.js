@@ -467,7 +467,7 @@
   const pics={};
   const pagerH=l=>`<div class="rc-pager">${l.map((u,i)=>`<button type="button" data-mact="zoom" data-v="${esc(u)}" aria-label="${i+1}枚目を拡大"><img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>${l.length>1?`<p class="rc-count">1 / ${l.length}　← めくる →</p>`:''}`;
   async function tipPics(r){
-    const fill=l=>{const box=document.getElementById('tip-pics');if(!box||box.dataset.id!==r.id||!l.length)return;box.innerHTML=pagerH(l);
+    const fill=l=>{const box=document.getElementById('tip-pics');if(!box||box.dataset.id!==r.id||!l.length||(!r.tip&&l.length<2))return;box.innerHTML=pagerH(l);
       const p=box.querySelector('.rc-pager');p.addEventListener('scroll',()=>{const c=box.querySelector('.rc-count');if(c)c.textContent=`${Math.round(p.scrollLeft/p.clientWidth)+1} / ${l.length}　← めくる →`},{passive:true})};
     const c=pics[r.id];if(c&&Date.now()-c.t<30*60e3){fill(c.l);return}
     try{const l=(await api('tip-images',{page_id:r.page})).images;pics[r.id]={l,t:Date.now()};fill(l)}catch(e){}
@@ -538,7 +538,7 @@
         ${[r.memo,v&&v.text].filter(Boolean).map(t=>`<p class="rd-steps" style="white-space:pre-wrap">${esc(t)}</p>`).join('')}${!v&&!err?'<p class="muted">読み込んでいます…</p>':''}${err?`<p class="msg bad">${esc(err)}</p>`:''}
         ${relH(r)}${igH(r.url)}${/^https?:\/\//.test(r.url)?`<a class="btn wide rc-open" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">元のページを開く</a>`:''}
         ${r.page?`<p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>`:''}<label class="btn wide">写真を足す<input type="file" accept="image/*" multiple data-tipadd="${esc(r.id)}" hidden></label><p class="muted" id="tip-add-msg"></p>${delH(r)}<button class="btn wide" data-act="sheetClose">閉じる</button>`;tipPics(r);return}
-      el.innerHTML=`${v&&v.image?`<button type="button" class="rc-bigbtn" data-mact="zoom" data-v="${esc(v.image)}" aria-label="画像を拡大"><img class="rc-big" src="${esc(v.image)}" alt="" referrerpolicy="no-referrer"><span>タップで拡大</span></button>`:''}
+      el.innerHTML=`<div id="tip-pics" data-id="${esc(r.id)}">${v&&v.image?`<button type="button" class="rc-bigbtn" data-mact="zoom" data-v="${esc(v.image)}" aria-label="画像を拡大"><img class="rc-big" src="${esc(v.image)}" alt="" referrerpolicy="no-referrer"><span>タップで拡大</span></button>`:''}</div>
         <h2 id="rd-title">${esc(r.name)}</h2>
         ${chips.length?`<div class="fcats multi rc-chips">${chips.map(c=>`<span>${esc(c)}</span>`).join('')}</div>`:''}
         ${r.stars||r.want?`<p class="muted">${r.stars?'★'.repeat(r.stars)+' ':''}${r.want?'作りたい':''}</p>`:''}
@@ -553,6 +553,7 @@
         ${/^https?:\/\//.test(r.url)?`<a class="btn ${igH(r.url)?'':'primary '}wide rc-open" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">レシピサイトを開く</a>`:''}
         ${r.page?`<p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>`:''}
         ${actions(r)}${delH(r)}<button class="btn wide" data-act="sheetClose">閉じる</button>`;
+      if(r.book&&r.page)tipPics(r); /* 2枚目以降があれば、横にめくれるようにする */
     };
     if(!el)return;
     el.dataset.rc=r.id;const c=cache[r.id];paint(c&&c.v);
