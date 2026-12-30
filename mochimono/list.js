@@ -391,8 +391,10 @@
     const order_=makeup?[...tags,'ドレッサー','ドレッサー奥底',...allPlaces()]:allPlaces(), at=p=>{const i=order_.indexOf(p);return i<0?999:i};
     const pno=p=>Object.keys(POUCHES).find(k=>POUCHES[k]===p);
     let h='';
-    h+=[...m.keys()].sort((a,b)=>at(a)-at(b)).map(p=>{const l=m.get(p), look=lookOf(p);
-      return `<section class="ml-group" data-drop="${esc(p)}"><h3 class="ml-head"><span>${esc(pno(p)?'ポーチ'+MARK[pno(p)]:p==='ドレッサー奥底'?'奥底':p)}</span><span class="num">${l.length}</span>${makeup&&pno(p)?`<button class="btn small pl-add" data-mact="fill" data-v="${pno(p)}">+ 入れる</button>`:''}</h3><div class="pl pl-${look}">${look==='dresser'?'<i class="pl-mirror" aria-hidden="true"></i>':''}${p==='ドレッサー'&&top.length?`<p class="pl-toplabel">1軍 ${top.length}</p><div class="ml-grid pl-top">${byCat(top).map(r=>itemH(r,key+'pl:top')).join('')}</div>`:''}<div class="ml-grid">${byCat(l.filter(r=>p!=='ドレッサー'||!top.includes(r))).map(r=>itemH(r,key+'pl:'+p)).join('')}</div></div></section>`}).join('');
+    h+=[...m.keys()].sort((a,b)=>at(a)-at(b)).map(p=>{const all=m.get(p), look=lookOf(p), l=p==='ドレッサー'?all.filter(r=>!top.includes(r)):all;
+      /* 1軍は枠の外、ドレッサーの上に置く */
+      const first=p==='ドレッサー'&&top.length?`<section class="ml-group pl-first"><h3 class="ml-head"><span>1軍</span><span class="num">${top.length}</span></h3><div class="ml-grid">${byCat(top).map(r=>itemH(r,key+'pl:top')).join('')}</div></section>`:'';
+      return first+`<section class="ml-group" data-drop="${esc(p)}"><h3 class="ml-head"><span>${esc(pno(p)?'ポーチ'+MARK[pno(p)]:p==='ドレッサー奥底'?'奥底':p)}</span><span class="num">${l.length}</span>${makeup&&pno(p)?`<button class="btn small pl-add" data-mact="fill" data-v="${pno(p)}">+ 入れる</button>`:''}</h3><div class="pl pl-${look}">${look==='dresser'?'<i class="pl-mirror" aria-hidden="true"></i>':''}<div class="ml-grid">${byCat(l).map(r=>itemH(r,key+'pl:'+p)).join('')}</div></div></section>`}).join('');
     return {h,unset};
     };
     const main=furniture(wear?rows.filter(r=>!isSmall(r)):rows,'');
@@ -1186,8 +1188,7 @@ section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px
 .pl-shelf .ml-cell::after,.pl-dresser .ml-cell::after{content:'';display:block;height:7px;margin:auto -3px 0;background:#d5b78c;border-image:linear-gradient(#d5b78c,#d5b78c) fill 0//0 100vw}
 .pl-dresser{background:#fff5f8;border-color:#f1cdd8}
 .pl-mirror{display:block;width:92px;height:62px;margin:0 auto 8px;border-radius:50%;background:linear-gradient(135deg,#fff 0 30%,#d8eef9 50%,#f4fbff 70%,#cde6f4);border:5px solid #e8b9c7}
-.pl-toplabel{margin:0 0 4px;font-size:.68rem;font-weight:700;color:#a55a70;text-align:center}
-.pl-dresser .pl-top{margin-bottom:14px}
+.pl-first>.ml-grid{padding:0 6px 6px;border-bottom:7px solid #e8b9c7;border-radius:3px}
 .pl-tile{background:#f4fbfe linear-gradient(#dceef7 1px,transparent 1px) 0 0/24px 24px;border:2px solid #cfe4ef}
 .pl-tile .ml-cell::after{content:'';display:block;height:6px;margin:auto -3px 0;background:#c4d8e4;border-image:linear-gradient(#c4d8e4,#c4d8e4) fill 0//0 100vw}
 .pl-case{background:#eef3f6;border:2px solid #cddae2}
