@@ -23,7 +23,9 @@
   const stars={'★':1,'★★★':2,'★★★★':3,'★★★★★':3};
   const shortName=s=>String(s).split(/\s*[|｜]\s*/)[0].replace(/【毎日おにぎり365日】/g,'').replace(/(の)?(レシピ動画|レシピ)?[・･]?作り方.*$/,'').replace(/のレシピ(動画)?$/,'').replace(/^.{0,14}?1人分[0-9.]+\s*(g|kcal)[♪！!]*\s*/,'').replace(/^《動画》/,'').replace(/^[〈<《☆★♪\s]+|[〉>》\s]+$/g,'').replace(/[\p{Extended_Pictographic}\uFE0F]/gu,'').replace(/[！!♪☆★～~]+$/,'').trim()||s;
   const tag=t=>String(t).replace(/[（(].*?[）)]/g,'').trim();
-  function toBook(x){return {id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:[...new Set(x.ings.map(tag))],url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),src:'ブックマーク',steps:'',week:!!x.week}}
+  const siteName=u=>{const h=((String(u).match(/^https?:\/\/([^/]+)/)||[])[1]||'').replace(/^(www|m)\./,'');
+    return /instagram/.test(h)?'Instagram':/youtu/.test(h)?'YouTube':/tiktok/.test(h)?'TikTok':/delishkitchen/.test(h)?'DELISH KITCHEN':/cookpad/.test(h)?'クックパッド':/kurashiru/.test(h)?'クラシル':/irisohyama/.test(h)?'アイリスオーヤマ':h};
+  function toBook(x){return {check:x.check||'',note:x.note||'',n:x.n||null,other:x.other||'',serves:x.servings||0,made:x.made||[],how:x.how||[],id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:[...new Set(x.ings.map(tag))],url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),src:x.source||siteName(x.url)||'ブックマーク',steps:'',week:!!x.week}}
   const keepB=()=>{try{localStorage.setItem(BK,JSON.stringify(book))}catch(e){}};
   async function loadBook(){
     if(loading||!token()||Date.now()-bookAt<10*60e3)return;
@@ -35,6 +37,17 @@
     }catch(e){bookErr=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':/Could not find|not found/i.test(e.message)?'Notion の Bookmarklist に、接続(インテグレーション)の追加が必要です。':'Bookmarklist を読めませんでした: '+e.message}
     bookAt=Date.now();loading=false;redraw();
   }
+
+  /* 自分で登録したレシピの確認結果(アプリID ごと) */
+  const MK='mochimono-mine';
+  let mine=(()=>{try{return JSON.parse(localStorage.getItem(MK))||{}}catch(e){return{}}})(),mineAt=0;
+  async function loadMine(){
+    if(!token()||Date.now()-mineAt<5*60e3)return;
+    mineAt=Date.now();
+    try{const j=await api('recipe-mine',{});mine={};for(const x of j.results)if(x.aid)mine[x.aid]=x;try{localStorage.setItem(MK,JSON.stringify(mine))}catch(e){}redraw()}catch(e){}
+  }
+  const meta=r=>r.book?r:mine[r.id]||{};
+  const badge=r=>{if(r.set)return '';const c=meta(r).check;return c==='確認済'?'':`<span class="rc-badge">${c==='読み取れない'?'読み取れない':'要確認'}</span>`};
 
   /* ---- 本文と写真(開いた時・画面に見えた時だけ読む) ---- */
   const cache={};
@@ -116,13 +129,13 @@
   }
   async function ingsOf(r){
     let l=r.ings||[];
-    await loadInfo();if(info[r.id]&&info[r.id].v.ings)return info[r.id].v.ings.map(x=>scale(r.id,x));
+    if(r.book&&r.made&&r.made.length){base[r.id]=r.serves;return r.made.map(x=>scale(r.id,x))}
     if(r.book){const v=await detailOf(r);base[r.id]=v.servings;if(v.ings.length)l=v.ings}
     return l.map(x=>scale(r.id,x));
   }
 
-  /* ---- AI の分析(栄養の目安)と最終料理日。Notion に1レシピ1行(アプリID = recipe:n:レシピID) ---- */
-  const info={};let infoAt=0,infoJob=null,aiOff=false;
+  /* ---- 最終料理日。Notion に1レシピ1行(アプリID = recipe:n:レシピID) ---- */
+  const info={};let infoAt=0,infoJob=null;
   function loadInfo(){
     if(infoJob&&Date.now()-infoAt<5*60e3)return infoJob;
     if(!token()||!window.MochiRows)return Promise.resolve();
@@ -139,42 +152,22 @@
         if(c.page)await api('notion-update-page',{page_id:c.page,properties:props});
         else{const j=await api('notion-create-pages',{parent:{data_source_id:DS},pages:[{properties:props}]});c.page=String(j.pages[0].id).replace(/-/g,'')}
         c.dirty=false;
-      }catch(e){say('分析の結果を Notion に保存できませんでした')}
+      }catch(e){say('料理した日を Notion に保存できませんでした')}
     });
   }
   const MAIN=[['kcal','カロリー','kcal'],['carb','糖質','g'],['fat','脂質','g'],['protein','たんぱく質','g'],['salt','塩分','g'],['fiber','食物繊維','g']];
-  const MORE=[['ミネラル',[['iron','鉄','mg'],['zinc','亜鉛','mg'],['calcium','カルシウム','mg'],['magnesium','マグネシウム','mg'],['potassium','カリウム','mg']]],
-    ['ビタミン',[['va','ビタミンA','μg'],['vb1','ビタミンB1','mg'],['vb2','ビタミンB2','mg'],['vb6','ビタミンB6','mg'],['vb12','ビタミンB12','μg'],['vc','ビタミンC','mg'],['vd','ビタミンD','μg'],['ve','ビタミンE','mg'],['vk','ビタミンK','μg'],['niacin','ナイアシン','mg'],['pantothenic','パントテン酸','mg'],['biotin','ビオチン','μg'],['folate','葉酸','μg']]]];
-  function nutriH(n){
-    if(!n||n.kcal==null)return '';
+    function nutriH(n,other){
+    if(!n)return '';
     const val=(k,u)=>n[k]==null?'—':`${n[k]}<small>${u}</small>`;
     return `<div class="field"><span class="lbl">栄養情報(1人分・AIの目安)</span><div class="rc-nut">${MAIN.map(([k,l,u])=>`<div><span>${l}</span><b>${val(k,u)}</b></div>`).join('')}</div>
-      <details class="rc-more"><summary>その他の栄養素を見る</summary>${MORE.map(([t,l])=>`<p class="muted">${t}</p>${l.map(([k,name,u])=>`<div class="rc-line"><span>${name}</span><span>${val(k,u)}</span></div>`).join('')}`).join('')}</details></div>`;
+      ${other?`<details class="rc-more"><summary>その他の栄養素を見る</summary><p class="rd-steps">${esc(other)}</p></details>`:''}</div>`;
   }
   const cookedH=id=>{const d=info[id]&&info[id].v.cooked;return `<div class="rc-cooked"><span class="muted">最終料理日:${d?dayName(d):'なし'}</span><button class="btn small" data-rc="cooked" data-id="${esc(id)}">今日作った</button></div>`};
-  const tried={};
-  /* r の栄養がまだなら AI に聞いて保存し、el に表示する */
-  async function analyze(r,src,el){
-    const show=h=>{if(el.isConnected&&el.dataset.nut===r.id)el.innerHTML=h};
-    el.dataset.nut=r.id;
-    await loadInfo();
-    const have=info[r.id]&&info[r.id].v.n;
-    if(have){show(nutriH(have));return}
-    if(aiOff){show('<p class="muted">栄養の分析は、ワーカーに AI の追加が必要です。</p>');return}
-    if(!src.ings.length||tried[r.id])return;
-    tried[r.id]=true;show('<p class="muted">AIが栄養を分析しています…</p>');
-    try{
-      const a=await api('recipe-ai',{name:r.name,ings:src.ings,servings:src.servings||undefined});
-      if(a.unset){aiOff=true;tried[r.id]=false;show('<p class="muted">栄養の分析は、ワーカーに AI の追加が必要です。</p>');return}
-      if(a.nutrition.kcal==null)throw new Error('no data');
-      saveInfo(r,{n:a.nutrition});show(nutriH(a.nutrition));
-    }catch(e){tried[r.id]=false;show(/unknown tool/.test(e.message)?'<p class="muted">栄養の分析は、ワーカーの貼り替え後に使えます。</p>':'<p class="muted">栄養を分析できませんでした。開き直すと、もう一度試します。</p>')}
-  }
   /* 自分で登録したレシピの詳細に足す部分 */
   function extra(r){
-    setTimeout(()=>{const el=document.querySelector('#rd-body .rc-nutri'),c=document.querySelector('#rd-body .rc-cook');if(!el)return;
-      analyze(r,{ings:window.recipeIngs?window.recipeIngs(r):String(r.ings||'').split('\n').filter(Boolean)},el).then(()=>{if(c&&c.isConnected)c.innerHTML=cookedH(r.id)})},0);
-    return `<div class="rc-nutri"></div><div class="rc-cook">${cookedH(r.id)}</div>`;
+    setTimeout(()=>{loadInfo().then(()=>{const c=document.querySelector('#rd-body .rc-cook');if(c&&c.isConnected)c.innerHTML=cookedH(r.id)})},0);
+    const m=mine[r.id]||{};if(m.servings)base[r.id]=m.servings;
+    return `${badge(r)}${m.note?`<p class="muted">${esc(m.note)}</p>`:''}${nutriH(m.n,m.other)}<div class="rc-cook">${cookedH(r.id)}</div>`;
   }
   /* 「にんじん 1本」を名前と分量に分ける */
   function split(line){
@@ -182,29 +175,21 @@
     let m=s.match(/^(.*?)[\s　…:：]+([^\s　…:：]*(?:[0-9０-９]|適量|少々|お好み)[^\s　]*)$/)||s.match(/^(.*?[^\s　0-9０-９])[\s　]*((?:大さじ|小さじ|約)?[0-9０-９].*|適量|少々)$/);
     return m?[m[1],m[2]]:[s,''];
   }
-  async function readPhoto(r,el){
-    const msg=document.querySelector('#rd-body .rc-pmsg');el.disabled=true;msg.textContent='AIが写真を読み取っています…';
-    try{
-      const a=await api('book-photo',{page_id:r.page});
-      if(a.unset){msg.textContent='ワーカーに AI の追加が必要です。';return}
-      const q=cleaned({name:r.name,ings:(a.ings||[]).map(x=>`${x.n} ${x.q}`.trim()),steps:a.steps,unclear:a.unclear}),why=problem(q);
-      if(why){hold(r.name,why,'保存してある写真',q.ings.join('\n'),{ings:q.ings,steps:q.steps});msg.textContent=`${why}ため、そのままにして「保留」に記録しました。`;return}
-      await loadInfo();saveInfo(r,{ings:q.ings,steps:q.steps});window.renderRd();say('材料と手順を整えました')
-    }catch(e){msg.textContent='読み取れませんでした: '+e.message;el.disabled=false}
+  /* スクショや文章はそのまま「要確認」で Notion に残す。読み取りは定期確認の AI がする */
+  async function shrink(file){
+    const img=await createImageBitmap(file),k=Math.min(1,1600/Math.max(img.width,img.height));
+    const cv=document.createElement('canvas');cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',.82);
   }
+  const stamp=()=>{const d=new Date();return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`};
+  const inboxErr=e=>/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':'保存できませんでした: '+e.message;
   async function fromShot(file){
-    const msg=document.getElementById('re-msg');msg.textContent='AIが読み取っています…';
+    const msg=document.getElementById('re-msg');msg.textContent='Notion に保存しています…';
     try{
-      const img=await createImageBitmap(file),k=Math.min(1,1600/Math.max(img.width,img.height));
-      const cv=document.createElement('canvas');cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);
-      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-      const a=await api('recipe-ai',{image:cv.toDataURL('image/jpeg',.85)});
-      if(a.unset){msg.textContent='ワーカーに AI の追加が必要です。';return}
-      const q=cleaned({name:a.name,ings:a.ings.map(x=>`${x.n} ${x.q}`.trim()),steps:a.steps,unclear:a.unclear}),why=problem(q);
-      if(why){hold(q.name,why,'スクショ1枚',q.ings.join('\n'),{ings:q.ings,steps:q.steps});msg.textContent=`${why}ため、入力せず「保留」に記録しました。`;return}
-      fill(q.name,q.ings,q.steps);
-      msg.textContent='読み取りました。確認して保存してください。';
-    }catch(e){msg.textContent=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':'読み取れませんでした: '+e.message}
+      const title=document.getElementById('re-name').value.trim()||`読み取り待ち(${stamp()})`,src=document.getElementById('re-src').value.trim();
+      await api('recipe-inbox',{name:title,text:src?'出典: '+src:'',images:[await shrink(file)]});
+      msg.textContent='スクショを「要確認」で保存しました。定期確認でAIが整えます。';
+    }catch(e){msg.textContent=inboxErr(e)}
   }
   function fill(name,ings,steps,src){
     const set=(id,t)=>{const e=document.getElementById(id);if(t&&!e.value.trim())e.value=t};
@@ -277,7 +262,7 @@
   function setView(){
     const x=sets.find(y=>y.id===open);
     if(!x)return `<div class="rc-new"><label class="btn primary wide">スクショから作る(6枚まで)<input type="file" accept="image/*" multiple id="rc-shots" hidden${making?' disabled':''}></label>
-        <details class="rc-more"><summary>文章を貼って作る</summary><textarea id="rc-text" rows="5" aria-label="献立の文章"></textarea><button class="btn small" data-rc="fromtext"${making?' disabled':''}>AIでまとめる</button></details>
+        <details class="rc-more"><summary>文章を貼って作る</summary><textarea id="rc-text" rows="5" aria-label="献立の文章"></textarea><button class="btn small" data-rc="fromtext"${making?' disabled':''}>保存(あとでAIが整える)</button></details>
         ${data.plan.some(p=>p.d>=day())?'<button class="btn wide" data-rc="keepplan">今の献立(1週間分)をまとめて保存</button>':''}
         ${note?`<p class="muted">${esc(note)}</p>`:''}</div>
       ${sets.map(y=>`<button class="rcard2" data-rc="openset" data-id="${esc(y.id)}"><span class="rc-name">${esc(y.name)}</span><span class="muted">${y.days.length}日分 ・ ${esc(y.days.flatMap(d=>d.dishes.map(q=>q.name)).slice(0,4).join('、'))}</span></button>`).join('')||'<p class="muted">まだありません。</p>'}`;
@@ -334,34 +319,12 @@
     if(!confirm(`保留の「${h.name}」を消しますか?`))return;
     try{if(h.page)await api('notion-delete-pages',{page_ids:[h.page]});holds.splice(holds.indexOf(h),1);keepH();if(!holds.length)sub='list';window.MochiRows(api,true);rerender()}catch(e){say('消せませんでした')}
   }
-  /* AI の答えを確かめて、きれいな料理だけのまとめにする。だめな物は保留へ */
-  function sift(a,from,text){
-    const days=[];let bad=0;
-    for(const d of a.days){
-      const good=[];
-      for(const raw of d.dishes){const q=cleaned(raw),why=problem(q);
-        if(why){bad++;hold(q.name,why,from+' ・ '+(tidy(d.label)||tidy(a.name)),[q.ings.join('\n'),q.steps.join('\n')].filter(Boolean).join('\n')||text,{ings:q.ings,steps:q.steps})}
-        else{delete q.unclear;good.push(q)}}
-      if(good.length)days.push({label:tidy(d.label),dishes:good});
-    }
-    return {days,bad};
-  }
   async function makeSet(input){
-    making=true;note='AIが読み取っています…(少し時間がかかります)';rerender();
+    making=true;note='Notion に保存しています…';rerender();
     try{
-      const a=await api('recipe-week',input);
-      const from=input.text?'貼った文章':`スクショ${input.images.length}枚`;
-      if(a.unset)note='ワーカーに AI の追加が必要です。';
-      else if(!a.days.length){hold('',"献立が読み取れない",from,input.text);note='読み取れなかったので、保存せず「保留」に記録しました。'}
-      else{
-        const r=sift(a,from,input.text);
-        note=r.bad?`${r.bad}品はきれいに読めなかったので、保存せず「保留」に記録しました。`:'';
-        if(r.days.length){making=false;addSet(tidy(a.name),r.days);if(r.bad)say(note);return}
-      }
-    }catch(e){
-      note=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':'読み取れませんでした: '+e.message;
-      if(/AI の答え/.test(e.message)){hold('','AI が読み取れなかった',input.text?'貼った文章':'スクショ',input.text);note+='(「保留」に記録しました)'}
-    }
+      await api('recipe-inbox',{name:`献立まとめ 読み取り待ち(${stamp()})`,...input});
+      note='「要確認」で保存しました。定期確認でAIがまとめにします。';
+    }catch(e){note=inboxErr(e)}
     making=false;rerender();
   }
   async function keepPlan(){
@@ -397,7 +360,7 @@
       try{const img=await createImageBitmap(f),k=Math.min(1,1400/Math.max(img.width,img.height)),cv=document.createElement('canvas');
         cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);images.push(cv.toDataURL('image/jpeg',.82))}catch(e){}
     }
-    if(images.length)makeSet({images});
+    if(images.length)makeSet({images});else{note='画像を開けませんでした';rerender()}
   }
 
   /* ---- 画面 ---- */
@@ -406,7 +369,7 @@
     const l=data.plan.filter(p=>p.d===day());
     return l.length?`<div class="rc-day"><b>今日のメニュー</b>${l.map(p=>p.id?`<button class="rc-dish" data-act="rdOpen" data-id="${esc(p.id)}"><span>${esc(p.name)}</span><span>›</span></button>`:`<span>${esc(p.name)}</span>`).join('')}</div>`:'';
   }
-  const tabs=()=>{loadBook();loadPlan();loadSets();loadHolds();
+  const tabs=()=>{loadMine();loadBook();loadPlan();loadSets();loadHolds();
     return `<div class="fcats rc-tabs">${[['list','レシピ'],['set','まとめ'],['plan','献立'],['buy','買い物リスト'],...(holds.length?[['hold','保留 '+holds.length]]:[])].map(([k,l])=>`<button data-rc="tab" data-v="${k}" aria-pressed="${sub===k}">${l}${k==='buy'&&data.buy.some(b=>!b.done)?' '+data.buy.filter(b=>!b.done).length:''}</button>`).join('')}</div>${sub==='list'?todayH():''}${sub==='list'&&bookErr?`<p class="msg bad">${esc(bookErr)}</p>`:''}${sub==='list'&&loading&&!book.length?'<p class="muted">Bookmarklist を読み込んでいます…</p>':''}`};
   function view(){
     if(sub==='list')return '';
@@ -433,30 +396,28 @@
     const el=document.getElementById('rd-body');
     const paint=(v,err)=>{
       if(!el||el.dataset.rc!==r.id)return;
-      const own=info[r.id]&&info[r.id].v.ings;
-      const ai=v&&v.ai&&problem({name:'x',ings:v.ings});
-      const ings=own?info[r.id].v.ings:(v&&!ai?v.ings.map(tidy).filter(Boolean):[]);
-      const steps=own?info[r.id].v.steps||[]:(v&&!ai?v.steps.map(tidy).filter(Boolean):[]);
+      const done=r.made&&r.made.length;
+      const ings=done?r.made:(v?v.ings.map(tidy).filter(Boolean):[]);
+      const steps=done&&r.how.length?r.how:(v?v.steps.map(tidy).filter(Boolean):[]);
+      if(r.serves)base[r.id]=r.serves;
       const chips=(r.ings||[]).slice(0,3).concat(r.tags||[]);
       el.innerHTML=`${v&&v.image?`<img class="rc-big" src="${esc(v.image)}" alt="" referrerpolicy="no-referrer">`:''}
         <h2 id="rd-title">${esc(r.name)}</h2>
         ${chips.length?`<div class="fcats multi rc-chips">${chips.map(c=>`<span>${esc(c)}</span>`).join('')}</div>`:''}
         ${r.stars||r.want?`<p class="muted">${r.stars?'★'.repeat(r.stars)+' ':''}${r.want?'作りたい':''}</p>`:''}
-        <div class="rc-nutri"></div>
+        ${badge(r)}${r.book&&r.note?`<p class="muted">${esc(r.note)}</p>`:''}${r.book?`<p class="muted">出典: ${esc(r.src)}</p>${nutriH(r.n,r.other)}`:''}
         ${!v&&!err?'<p class="muted">材料と作り方を読み込んでいます…</p>':''}${err?`<p class="msg bad">${esc(err)}</p>`:''}
         ${ings.length?`<div class="field"><span class="lbl">材料${base[r.id]?' '+base[r.id]+'人分':''}(✓は家にある物)</span>${servings(r.id)}<div>${ings.map(x=>{const [n,q]=split(scale(r.id,x));return `<div class="rc-line"><span><i>${atHome(x)?'✓':''}</i>${esc(n)}</span><span>${esc(q)}</span></div>`}).join('')}</div></div>`:''}
         <div class="field"><span class="lbl">手順</span>${steps.length?`<ol class="rc-steps">${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'<p class="muted">手順は登録されていません</p>'}</div>
-        ${v&&!ings.length&&r.book&&!r.set&&v.image?`<button class="btn wide" data-rc="readphoto" data-id="${esc(r.id)}">写真をAIで読み取って整える</button><p class="muted rc-pmsg"></p>`:''}
         ${r.memo?`<div class="field"><span class="lbl">メモ</span><p class="rd-steps">${esc(r.memo)}</p></div>`:''}
         <div class="rc-cook">${cookedH(r.id)}</div>
         ${/^https?:\/\//.test(r.url)?`<a class="btn primary wide rc-open" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">レシピサイトを開く</a>`:''}
         ${r.page?`<p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>`:''}
         ${actions(r)}<button class="btn wide" data-act="sheetClose">閉じる</button>`;
-      if(v||err)analyze(r,{ings:ings.length?ings:r.ings,servings:v&&v.servings},el.querySelector('.rc-nutri')).then(()=>{const c=el.querySelector('.rc-cook');if(c&&el.dataset.rc===r.id)c.innerHTML=cookedH(r.id)});
     };
     if(!el)return;
     el.dataset.rc=r.id;const c=cache[r.id];paint(c&&c.v);
-    loadInfo().then(()=>{const k=cache[r.id];if(k&&k.v&&info[r.id]&&info[r.id].v.ings)paint(k.v)});
+    loadInfo().then(()=>{const c=el.querySelector('.rc-cook');if(c&&el.dataset.rc===r.id)c.innerHTML=cookedH(r.id)});
     if(!(c&&c.v))detailOf(r).then(v=>{paint(v)},e=>paint(null,'読み込めませんでした: '+e.message));
   }
   async function fromUrl(btn){
@@ -465,14 +426,12 @@
     btn.disabled=true;msg.textContent='読み込んでいます…';
     try{
       const v=await api('recipe-url',{url});
-      let ings=v.ings,steps=v.steps,ai=false;
-      let unclear=false;
-      if(!ings.length&&v.text){try{const a=await api('recipe-ai',{name:v.name,text:v.text});if(!a.unset&&a.ings.length){ings=a.ings.map(x=>`${x.n} ${x.q}`.trim());steps=a.steps;if(a.name)v.name=a.name;ai=true;unclear=a.unclear}}catch(e){}}
-      const q=cleaned({name:v.name,ings,steps,unclear}),why=problem(q);
+      let ings=v.ings,steps=v.steps;
+      const q=cleaned({name:v.name,ings,steps}),why=problem(q);
       if(why){hold(q.name,why,new URL(url).hostname.replace(/^www\./,''),v.text||q.ings.join('\n'),{url,ings:q.ings,steps:q.steps});msg.textContent=`${why}ため、入力せず「保留」に記録しました。`;btn.disabled=false;return}
       v.name=q.name;ings=q.ings;steps=q.steps;
       fill(v.name,ings,steps,new URL(url).hostname.replace(/^www\./,''));
-      msg.textContent=(ai?'AIが読み取りました。':'読み込みました。')+'確認して保存してください。';
+      msg.textContent='読み込みました。確認して保存してください。';
     }catch(e){msg.textContent=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':e.message;
       if(/読み取れません/.test(e.message)){hold('','ページが読み取れない','URL','',{url});msg.textContent+='(「保留」に記録しました)'}}
     btn.disabled=false;
@@ -482,7 +441,6 @@
     const a=el.dataset.rc,v=el.dataset.v,id=el.dataset.id,r=id&&window.allRecipes().find(x=>x.id===id);
     if(['openset','keepplan','fromtext','setplan','resave','split','delset'].includes(a))setAct(a,el);
     else if(a==='fixhold'||a==='delhold')holdAct(a,id);
-    else if(a==='readphoto'&&r)readPhoto(r,el);
     else if(a==='tab'){sub=v;rerender()}
     else if(a==='serv'){const k=times[id]||1,n=base[id]||0;times[id]=Math.max(n?1/n:.5,Math.min(n?20/n:6,k+Number(v)*(n?1/n:.5)));window.renderRd()}
     else if(a==='plan'&&r){const d=document.getElementById('rc-date').value||day();data.plan.push({d,id,name:r.name});savePlan();say(`${dayName(d)}の献立に入れました`);rerender()}
@@ -498,6 +456,7 @@
   const css=document.createElement('style');
   css.textContent=`.rcard2:has(.rc-thumb){position:relative;padding-left:90px;min-height:92px}.rc-thumb{position:absolute;left:14px;top:14px;width:64px;height:64px;border-radius:12px;background:#EAF5FB;overflow:hidden}
 .rc-thumb img,.rc-big{width:100%;height:100%;object-fit:cover;display:block}.rc-big{max-height:220px;border-radius:12px}
+.rc-badge{display:inline-block;align-self:flex-start;padding:2px 10px;border-radius:999px;background:#FDF0E3;color:#9A5B16;font-size:.75rem}
 .rc-serv{display:flex;align-items:center;gap:12px;margin:4px 0}
 .rc-act{display:flex;flex-direction:column;gap:8px}.rc-act label{display:flex;gap:8px;align-items:center}.rc-act input{font-size:16px}
 .rc-nut{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.rc-nut div{background:#F5FAFD;border-radius:10px;padding:6px 2px;text-align:center}.rc-nut span{display:block;font-size:.7rem;opacity:.65}.rc-nut small{font-size:.7rem;font-weight:400}
@@ -511,5 +470,5 @@ a.rc-open{display:block;text-align:center;text-decoration:none;box-sizing:border
 .rc-row{display:flex;gap:8px;align-items:center}.rc-link{flex:1;text-align:left;border:0;background:none;padding:4px 0;font:inherit;color:inherit;min-width:0}
 .rc-buy{display:flex;gap:10px;align-items:center;min-height:42px;border-bottom:1px solid #E3EEF5}.rc-buy input{width:22px;height:22px}.rc-buy.done span{text-decoration:line-through;opacity:.5}`;
   document.head.appendChild(css);
-  window.MochiRecipe={book:()=>book.concat(dishes()),tabs,view,thumb,servings,scale,actions,detail,extra};
+  window.MochiRecipe={badge,loadMine,book:()=>book.concat(dishes()),tabs,view,thumb,servings,scale,actions,detail,extra};
 })();

@@ -57,6 +57,15 @@ function row(page) {
   }
   return o;
 }
+async function upload(env, base64) {
+  const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+  const up = await notion(env, 'POST', '/file_uploads', { filename: 'photo.jpg', content_type: 'image/jpeg' });
+  const form = new FormData();
+  form.append('file', new Blob([bytes], { type: 'image/jpeg' }), 'photo.jpg');
+  const r = await fetch(`https://api.notion.com/v1/file_uploads/${up.id}/send`, { method: 'POST', headers: { Authorization: 'Bearer ' + env.NOTION_SECRET, 'Notion-Version': '2025-09-03' }, body: form });
+  if (!r.ok) throw fail(502, '写真を保存できませんでした(' + r.status + ')');
+  return up.id;
+}
 const chunks = s => { const a = []; for (let i = 0; i < s.length; i += 2000) a.push({ text: { content: s.slice(i, i + 2000) } }); return a; };
 async function properties(env, id, values) {
   const schema = (await notion(env, 'GET', '/data_sources/' + id)).properties;
@@ -136,6 +145,16 @@ async function shopImage(link) {
   return '';
 }
 const BOOK = '869306bf-c888-4d5e-974f-6ec4165c4909'; // Bookmarklist
+/* AI が Notion に書いた確認の結果 */
+const NUT = [['kcal', 'エネルギーkcal'], ['carb', '糖質g'], ['fat', '脂質g'], ['protein', 'たんぱく質g'], ['salt', '塩分g'], ['fiber', '食物繊維g']];
+function checked(p, ingsName) {
+  const text = k => ((p[k] && p[k].rich_text) || []).map(x => x.plain_text).join('');
+  const lines = k => text(k).split('\n').map(x => x.trim()).filter(Boolean);
+  const n = {};
+  for (const [k, name] of NUT) if (p[name] && p[name].number != null) n[k] = p[name].number;
+  return { check: (p['確認'] && p['確認'].select && p['確認'].select.name) || '', note: text('確認メモ'), servings: (p['人分'] && p['人分'].number) || 0,
+    made: lines(ingsName), how: lines('作り方').map(x => x.replace(/^\d+[.．、)]\s*/, '')), n: Object.keys(n).length ? n : null, other: text('その他の栄養') };
+}
 /* 保存してあるページの行から、材料と手順だけを取り出す(最初にある1組だけ。宣伝や「おすすめ」は拾わない) */
 function readRecipe(lines) {
   const out = { ings: [], steps: [], servings: 0 };
@@ -398,13 +417,7 @@ const TOOLS = {
     }
     if (photo) {
       if (String(photo).length > 5e6) throw fail(400, '写真が大きすぎます');
-      const bytes = Uint8Array.from(atob(String(photo)), c => c.charCodeAt(0));
-      const up = await notion(env, 'POST', '/file_uploads', { filename: 'photo.jpg', content_type: 'image/jpeg' });
-      const form = new FormData();
-      form.append('file', new Blob([bytes], { type: 'image/jpeg' }), 'photo.jpg');
-      const r = await fetch(`https://api.notion.com/v1/file_uploads/${up.id}/send`, { method: 'POST', headers: { Authorization: 'Bearer ' + env.NOTION_SECRET, 'Notion-Version': '2025-09-03' }, body: form });
-      if (!r.ok) throw fail(502, '写真を保存できませんでした(' + r.status + ')');
-      body.cover = { type: 'file_upload', file_upload: { id: up.id } };
+      body.cover = { type: 'file_upload', file_upload: { id: await upload(env, String(photo)) } };
     } else if (imageUrl) {
       if (!/^https:\/\//.test(imageUrl)) throw fail(400, '画像の URL は https:// で始めてください');
       body.cover = { type: 'external', external: { url: String(imageUrl).slice(0, 2000) } };
@@ -453,7 +466,7 @@ const TOOLS = {
         const p = pg.properties;
         results.push({ id: pg.id, name: plain(p['名前'] && p['名前'].title), url: (p.URL && p.URL.url) || '', memo: plain(p['MEMO'] && p['MEMO'].rich_text),
           rate: (p['評価'] && p['評価'].select && p['評価'].select.name) || '', tags: names(p['詳細タグ']).concat(names(p['サブタグ']).filter(x => x !== '料理')),
-          ings: names(p['材料(肉/魚) ']).concat(names(p['材料(野菜)']), names(p['材料(調味料/その他)'])), at: pg.created_time, week: !!(p['今週のメニュー'] && p['今週のメニュー'].checkbox) });
+          ings: names(p['材料(肉/魚) ']).concat(names(p['材料(野菜)']), names(p['材料(調味料/その他)'])), at: pg.created_time, week: !!(p['今週のメニュー'] && p['今週のメニュー'].checkbox), source: plain(p['出典'] && p['出典'].rich_text), ...checked(p, '材料と分量') });
       }
       if (!j.has_more) break;
       cursor = j.next_cursor;
@@ -461,10 +474,37 @@ const TOOLS = {
     if (env.IMG) await env.IMG.put('book:list', JSON.stringify({ results })).catch(() => {});
     return { results };
   },
+  /* アプリで登録したレシピの、AI が確認した結果(確認・人分・栄養) */
+  async 'recipe-mine'(env) {
+    const results = [];
+    let cursor;
+    for (let i = 0; i < 10; i++) {
+      const j = await notion(env, 'POST', `/data_sources/${RECIPES}/query`, { page_size: 100, start_cursor: cursor });
+      for (const pg of j.results) {
+        const c = checked(pg.properties, '材料');
+        results.push({ aid: plain(pg.properties['アプリID'] && pg.properties['アプリID'].rich_text), page: pg.id, check: c.check, note: c.note, servings: c.servings, n: c.n, other: c.other });
+      }
+      if (!j.has_more) break;
+      cursor = j.next_cursor;
+    }
+    return { results };
+  },
+  /* スクショや文章をそのまま「要確認」で残す。読み取るのは、定期的に確認する AI(アプリの中では AI を使わない) */
+  async 'recipe-inbox'(env, { name, text, images }) {
+    const imgs = [].concat(images || []).slice(0, 6);
+    if (imgs.some(u => !/^data:image\/jpeg;base64,/.test(u)) || imgs.join('').length > 8000000) throw fail(400, '画像の形式か大きさが違います');
+    if (!imgs.length && !text) throw fail(400, '保存する内容がありません');
+    const kids = [];
+    for (const u of imgs) kids.push({ object: 'block', type: 'image', image: { type: 'file_upload', file_upload: { id: await upload(env, u.slice(u.indexOf(',') + 1)) } } });
+    const t = String(text || '').slice(0, 20000);
+    for (let i = 0; i < t.length; i += 1900) kids.push(line('paragraph', t.slice(i, i + 1900)));
+    const r = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: RECIPES }, properties: await properties(env, RECIPES, { '名前': String(name || '読み取り待ち').slice(0, 100), '確認': '要確認' }), children: kids });
+    return { id: r.id };
+  },
   /* 1件の中身。読み取った結果はサーバー(KV)に1日置いて、次からすぐ返す */
   async 'book-detail'(env, { page_id }) {
     if (!/^[0-9a-f-]{32,36}$/.test(page_id || '')) throw fail(400, 'ID が不正です');
-    const key = 'book:d1:' + page_id.replace(/-/g, '');
+    const key = 'book:d2:' + page_id.replace(/-/g, '');
     const hit = env.IMG && await env.IMG.get(key, 'json');
     if (hit) {
       /* Notion の写真の URL は1時間で切れるので、写真だけ取り直す */
@@ -473,7 +513,7 @@ const TOOLS = {
     }
     const page = await notion(env, 'GET', '/pages/' + page_id);
     if (!page.parent || String(page.parent.data_source_id).replace(/-/g, '') !== BOOK.replace(/-/g, '')) throw fail(403, 'このページは扱えません');
-    const lines = [], out = { image: '', block: '', ings: [], steps: [], servings: 0, ai: false, at: Date.now() };
+    const lines = [], out = { image: '', block: '', ings: [], steps: [], servings: 0, at: Date.now() };
     let calls = 0;
     const walk = async (id, depth, box) => {
       let cursor = '';
@@ -496,83 +536,14 @@ const TOOLS = {
       const w = await webRecipe(link);
       if (w) { out.image = out.image || w.image; if (!out.ings.length) { out.ings = w.ings; out.steps = w.steps; out.servings = w.servings || out.servings; } }
     }
-    /* 文章の中に材料が書いてある物(Instagram の本文など)は AI で整える */
-    const body = lines.map(x => x.t).filter(Boolean).join('\n');
-    let retry = false;
-    if (!out.ings.length && env.AI && /材料|分量/.test(body)) {
-      try {
-        const a = await TOOLS['recipe-ai'](env, { name: plain(page.properties['名前'] && page.properties['名前'].title), text: body });
-        if (!a.unclear && a.ings.length) { out.ings = a.ings.map(x => `${x.n} ${x.q}`.trim()); out.steps = a.steps; out.servings = a.servings; out.ai = true; }
-      } catch (e) { retry = true; }
-    }
-    if (env.IMG && !retry) await env.IMG.put(key, JSON.stringify(out), { expirationTtl: 86400 }).catch(() => {});
+    if (env.IMG) await env.IMG.put(key, JSON.stringify(out), { expirationTtl: 86400 }).catch(() => {});
     return out;
-  },
-  /* 写真だけのレシピを、写真から AI で読み取る */
-  async 'book-photo'(env, { page_id }) {
-    if (!env.AI) return { unset: true };
-    const d = await TOOLS['book-detail'](env, { page_id });
-    if (!d.image) return { name: '', ings: [], steps: [], none: true };
-    const r = await fetch(d.image, { signal: AbortSignal.timeout(8000) });
-    const type = (r.headers.get('content-type') || '').split(';')[0];
-    if (!r.ok || !/^image\/(jpeg|png|webp)$/.test(type)) throw fail(400, 'この写真の形式は読み取れません');
-    const bytes = new Uint8Array(await r.arrayBuffer());
-    if (bytes.length > 2000000) throw fail(400, '写真が大きすぎて読み取れません。スクショで登録してください');
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
-    return TOOLS['recipe-ai'](env, { image: `data:${type};base64,${btoa(bin)}` });
   },
   /* レシピのページの URL から、料理名・材料・作り方・写真を読む */
   async 'recipe-url'(env, { url }) {
     const w = await webRecipe(url);
     if (!w) throw fail(400, 'このページは読み取れませんでした');
     return w;
-  },
-  /* レシピを AI(Cloudflare の Workers AI。設定 → Bindings に名前 AI で追加)に読み取り・栄養の目安を出してもらう */
-  async 'recipe-ai'(env, { name, ings, steps, servings, text, image }) {
-    if (!env.AI) return { unset: true };
-    if (image && !/^data:image\/(jpeg|png|webp);base64,/.test(image)) throw fail(400, '画像の形式が違います');
-    if (image && image.length > 3000000) throw fail(400, '画像が大きすぎます');
-    const ask = `料理のレシピを分析して、JSON だけを返してください。説明は書かない。
-形: {"name":"料理名","servings":人数(数字),"ings":[{"n":"材料名","q":"分量"}],"steps":["手順"],"nutrition":{"kcal":0,"carb":0,"fat":0,"protein":0,"salt":0,"fiber":0,"iron":0,"zinc":0,"calcium":0,"magnesium":0,"potassium":0,"va":0,"vb1":0,"vb2":0,"vb6":0,"vb12":0,"vc":0,"vd":0,"ve":0,"vk":0,"niacin":0,"pantothenic":0,"biotin":0,"folate":0}}
-nutrition は1人分の目安(日本食品標準成分表をもとに推定)。carb・fat・protein・salt・fiber は g、ミネラル・vc・ve・niacin・pantothenic・vb1・vb2・vb6 は mg、va・vb12・vd・vk・biotin・folate は μg。
-材料と手順は与えられた内容にあるものだけ(手順がなければ空の配列)。料理のレシピでなければ {"name":""} を返す。
-画像や本文が読めず内容が正確に分からない場合は "unclear":true を付ける。宣伝・ハッシュタグ・フォローのお願いは含めない。`;
-    const data = [name && '料理名: ' + name, servings && '人数: ' + servings, ings && ings.length && '材料:\n' + [].concat(ings).join('\n'), steps && steps.length && '手順:\n' + [].concat(steps).join('\n'), text && '本文:\n' + text].filter(Boolean).join('\n').slice(0, 6000);
-    const content = image ? [{ type: 'text', text: data || 'この画像のレシピを読み取ってください。' }, { type: 'image_url', image_url: { url: image } }] : data;
-    let out;
-    try {
-      out = await env.AI.run('@cf/google/gemma-4-26b-a4b-it', { messages: [{ role: 'system', content: ask }, { role: 'user', content }], max_tokens: 2000, temperature: 0.1, chat_template_kwargs: { enable_thinking: false } });
-    } catch (e) { throw fail(502, 'AI を呼べませんでした(1日の無料枠を超えた可能性があります)'); }
-    const raw = out && (out.choices ? out.choices[0].message.content : out.response);
-    let j;
-    try { j = typeof raw === 'object' ? raw : JSON.parse(String(raw).match(/\{[\s\S]*\}/)[0]); } catch (e) { throw fail(502, 'AI の答えを読めませんでした。もう一度試してください'); }
-    const str = v => String(v == null ? '' : v).slice(0, 300);
-    const nutrition = {};
-    for (const [k, v] of Object.entries(j.nutrition || {})) if (Number.isFinite(Number(v)) && Number(v) >= 0) nutrition[k] = Math.round(Number(v) * 100) / 100;
-    return { unclear: !!j.unclear, name: str(j.name), servings: parseInt(j.servings, 10) || 0, nutrition,
-      ings: [].concat(j.ings || []).slice(0, 60).map(x => ({ n: str(x && x.n), q: str(x && x.q) })).filter(x => x.n),
-      steps: [].concat(j.steps || []).slice(0, 40).map(str).filter(Boolean) };
-  },
-  /* 「1週間分」などの献立まとめを、文章やスクショ(最大6枚)から AI で読み取る */
-  async 'recipe-week'(env, { text, images }) {
-    if (!env.AI) return { unset: true };
-    const imgs = [].concat(images || []).slice(0, 6);
-    if (imgs.some(u => !/^data:image\/(jpeg|png|webp);base64,/.test(u)) || imgs.join('').length > 8000000) throw fail(400, '画像の形式か大きさが違います');
-    const ask = `何日分かの献立(作り置きなど)を読み取って、JSON だけを返してください。説明は書かない。
-形: {"name":"まとめの名前","days":[{"label":"月曜・1日目・主菜など、書かれている区切り","dishes":[{"name":"料理名","ings":["材料名 分量"],"steps":["手順"]}]}]}
-書かれている内容だけを使い、料理・材料・手順を作り足さない。献立でなければ {"days":[]} を返す。
-文字がぼやけている・切れているなどで正確に読めない料理は、その料理に "unclear":true を付ける。宣伝・ハッシュタグ・フォローのお願いは含めない。`;
-    const data = String(text || '').slice(0, 12000);
-    const content = imgs.length ? [{ type: 'text', text: data || 'この画像の献立を読み取ってください。' }].concat(imgs.map(url => ({ type: 'image_url', image_url: { url } }))) : data;
-    let out, j;
-    try {
-      out = await env.AI.run('@cf/google/gemma-4-26b-a4b-it', { messages: [{ role: 'system', content: ask }, { role: 'user', content }], max_tokens: 6000, temperature: 0.1, chat_template_kwargs: { enable_thinking: false } });
-    } catch (e) { throw fail(502, 'AI を呼べませんでした(1日の無料枠を超えた可能性があります)'); }
-    const raw = out && (out.choices ? out.choices[0].message.content : out.response);
-    try { j = typeof raw === 'object' ? raw : JSON.parse(String(raw).match(/\{[\s\S]*\}/)[0]); } catch (e) { throw fail(502, 'AI の答えを読めませんでした。分けて読み込んでみてください'); }
-    const str = v => String(v == null ? '' : v).slice(0, 300), list = v => [].concat(v || []).slice(0, 40).map(str).filter(Boolean);
-    return { name: str(j.name), days: [].concat(j.days || []).slice(0, 31).map(d => ({ label: str(d && d.label), dishes: [].concat((d && d.dishes) || []).slice(0, 12).map(x => ({ name: str(x && x.name), ings: list(x && x.ings), steps: list(x && x.steps), unclear: !!(x && x.unclear) })).filter(x => x.name || x.unclear) })).filter(d => d.dishes.length) };
   },
   async 'notion-query-data-sources'(env, { data }) {
     const id = source(data.data_source_url.replace('collection://', ''));
@@ -583,6 +554,7 @@ nutrition は1人分の目安(日本食品標準成分表をもとに推定)。c
     const id = source(parent.data_source_id), done = [];
     if (pages.length > 20) throw fail(400, '一度に作れるのは20件までです');
     for (const p of pages) {
+      if (id === RECIPES && !p.properties['確認']) p.properties['確認'] = '要確認';
       const body = recipeBody(id, p.properties);
       const r = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: id }, properties: await properties(env, id, p.properties), ...(body ? { children: [body] } : {}) });
       done.push({ id: r.id, url: r.url, properties: { アプリID: p.properties['アプリID'] } });
