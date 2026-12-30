@@ -205,21 +205,21 @@
     return `<select data-mbig="${id}" data-empty="${empty}" aria-label="大きな枠"><option value="">${empty}</option>${PICK.map(([n])=>`<option${n===g?' selected':''}>${n}</option>`).join('')}</select><select id="${id}" ${attr} aria-label="細かい枠">${smallOpts(g,cur,'細かい枠を選ぶ')}</select>`};
   function editForm(r){
     const f=(k,label,type,extra='')=>`<div class="field"><label for="ml-e-${k}">${label}</label><input type="${type}" id="ml-e-${k}" data-mf="${k}" value="${esc(draft[k])}" autocomplete="off"${extra}></div>`;
-    const preview=draft.photo?'data:image/jpeg;base64,'+draft.photo:draft.imageUrl&&/^https:\/\//.test(draft.imageUrl)?draft.imageUrl:draft.removeImage?'':src(r);
-    return `<div class="ml-panel ml-add ml-detail">${preview?bigPic(preview):''}
+    const preview=draft.photo?'data:image/jpeg;base64,'+draft.photo:draft.imageUrl&&/^https:\/\//.test(draft.imageUrl)?draft.imageUrl:'';
+    return `<div class="ml-edit">
+      ${f('name','名前','text')}
+      ${f('brand','ブランド','text')}
+      <div class="field"><label for="ml-e-kind">種類(いま: ${esc(subName(r))})</label>${pick2('ml-e-kind','data-mf="kind"',draft.kind,'変えない')}</div>
+      ${f('price','価格','number',' inputmode="numeric" min="0"')}
+      ${r.shop!==undefined?f('shop','購入元','text',' list="ml-shops" placeholder="例: 楽天市場、無印良品"')+`<datalist id="ml-shops">${shopList().map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`:''}
+      ${f('url','商品ページのURL','url')}
+      ${r.bought!==undefined?f('bought','購入日','date'):''}
+      <span class="lbl">写真</span>${preview?bigPic(preview):''}
       <div class="field"><label for="ml-e-photo">写真を選ぶ(撮る)</label><input type="file" id="ml-e-photo" accept="image/*"></div>
       <button class="btn small" data-mact="ysearch"${draft.searching?' disabled':''}>${draft.searching?'探しています…':'Yahooで探す'}</button>
       ${draft.found?(draft.found.length?`<div class="ml-found">${draft.found.map(u=>`<button data-mact="ypick" data-v="${esc(u)}" aria-pressed="${draft.imageUrl===u}" aria-label="この画像を使う"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`).join('')}</div><a class="ml-credit" href="https://developer.yahoo.co.jp/attribution/" target="_blank" rel="noopener">Web Services by Yahoo! JAPAN</a>`:`<p class="msg">見つかりませんでした。名前やブランドを直して、もう一度探せます。</p>`):''}
       ${f('imageUrl','または画像のURL','url')}
       ${r.cover&&!draft.removeImage?`<button class="btn small" data-mact="noimg">付けた画像を外す</button>`:''}
-      ${f('name','名前','text')}
-      ${f('brand','ブランド','text')}
-      <div class="field"><label for="ml-e-kind">種類(いま: ${esc(subName(r))})</label>${pick2('ml-e-kind','data-mf="kind"',draft.kind,'変えない')}</div>
-      ${f('places','保管場所(複数は「、」で区切る)','text')}
-      ${f('price','価格','number',' inputmode="numeric" min="0"')}
-      ${r.shop!==undefined?f('shop','購入元','text',' list="ml-shops" placeholder="例: 楽天市場、無印良品"')+`<datalist id="ml-shops">${shopList().map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`:''}
-      ${f('url','商品ページのURL','url')}
-      ${r.bought!==undefined?f('bought','購入日','date'):''}
       ${note?`<p class="msg bad">${esc(note)}</p>`:''}
       <div class="two"><button class="btn" data-mact="cancel"${saving?' disabled':''}>やめる</button><button class="btn primary" data-mact="apply" data-id="${esc(r.id)}"${saving?' disabled':''}>${saving?'保存中…':'保存する'}</button></div></div>`;
   }
@@ -253,10 +253,9 @@
     const d=draft, before=startDraft(r), body={page_id:r.id};
     ['name','brand','price','url','shop'].forEach(k=>{if(d[k].trim()!==before[k])body[k]=d[k].trim()});
     if(d.bought!==before.bought)body.bought=d.bought;
-    if(d.places!==before.places)body.places=d.places.split(/[、,，]/).map(x=>x.trim()).filter(Boolean);
     if(d.kind){const [type,sub]=d.kind.split('|');body.type=type;body.sub=sub}
     if(d.photo)body.photo=d.photo;else if(d.imageUrl.trim())body.imageUrl=d.imageUrl.trim();else if(d.removeImage)body.removeImage=true;
-    if(Object.keys(body).length===1){draft=null;paint();return}
+    if(Object.keys(body).length===1){draft=null;more='';paint();return}
     saving=true;note='';paint();
     try{
       /* Notion が混み合っている時(429)は、少し待って自動でやり直す */
@@ -273,7 +272,7 @@
       const rows=data[r.status].rows, i=rows.findIndex(x=>x.id===r.id);
       if(i>=0)rows[i]=j.row;
       if(body.url!==undefined||body.removeImage){delete imgs[r.id];keep(IMG,imgs)}
-      keep(CACHE,data);draft=null;
+      keep(CACHE,data);draft=null;more='';
     }catch(e){note='保存できませんでした: '+e.message}
     saving=false;redraw();
   }
@@ -564,7 +563,6 @@
     const spot=typeof where==='string'?where:'';
     const on=sel===r.id&&selSpot===spot;
     let h=`<button class="ml-cell${on?' on':''}" data-mact="sel" data-id="${esc(r.id)}" data-spot="${spot}" aria-expanded="${on}">${framed(r,pic(r))}${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<span class="ml-name">${esc(itemName(r))}</span>${window.MochiWear&&MochiWear.rep(r)?`<span class="ml-rep">${MochiWear.repN(r)?'リピ×'+MochiWear.repN(r):'リピあり'}</span>`:''}${cellDate(r)}${spot==='rv'?`<span class="ml-exp">${tasteOf(r)}</span>`:''}</button>`;
-    if(on&&draft&&draft.id===r.id)return h+editForm(r);
     if(on){
       const link=/^https?:\/\//.test(r.link)?`<a class="nslink" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">商品ページ</a>`:'';
       const meta=[r.freq,r.qty>1?'×'+r.qty:'',r.places.join('・'),r.price?r.price.toLocaleString('ja-JP')+'円':'',r.shop?'購入元 '+r.shop:'',r.added?(r.bought?'購入 ':'追加 ')+ymdS(r.added):''].filter(Boolean).join(' ・ ');
@@ -574,6 +572,8 @@
       /* 小さい画像の横に、ブランド・名前・評価を並べる */
       h+=`<div class="ml-panel ml-detail">${corner(r)}<div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
       if(more===r.id){
+      if(!draft||draft.id!==r.id)draft=startDraft(r);
+      h+=editForm(r);
       if(!r.ingredients&&ingH(r))h+=`<div class="ml-ing">${ingH(r)}</div>`;
       if(big(r)!==1&&r.status==='持ち物リスト')h+=placeField(r);
       if([3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=`<span class="lbl">外出用ポーチ</span><div class="fcats multi">${Object.keys(POUCHES).map(n=>`<button data-mact="pk" data-id="${esc(r.id)}" data-v="${n}" aria-pressed="${inPouch(r,n)}">${inPouch(r,n)?'✓ ':''}ポーチ${MARK[n]}</button>`).join('')}</div>`;
@@ -581,7 +581,6 @@
         h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
         <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>`;
       }
-      h+=`<button class="btn small" data-mact="edit" data-id="${esc(r.id)}">画像・内容を編集</button>`;
       h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div>`;
       }
       if(!plainFood(r))h+=photosH(r);
@@ -980,13 +979,12 @@
       if(g&&g[1].length===1){const t=picking2.id;picking2=null;paint();sortTo(t,g[1][0][1])}else{picking2.g=v;paint()}}return}
     if(a==='pickclose'){picking2=null;paint();return}
     if(a==='pickset'){const t=picking2&&picking2.id;picking2=null;paint();if(t)sortTo(t,v);return}
-    if(a==='sel'){const spot=el.dataset.spot||'';sel=sel===id&&selSpot===spot?null:id;selSpot=spot;draft=null;note='';paint();
+    if(a==='sel'){const spot=el.dataset.spot||'';sel=sel===id&&selSpot===spot?null:id;selSpot=spot;draft=null;more='';note='';paint();
       if(sel&&r&&r.thumb&&!r.cover&&!fresh(imgs[id])&&!inflight.has(id)){queue.add(id);pump()}}
     else if(a==='zoom')zoom(v);
     else if(a==='phototidy'){tidy=tidy===id?'':id;redraw()}
     else if(a==='photodel'&&r)photoDel(r,v);
-    else if(a==='edit'&&r){draft=startDraft(r);note='';paint()}
-    else if(a==='cancel'){draft=null;note='';paint()}
+    else if(a==='cancel'){draft=null;more='';note='';paint()}
     else if(a==='ysearch'&&draft&&!draft.searching)ysearch();
     else if(a==='ypick'&&draft){draft.imageUrl=v;draft.photo='';draft.removeImage=false;paint()}
     else if(a==='noimg'&&draft){draft.removeImage=true;draft.photo='';draft.imageUrl='';paint()}
@@ -1015,7 +1013,7 @@
     else if(a==='fopen'){fopen=!fopen;paint()}
     else if(a==='reponly'){repOnly=!repOnly;sel=null;draft=null;paint()}
     else if(a==='fclear'){repOnly=false;order='';part='';freq='';loc='';if(window.MochiWear)MochiWear.clear();sel=null;draft=null;redraw()}
-    else if(a==='more'&&r){more=more===r.id?'':r.id;draft=null;paint()}
+    else if(a==='more'&&r){more=more===r.id?'':r.id;draft=null;note='';paint()}
     else if(a==='mseg'){mpv=v==='place';pouch='';picking=false;putting=false;freq='';part='';sel=null;draft=null;redraw()}
     else if(a==='fill'){pouch=v;picking=true;sel=null;paint()}
     else if(a==='shop'){pv=v==='place';if(pv){loc=''}shop=v==='1';putting=false;sel=null;draft=null;redraw()}
@@ -1231,6 +1229,7 @@ section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px
 .ml-corner{position:absolute;top:6px;right:6px;display:flex;gap:4px;z-index:1}
 .ml-corner button{width:32px;height:32px;display:grid;place-items:center;padding:0;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);color:var(--ink-2)}
 .ml-corner svg{width:16px;height:16px}
+.ml-edit{display:flex;flex-direction:column;gap:6px}
 .ml-corner button[aria-expanded="true"]{background:var(--ink-2);border-color:var(--ink-2);color:var(--surface)}
 .ml-detail .ml-info{padding-right:108px}
 .ml-detail .ml-full{font-size:.78rem;line-height:1.4}
