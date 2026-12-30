@@ -20,7 +20,7 @@
   /* ---- Bookmarklist の料理 ---- */
   const BK='mochimono-book';
   let book=(()=>{try{return JSON.parse(localStorage.getItem(BK))||[]}catch(e){return[]}})(), bookAt=0, bookErr='', loading=false;
-  const stars={'★':1,'★★★':2,'★★★★':3,'★★★★★':3};
+  const stars={'★':1,'★★':2,'★★★':3,'★★★★':4,'★★★★★':5};
   const shortName=s=>String(s).split(/\s*[|｜]\s*/)[0].replace(/【毎日おにぎり365日】/g,'').replace(/(の)?(レシピ動画|レシピ)?[・･]?作り方.*$/,'').replace(/のレシピ(動画)?$/,'').replace(/^.{0,14}?1人分[0-9.]+\s*(g|kcal)[♪！!]*\s*/,'').replace(/^《動画》/,'').replace(/^[〈<《☆★♪\s]+|[〉>》\s]+$/g,'').replace(/[\p{Extended_Pictographic}\uFE0F]/gu,'').replace(/[！!♪☆★～~]+$/,'').trim()||s;
   const tag=t=>String(t).replace(/[（(].*?[）)]/g,'').trim();
   const siteName=u=>{const h=((String(u).match(/^https?:\/\/([^/]+)/)||[])[1]||'').replace(/^(www|m)\./,'');
