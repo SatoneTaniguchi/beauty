@@ -558,6 +558,7 @@
     const box=r.status!=='捨てた'&&!plain?`<button data-mact="status" data-id="${esc(r.id)}" data-v="捨てた" aria-label="過去フォルダへ移す" title="過去フォルダへ">${BOXI}</button>`:'';
     return `<div class="ml-corner">${edit}${box}<button data-mact="${plain?'toss':'discard'}" data-id="${esc(r.id)}" aria-label="捨てる" title="捨てる">${BINI}</button></div>`;
   }
+  const freqH=r=>`<div class="fcats multi cattabs" role="group" aria-label="使用頻度">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>`;
   function itemH(r,where){
     /* 上の「最近着た服」と下の一覧の両方に出る服は、タップした方だけ開く */
     const spot=typeof where==='string'?where:'';
@@ -571,6 +572,8 @@
         `<textarea class="ml-q ml-memo" data-mmemo="${esc(r.id)}" rows="2" placeholder="美味しかったブランドなどメモ" aria-label="ブランドのメモ">${esc(r.memo||'')}</textarea>`;
       /* 小さい画像の横に、ブランド・名前・評価を並べる */
       h+=`<div class="ml-panel ml-detail">${corner(r)}<div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
+      /* 1軍などは、編集を開かなくてもすぐ押せるようにする */
+      if(r.status==='持ち物リスト'&&big(r)!==1)h+=freqH(r);
       if(more===r.id){
       if(!draft||draft.id!==r.id)draft=startDraft(r);
       h+=editForm(r);
@@ -578,8 +581,8 @@
       if(big(r)!==1&&r.status==='持ち物リスト')h+=placeField(r);
       if([3,4,5].includes(big(r))&&r.status==='持ち物リスト')h+=`<span class="lbl">外出用ポーチ</span><div class="fcats multi">${Object.keys(POUCHES).map(n=>`<button data-mact="pk" data-id="${esc(r.id)}" data-v="${n}" aria-pressed="${inPouch(r,n)}">${inPouch(r,n)?'✓ ':''}ポーチ${MARK[n]}</button>`).join('')}</div>`;
       if(r.status==='持ち物リスト'){
-        h+=`<span class="lbl">使用頻度</span><div class="fcats multi">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>
-        <span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>`;
+        if(big(r)===1)h+=freqH(r);
+        h+=`<span class="lbl">個数</span><div class="stepper"><button data-mact="qty" data-id="${esc(r.id)}" data-v="-1" aria-label="1つ減らす">−</button><span class="num">${r.qty==null?1:r.qty}</span><button data-mact="qty" data-id="${esc(r.id)}" data-v="1" aria-label="1つ増やす">+</button></div>`;
       }
       h+=`<div class="ml-links"><a class="nslink" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Notionで開く</a>${link}</div>`;
       }
@@ -691,6 +694,11 @@
     }
     /* メイクとスキン・ヘアは、大きな括りの見出しの下に細かい種類を並べる */
     rows=rows.filter(r=>!away.includes(r));
+    /* メイクは一番上に1軍。下の種類ごとの一覧にも、そのまま出す */
+    if(k==='makeup'&&!past&&!freq){
+      const top=byCat(rows.filter(r=>r.freq==='1軍'));
+      if(top.length)h+=group('first','1軍',top,()=>`<div class="ml-grid">${top.map(r=>itemH(r,'first')).join('')}</div>`);
+    }
     if(k==='makeup'||k==='skin')return h+grouped(k,rows).map(([g,l])=>group(k+g,g,l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))).join('')+tail;
     if(CATS[k])return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>grid(l))).join('')+tail;
     const m=new Map();rows.forEach(r=>{const b=big(r);if(!m.has(b))m.set(b,[]);m.get(b).push(r)});
