@@ -25,7 +25,7 @@
   const tag=t=>String(t).replace(/[（(].*?[）)]/g,'').trim();
   const siteName=u=>{const h=((String(u).match(/^https?:\/\/([^/]+)/)||[])[1]||'').replace(/^(www|m)\./,'');
     return /instagram/.test(h)?'Instagram':/youtu/.test(h)?'YouTube':/tiktok/.test(h)?'TikTok':/delishkitchen/.test(h)?'DELISH KITCHEN':/cookpad/.test(h)?'クックパッド':/kurashiru/.test(h)?'クラシル':/irisohyama/.test(h)?'アイリスオーヤマ':h};
-  function toBook(x){return {tools:x.tools||[],tip:(x.tags||[]).includes('豆知識'),rel:x.rel||[],relNote:x.relNote||'',check:x.check||'',note:x.note||'',n:x.n||null,other:x.other||'',serves:x.servings||0,made:x.made||[],how:x.how||[],id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:[...new Set(x.ings.map(tag))],url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),src:x.source||siteName(x.url)||((x.tags||[]).includes('豆知識')?'':'ブックマーク'),steps:'',week:!!x.week}}
+  function toBook(x){return {tools:x.tools||[],tip:(x.tags||[]).includes('豆知識'),rel:x.rel||[],relNote:x.relNote||'',check:x.check||'',note:x.note||'',n:x.n||null,other:x.other||'',serves:x.servings||0,made:x.made||[],how:x.how||[],id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:[...new Set(x.ings.map(tag))],url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),at:String(x.at),src:x.source||siteName(x.url)||((x.tags||[]).includes('豆知識')?'':'ブックマーク'),steps:'',week:!!x.week}}
   const keepB=()=>{try{localStorage.setItem(BK,JSON.stringify(book))}catch(e){}};
   async function loadBook(){
     if(loading||!token()||Date.now()-bookAt<10*60e3)return;
@@ -261,7 +261,7 @@
       sets=got.concat(sets.filter(x=>x.unsaved&&!got.some(g=>g.id===x.id))).sort((a,b)=>b.id-a.id);keep();redraw();
     }catch(e){setsAt=0}
   }
-  const dishes=()=>sets.flatMap(x=>x.days.flatMap((d,i)=>d.dishes.map((q,j)=>q.rid?null:{id:`st:${x.id}:${i}:${j}`,book:true,set:true,page:x.page||'',name:q.name,ings:q.ings||[],steps0:q.steps||[],url:'',memo:'',want:false,stars:0,tags:[x.name],added:new Date(+x.id).toISOString().slice(0,10),src:'まとめ',steps:''}).filter(Boolean)));
+  const dishes=()=>sets.flatMap(x=>x.days.flatMap((d,i)=>d.dishes.map((q,j)=>q.rid?null:{id:`st:${x.id}:${i}:${j}`,book:true,set:true,page:x.page||'',name:q.name,ings:q.ings||[],steps0:q.steps||[],url:'',memo:'',want:false,stars:0,tags:[x.name],added:new Date(+x.id).toISOString().slice(0,10),at:new Date(+x.id).toISOString(),src:'まとめ',steps:''}).filter(Boolean)));
   const dishId=(x,i,j)=>x.days[i].dishes[j].rid||`st:${x.id}:${i}:${j}`;
   /* まとめを start の日からの献立に入れ、足りない材料を買い物リストへ */
   function useSet(x,start){
