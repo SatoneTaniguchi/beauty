@@ -524,10 +524,24 @@ const TOOLS = {
     const r = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: RECIPES }, properties: await properties(env, RECIPES, { '名前': String(name || '読み取り待ち').slice(0, 100), '確認': '要確認' }), children: kids });
     return { id: r.id };
   },
+  /* 料理の豆知識。Bookmarklist に サブタグ=料理・詳細タグ=豆知識 で保存し、写真は本文に置く */
+  async 'tip-save'(env, { name, text, url, source: from, images }) {
+    name = String(name || '').trim().slice(0, 100);
+    if (!name) throw fail(400, 'タイトルを入れてください');
+    const imgs = [].concat(images || []).slice(0, 6);
+    if (imgs.some(u => !/^data:image\/jpeg;base64,/.test(u)) || imgs.join('').length > 8000000) throw fail(400, '画像の形式か大きさが違います');
+    const kids = [];
+    for (const u of imgs) kids.push({ object: 'block', type: 'image', image: { type: 'file_upload', file_upload: { id: await upload(env, u.slice(u.indexOf(',') + 1)) } } });
+    const props = { '名前': { title: chunks(name) }, 'サブタグ': { multi_select: [{ name: '料理' }] }, '詳細タグ': { multi_select: [{ name: '豆知識' }] },
+      'MEMO': { rich_text: chunks(String(text || '').slice(0, 6000)) }, '出典': { rich_text: chunks(String(from || '').slice(0, 200)) }, '確認': { select: { name: '確認済' } } };
+    if (/^https?:\/\//.test(url || '')) props.URL = { url: String(url).slice(0, 2000) };
+    const r = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: BOOK }, properties: props, children: kids });
+    return { id: r.id };
+  },
   /* 1件の中身。読み取った結果はサーバー(KV)に1日置いて、次からすぐ返す */
   async 'book-detail'(env, { page_id }) {
     if (!/^[0-9a-f-]{32,36}$/.test(page_id || '')) throw fail(400, 'ID が不正です');
-    const key = 'book:d3:' + page_id.replace(/-/g, '');
+    const key = 'book:d4:' + page_id.replace(/-/g, '');
     const hit = env.IMG && await env.IMG.get(key, 'json');
     if (hit) {
       /* Notion の写真の URL は1時間で切れるので、写真だけ取り直す */
@@ -554,6 +568,7 @@ const TOOLS = {
     };
     await walk(page_id, 0, '');
     Object.assign(out, readRecipe(lines));
+    out.text = lines.map(l => l.t).filter(Boolean).join('\n').slice(0, 6000); // 豆知識は本文をそのまま出す
     const link = page.properties.URL && page.properties.URL.url;
     if (link && !/instagram|youtu|tiktok/.test(link) && (!out.ings.length || !out.image)) {
       const w = await webRecipe(link);
