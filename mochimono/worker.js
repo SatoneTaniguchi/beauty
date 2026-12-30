@@ -483,6 +483,18 @@ const TOOLS = {
   },
   /* アプリで登録したレシピの、AI が確認した結果(確認・人分・栄養) */
   /* 今の献立と買い物リストは、毎回変わるのでサーバー(KV)に置く。Notion には行を作らない */
+  /* アプリで削除したレシピの控え(Notion は消さない)。端末ごとの変更を、新しい方を残して合わせる */
+  async 'recipe-hidden'(env, { changes }) {
+    if (!env.IMG) return { unset: true };
+    const all = (await env.IMG.get('recipe:hidden', 'json')) || {};
+    let dirty = false;
+    for (const [k, v] of Object.entries(changes || {}).slice(0, 2000)) {
+      if (k.length > 80 || !v || !Number.isFinite(v.t) || (all[k] && all[k].t >= v.t)) continue;
+      all[k] = { on: !!v.on, t: v.t }; dirty = true;
+    }
+    if (dirty) await env.IMG.put('recipe:hidden', JSON.stringify(all));
+    return { hidden: all };
+  },
   async 'plan-get'(env) {
     if (!env.IMG) throw fail(500, 'サーバーの保存場所(KV)がありません');
     return { data: await env.IMG.get('recipe:plan', 'json') };

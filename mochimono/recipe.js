@@ -47,6 +47,24 @@
     try{const j=await api('recipe-mine',{});mine={};for(const x of j.results)if(x.aid)mine[x.aid]=x;try{localStorage.setItem(MK,JSON.stringify(mine))}catch(e){}redraw()}catch(e){}
   }
   const meta=r=>r.book?r:mine[r.id]||{};
+
+  /* ---- 削除したレシピ(Bookmarklist やまとめの料理)。Notion は消さず、アプリに出さないだけ ---- */
+  const DK='mochimono-hidden';
+  let hid=(()=>{try{return JSON.parse(localStorage.getItem(DK))||{}}catch(e){return{}}})(),hidAt=0; // id → {on, t}
+  const isHidden=id=>!!(hid[id]&&hid[id].on);
+  const shown=()=>book.filter(r=>!isHidden(r.id));
+  const keepD=()=>{try{localStorage.setItem(DK,JSON.stringify(hid))}catch(e){}};
+  const sendH=()=>api('recipe-hidden',{changes:hid}).then(j=>{if(!j.hidden)return;const before=JSON.stringify(hid);for(const [k,v] of Object.entries(j.hidden))if(!hid[k]||v.t>hid[k].t)hid[k]=v;keepD();if(JSON.stringify(hid)!==before)redraw()}).catch(()=>{}); // ワーカーが古い間は、この端末だけに残る
+  function loadHidden(){if(!token()||Date.now()-hidAt<5*60e3)return;hidAt=Date.now();sendH()}
+  function setHidden(ids,on){for(const id of ids)hid[id]={on,t:Date.now()};keepD();sendH();rerender()}
+  const delH=r=>r.book?`<button type="button" class="btn crit wide" data-rhide="${esc(r.id)}">このレシピを削除</button>`:'';
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('[data-rhide],[data-runhide]');if(!b)return;
+    if(b.dataset.runhide!==undefined){setHidden(Object.keys(hid).filter(isHidden),false);return}
+    const id=b.dataset.rhide,r=window.allRecipes().find(x=>x.id===id);if(!r)return;
+    window.mochiCloseSheets();setHidden([id],true);
+    window.mochiToast(`「${r.name}」を削除しました。`,()=>{setHidden([id],false);window.mochiToast('元に戻しました。')});
+  });
   /* 調理器具。Notion の「調理器具」が入っていればそれ、空欄なら作り方の文章から拾う */
   const TOOLS=[['圧力鍋',/圧力鍋|圧力なべ|加圧/],['電子レンジ',/レンジ(?!フード)|[5-7]00\s*[wWＷ]/],['ワンパン',/ワンパン/],['フライパン',/フライパン|卵焼き器/],['鍋',/土鍋|小鍋|深鍋|鍋(に|で|へ)/],['炊飯器',/炊飯器|炊飯ジャー/],['オーブン',/オーブン(?!トースター|シート|ペーパー)/],['トースター',/トースター/],['ホットプレート',/ホットプレート/]];
   function tools(r){
@@ -432,14 +450,14 @@
   }
   /* 料理の豆知識 */
   let tip=null,tipq='';
-  const tipRows=()=>{const q=tipq.trim().toLowerCase();return book.filter(r=>r.tip&&(!q||[r.name,r.memo,r.src].join(' ').toLowerCase().includes(q))).sort((a,b)=>String(b.added).localeCompare(a.added))};
+  const tipRows=()=>{const q=tipq.trim().toLowerCase();return shown().filter(r=>r.tip&&(!q||[r.name,r.memo,r.src].join(' ').toLowerCase().includes(q))).sort((a,b)=>String(b.added).localeCompare(a.added))};
   const tipList=()=>{const l=tipRows();return l.length?l.map(r=>`<button class="rcard2" data-act="rdOpen" data-id="${esc(r.id)}">${thumb(r)}<span class="rc-top"><span class="rc-name">${esc(r.name)}</span></span><span class="rc-foot">${r.src?`<span>${esc(r.src)}</span>`:''}</span></button>`).join(''):`<p class="muted">${tipq?'見つかりませんでした。':'まだありません。'}</p>`};
   function tipsView(){
     const f=(k,l,h)=>`<div class="field"><span class="lbl">${l}</span><input type="text" data-tip="${k}" value="${esc(tip[k])}" placeholder="${h}" autocomplete="off" aria-label="${l}"></div>`;
     if(tip)return `<div class="card"><h2>お役立ちを保存</h2>${f('name','タイトル','例: 本のタイトル / 玉ねぎの保存方法')}<div class="field"><span class="lbl">内容</span><textarea data-tip="text" rows="6" aria-label="内容">${esc(tip.text)}</textarea></div>${f('url','URL','')}${f('source','出典','例: Instagram 〇〇 / 本のタイトル 著者')}
       <label class="btn wide">写真を選ぶ${tip.files.length?`(${tip.files.length}枚)`:''}<input type="file" accept="image/*" multiple data-tip="files" hidden></label>
       <p class="msg bad" id="tip-msg"></p><button class="btn primary wide" data-rc="tipsave">保存</button><button class="btn wide" data-rc="tipcancel">やめる</button></div>`;
-    return `<div class="head2"><h2>お役立ち <span class="num">${book.filter(r=>r.tip).length}</span> 件</h2><button class="btn primary small" data-rc="tipnew">+ 追加</button></div><div class="ask"><input type="text" data-tip="q" value="${esc(tipq)}" placeholder="探す" aria-label="お役立ちを探す" autocomplete="off"></div><div class="rlist2" id="tip-list">${tipList()}</div>`;
+    return `<div class="head2"><h2>お役立ち <span class="num">${shown().filter(r=>r.tip).length}</span> 件</h2><button class="btn primary small" data-rc="tipnew">+ 追加</button></div><div class="ask"><input type="text" data-tip="q" value="${esc(tipq)}" placeholder="探す" aria-label="お役立ちを探す" autocomplete="off"></div><div class="rlist2" id="tip-list">${tipList()}</div>`;
   }
   /* 写真は4枚ずつ送る */
   async function addPics(id,files,from,step){
@@ -475,12 +493,12 @@
   document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.tip;if(!k)return;
     if(k==='q'){tipq=e.target.value;const l=document.getElementById('tip-list');if(l)l.innerHTML=tipList()}else if(tip&&k!=='files')tip[k]=e.target.value});
   document.addEventListener('change',e=>{if(tip&&e.target.dataset&&e.target.dataset.tip==='files'){tip.files=[...e.target.files];rerender()}});
-  const tabs=()=>{loadMine();loadBook();loadPlan();loadSets();loadHolds();
+  const tabs=()=>{loadHidden();loadMine();loadBook();loadPlan();loadSets();loadHolds();
     return `<div class="fcats rc-tabs">${[['list','レシピ'],['set','まとめ'],['tips','お役立ち'],['plan','献立'],['buy','買い物リスト'],...(holds.length?[['hold','保留 '+holds.length]]:[])].map(([k,l])=>`<button data-rc="tab" data-v="${k}" aria-pressed="${sub===k}">${l}${k==='buy'&&data.buy.some(b=>!b.done)?' '+data.buy.filter(b=>!b.done).length:''}</button>`).join('')}</div>${sub==='list'?todayH():''}${sub==='list'&&bookErr?`<p class="msg bad">${esc(bookErr)}</p>`:''}${sub==='list'&&loading&&!book.length?'<p class="muted">Bookmarklist を読み込んでいます…</p>':''}`};
   function view(){
     if(sub==='list')return '';
     let h=tabs();
-    if(sub==='plan'){const w=book.filter(r=>r.week);if(w.length)h+=`<div class="rc-day"><b>今週のメニュー(Notionでチェックした料理)</b>${w.map(r=>`<button class="rc-dish" data-act="rdOpen" data-id="${esc(r.id)}"><span>${esc(r.name)}</span><span>›</span></button>`).join('')}</div>`}
+    if(sub==='plan'){const w=shown().filter(r=>r.week);if(w.length)h+=`<div class="rc-day"><b>今週のメニュー(Notionでチェックした料理)</b>${w.map(r=>`<button class="rc-dish" data-act="rdOpen" data-id="${esc(r.id)}"><span>${esc(r.name)}</span><span>›</span></button>`).join('')}</div>`}
     if(sub==='hold'){h+=holdView()}
     else if(sub==='set'){h+=setView()}
     else if(sub==='tips'){h+=tipsView()}
@@ -519,7 +537,7 @@
         <h2 id="rd-title">${esc(r.name)}</h2><p class="muted">${r.src?'出典: '+esc(r.src)+' ・ ':''}${r.added?'登録日: '+esc(r.added.replace(/-/g,'/')):''}</p>
         ${[r.memo,v&&v.text].filter(Boolean).map(t=>`<p class="rd-steps" style="white-space:pre-wrap">${esc(t)}</p>`).join('')}${!v&&!err?'<p class="muted">読み込んでいます…</p>':''}${err?`<p class="msg bad">${esc(err)}</p>`:''}
         ${relH(r)}${igH(r.url)}${/^https?:\/\//.test(r.url)?`<a class="btn wide rc-open" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">元のページを開く</a>`:''}
-        ${r.page?`<p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>`:''}<label class="btn wide">写真を足す<input type="file" accept="image/*" multiple data-tipadd="${esc(r.id)}" hidden></label><p class="muted" id="tip-add-msg"></p><button class="btn wide" data-act="sheetClose">閉じる</button>`;tipPics(r);return}
+        ${r.page?`<p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>`:''}<label class="btn wide">写真を足す<input type="file" accept="image/*" multiple data-tipadd="${esc(r.id)}" hidden></label><p class="muted" id="tip-add-msg"></p>${delH(r)}<button class="btn wide" data-act="sheetClose">閉じる</button>`;tipPics(r);return}
       el.innerHTML=`${v&&v.image?`<button type="button" class="rc-bigbtn" data-mact="zoom" data-v="${esc(v.image)}" aria-label="画像を拡大"><img class="rc-big" src="${esc(v.image)}" alt="" referrerpolicy="no-referrer"><span>タップで拡大</span></button>`:''}
         <h2 id="rd-title">${esc(r.name)}</h2>
         ${chips.length?`<div class="fcats multi rc-chips">${chips.map(c=>`<span>${esc(c)}</span>`).join('')}</div>`:''}
@@ -534,7 +552,7 @@
         ${igH(r.url)}
         ${/^https?:\/\//.test(r.url)?`<a class="btn ${igH(r.url)?'':'primary '}wide rc-open" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">レシピサイトを開く</a>`:''}
         ${r.page?`<p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>`:''}
-        ${actions(r)}<button class="btn wide" data-act="sheetClose">閉じる</button>`;
+        ${actions(r)}${delH(r)}<button class="btn wide" data-act="sheetClose">閉じる</button>`;
     };
     if(!el)return;
     el.dataset.rc=r.id;const c=cache[r.id];paint(c&&c.v);
@@ -597,5 +615,5 @@ a.rc-open{display:block;text-align:center;text-decoration:none;box-sizing:border
 .rc-row{display:flex;gap:8px;align-items:center}.rc-row select{font-size:16px;max-width:48%}.rc-link{flex:1;text-align:left;border:0;background:none;padding:4px 0;font:inherit;color:inherit;min-width:0}
 .rc-buy{display:flex;gap:10px;align-items:center;min-height:42px;border-bottom:1px solid #E3EEF5}.rc-buy input{width:22px;height:22px}.rc-buy.done span{text-decoration:line-through;opacity:.5}`;
   document.head.appendChild(css);
-  window.MochiRecipe={tools,toolNames:TOOLS.map(x=>x[0]),checkCount,checkView,keepFood,badge,loadMine,book:()=>book.concat(dishes()),tabs,view,thumb,servings,scale,actions,detail,extra};
+  window.MochiRecipe={tools,toolNames:TOOLS.map(x=>x[0]),checkCount,checkView,keepFood,badge,loadMine,book:()=>shown().concat(dishes().filter(r=>!isHidden(r.id))),hiddenH:()=>{const n=Object.keys(hid).filter(isHidden).length;return n?`<button type="button" class="btn small" data-runhide>削除したレシピ(${n}件)を元に戻す</button>`:''},tabs,view,thumb,servings,scale,actions,detail,extra};
 })();
