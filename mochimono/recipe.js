@@ -220,10 +220,25 @@
     x.days.forEach((d,i)=>d.dishes.forEach((q,j)=>data.plan.push({d:day(off+i),id:dishId(x,i,j),name:q.name,sid:x.id})));
     return toBuy(total(x).map(([n,q])=>`${n} ${q}`.trim()));
   }
+  /* まとめの料理を1品ずつ別のレシピにする(まとめを消しても残る)。名前と材料が同じレシピがあれば、それを使う */
+  function splitSet(x){
+    let n=0;
+    const sig=(name,ings)=>name+'|'+[...ings].sort().join('|');
+    x.days.forEach((d,i)=>d.dishes.forEach((q,j)=>{
+      if(q.rid)return;
+      const ings=q.ings||[],same=window.allRecipes().find(r=>!r.book&&sig(r.name,window.recipeIngs(r))===sig(q.name,ings));
+      if(same)q.rid=same.id;
+      else{q.rid='r'+Date.now().toString(36)+i+'_'+j;n++;
+        window.rSave({id:q.rid,name:q.name,ings:ings.slice(),steps:(q.steps||[]).map((t,k)=>`${k+1}. ${t}`).join('\n'),src:x.name.slice(0,60),url:'',memo:'',stars:0,added:day()})}
+      data.plan.forEach(p=>{if(p.id===`st:${x.id}:${i}:${j}`)p.id=q.rid});
+    }));
+    return n;
+  }
   function addSet(name,days,planned){
     const x={id:String(Date.now()),name:name||`${dayName(day())}からのまとめ`,days,unsaved:true};
     sets.unshift(x);keep();open=x.id;
-    if(!planned){const n=useSet(x,day());say(`今日からの献立に入れました。買い物リストに${n}品`)}
+    const made=splitSet(x);
+    if(!planned){const n=useSet(x,day());say(`${made}品をレシピに追加。今日からの献立と買い物リスト(${n}品)にも入れました`)}
     rerender();
     chain=chain.then(async()=>{
       try{
@@ -255,6 +270,7 @@
     return `<button class="btn small" data-rc="openset" data-id="">← 一覧へ</button><h2>${esc(x.name)}</h2>
       ${x.unsaved?'<button class="btn small" data-rc="resave">もう一度保存</button>':''}
       <p class="muted">料理を押すと、材料と作り方が開きます。</p>
+      ${x.days.some(d=>d.dishes.some(q=>!q.rid))?'<button class="btn wide" data-rc="split">1品ずつ別のレシピに分ける</button>':''}
       ${x.days.map((d,i)=>`<div class="rc-day"><b>${esc(d.label)}</b>${d.dishes.map((q,j)=>`<button class="rc-dish" data-act="rdOpen" data-id="${esc(dishId(x,i,j))}"><span>${esc(q.name)}</span><span>›</span></button>`).join('')}</div>`).join('')}
       <div class="field"><span class="lbl">全部の材料(✓は家にある物)</span>${total(x).map(([n,a])=>`<div class="rc-line"><span><i>${atHome(n)?'✓':''}</i>${esc(n)}</span><span>${esc(a)}</span></div>`).join('')}</div>
       <div class="rc-act"><label>始める日<input type="date" id="rc-start" value="${day()}"></label><button class="btn primary" data-rc="setplan">この日からの献立に入れ直す</button><button class="btn" data-rc="delset">このまとめを消す</button></div>`;
@@ -289,6 +305,9 @@
     else if(a==='fromtext'){const t=document.getElementById('rc-text').value.trim();if(t)makeSet({text:t})}
     else if(!x)return;
     else if(a==='setplan'){const d=document.getElementById('rc-start').value||day(),n=useSet(x,d);say(`${dayName(d)}からの献立に入れました。買い物リストに${n}品`);rerender()}
+    else if(a==='split'){const n=splitSet(x);savePlan();rerender();say(`${n}品をレシピに追加しました`);
+      const props={'メモ':JSON.stringify({name:x.name,days:x.days})};keep();
+      if(x.page)chain=chain.then(()=>api('notion-update-page',{page_id:x.page,properties:props})).catch(()=>say('まとめを Notion に保存できませんでした'))}
     else if(a==='resave'){sets.splice(sets.indexOf(x),1);addSet(x.name,x.days)}
     else if(a==='delset'){if(!confirm(`「${x.name}」を消しますか?`))return;
       try{if(x.page)await api('notion-delete-pages',{page_ids:[x.page]});sets.splice(sets.indexOf(x),1);keep();open='';data.plan=data.plan.filter(p=>p.sid!==x.id);savePlan();window.MochiRows(api,true);rerender()}catch(e){say('消せませんでした')}}
@@ -370,7 +389,7 @@
   document.addEventListener('click',async e=>{
     const el=e.target.closest&&e.target.closest('[data-rc]');if(!el||!el.matches('button'))return;
     const a=el.dataset.rc,v=el.dataset.v,id=el.dataset.id,r=id&&window.allRecipes().find(x=>x.id===id);
-    if(['openset','keepplan','fromtext','setplan','resave','delset'].includes(a))setAct(a,el);
+    if(['openset','keepplan','fromtext','setplan','resave','split','delset'].includes(a))setAct(a,el);
     else if(a==='tab'){sub=v;rerender()}
     else if(a==='serv'){const k=times[id]||1,n=base[id]||0;times[id]=Math.max(n?1/n:.5,Math.min(n?20/n:6,k+Number(v)*(n?1/n:.5)));window.renderRd()}
     else if(a==='plan'&&r){const d=document.getElementById('rc-date').value||day();data.plan.push({d,id,name:r.name});savePlan();say(`${dayName(d)}の献立に入れました`);rerender()}
