@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon6-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612301611';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon6-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612301616';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612301611"></script><script src="images.js?v=202612301611"></script><script src="cosme.js?v=202612301611"></script><script src="foodicons.js?v=202612301611"></script>
-<script src="wear.js?v=202612301611"></script><script src="buy.js?v=202612301611"></script><script src="shelf.js?v=202612301611"></script><script src="recipe.js?v=202612301611"></script><script src="list.js?v=202612301611"></script><script src="notify.js?v=202612301611"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612301616"></script><script src="images.js?v=202612301616"></script><script src="cosme.js?v=202612301616"></script><script src="foodicons.js?v=202612301616"></script>
+<script src="wear.js?v=202612301616"></script><script src="buy.js?v=202612301616"></script><script src="shelf.js?v=202612301616"></script><script src="recipe.js?v=202612301616"></script><script src="list.js?v=202612301616"></script><script src="notify.js?v=202612301616"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -628,7 +628,7 @@ span.ml-pic.glyph .li{width:28px;height:28px;vertical-align:middle;stroke-width:
     <div class="field"><label for="re-ings">材料(1行に1つ)</label><textarea class="rpre" id="re-ings" style="min-height:120px" placeholder="豚こま 200g&#10;玉ねぎ 1個&#10;醤油 大さじ2"></textarea></div>
     <div class="field"><label for="re-steps">作り方</label><textarea class="rpre" id="re-steps" style="min-height:120px"></textarea></div>
     <div class="two"><div class="field"><label for="re-src">出典</label><input type="text" id="re-src" placeholder="例: Instagram、本の名前" autocomplete="off"></div>
-      <div class="field"><label for="re-url">URL</label><input type="url" id="re-url" autocomplete="off"><button type="button" class="btn small" data-rc="fromurl">URLから読み込む</button></div></div>
+      <div class="field"><label for="re-url">URL</label><input type="url" id="re-url" autocomplete="off"><button type="button" class="btn small" data-rc="fromurl">URLから読み込む</button><label class="btn small">スクショ・写真をAIで読み取る<input type="file" accept="image/*" id="re-shot" hidden></label></div></div>
     <div class="field"><label for="re-memo">メモ</label><input type="text" id="re-memo" placeholder="例: 砂糖は少なめがおいしい" autocomplete="off"></div>
     <p class="msg" id="re-msg" role="status"></p>
     <div class="two"><button class="btn" data-act="sheetClose">閉じる</button><button class="btn primary" data-act="reSave">保存</button></div>
@@ -1986,7 +1986,7 @@ function renderRd(){
     ${raw.length?`<div class="field"><span class="lbl">材料(✓は家にある物)</span>${window.MochiRecipe?MochiRecipe.servings(r.id):''}<ul class="rd-ings">${raw.map(x=>window.MochiRecipe?MochiRecipe.scale(r.id,x):x).map(x=>{const ok=hasIng(ingBase(x),ix);return `<li class="${ok?'':'no'}"><span class="mk">${ok?'✓':''}</span><span>${esc(x)}</span></li>`}).join('')}</ul></div>`:''}
     ${r.steps?`<div class="field"><span class="lbl">作り方</span><p class="rd-steps">${esc(r.steps)}</p></div>`:''}
     ${r.memo?`<div class="field"><span class="lbl">メモ</span><p class="rd-steps">${esc(r.memo)}</p></div>`:''}
-    ${window.MochiRecipe?MochiRecipe.actions(r):''}
+    ${window.MochiRecipe?MochiRecipe.extra(r)+MochiRecipe.actions(r):''}
     <div class="two"><button class="btn" data-act="rdEdit">編集</button><button class="btn crit" data-act="rdDel">削除</button></div>
     <button class="btn wide" data-act="sheetClose">閉じる</button>`;
 }
@@ -2698,7 +2698,7 @@ window.addEventListener('scroll',screenSoon,{passive:true});
 window.addEventListener('click',screenSoon,true);
 window.addEventListener('hashchange',()=>{readHash();render()});
 window.mochiRender=render;
-Object.assign(window,{allRecipes,renderRd,hasIng,ingBase,stockIndex,mochiToast:toast});
+Object.assign(window,{allRecipes,recipeIngs,renderRd,hasIng,ingBase,stockIndex,mochiToast:toast});
 render();
 if(saved&&saved.y>0&&!/^#(quick|home|loss|want|sea|recipe)$/.test(location.hash)){
   /* 画像などで高さが決まるのが遅れても、前の位置へ戻す(指で触ったらやめる) */

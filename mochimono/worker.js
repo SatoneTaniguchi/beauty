@@ -165,7 +165,7 @@ async function webRecipe(link) {
     try { image = image ? new URL(image, r.url || link).href.replace(/^http:/, 'https:') : ''; } catch (e) { image = ''; }
     const name = clean(o.name) || meta('og:title');
     if (!name) return null;
-    return { name: name.slice(0, 100), image, ings: [].concat(o.recipeIngredient || []).map(clean).filter(Boolean).slice(0, 60),
+    return { name: name.slice(0, 100), image, text: (meta('og:description') || meta('description')).slice(0, 4000), ings: [].concat(o.recipeIngredient || []).map(clean).filter(Boolean).slice(0, 60),
       steps: stepsOf(o.recipeInstructions).filter(Boolean).slice(0, 40), servings: parseInt(String([].concat(o.recipeYield || '')[0]).match(/\d+/), 10) || 0 };
   } catch (e) { return null; }
 }
@@ -449,6 +449,31 @@ const TOOLS = {
     const w = await webRecipe(url);
     if (!w) throw fail(400, 'このページは読み取れませんでした');
     return w;
+  },
+  /* レシピを AI(Cloudflare の Workers AI。設定 → Bindings に名前 AI で追加)に読み取り・栄養の目安を出してもらう */
+  async 'recipe-ai'(env, { name, ings, steps, servings, text, image }) {
+    if (!env.AI) return { unset: true };
+    if (image && !/^data:image\/(jpeg|png|webp);base64,/.test(image)) throw fail(400, '画像の形式が違います');
+    if (image && image.length > 3000000) throw fail(400, '画像が大きすぎます');
+    const ask = `料理のレシピを分析して、JSON だけを返してください。説明は書かない。
+形: {"name":"料理名","servings":人数(数字),"ings":[{"n":"材料名","q":"分量"}],"steps":["手順"],"nutrition":{"kcal":0,"carb":0,"fat":0,"protein":0,"salt":0,"fiber":0,"iron":0,"zinc":0,"calcium":0,"magnesium":0,"potassium":0,"va":0,"vb1":0,"vb2":0,"vb6":0,"vb12":0,"vc":0,"vd":0,"ve":0,"vk":0,"niacin":0,"pantothenic":0,"biotin":0,"folate":0}}
+nutrition は1人分の目安(日本食品標準成分表をもとに推定)。carb・fat・protein・salt・fiber は g、ミネラル・vc・ve・niacin・pantothenic・vb1・vb2・vb6 は mg、va・vb12・vd・vk・biotin・folate は μg。
+材料と手順は与えられた内容にあるものだけ(手順がなければ空の配列)。料理のレシピでなければ {"name":""} を返す。`;
+    const data = [name && '料理名: ' + name, servings && '人数: ' + servings, ings && ings.length && '材料:\n' + [].concat(ings).join('\n'), steps && steps.length && '手順:\n' + [].concat(steps).join('\n'), text && '本文:\n' + text].filter(Boolean).join('\n').slice(0, 6000);
+    const content = image ? [{ type: 'text', text: data || 'この画像のレシピを読み取ってください。' }, { type: 'image_url', image_url: { url: image } }] : data;
+    let out;
+    try {
+      out = await env.AI.run('@cf/google/gemma-4-26b-a4b-it', { messages: [{ role: 'system', content: ask }, { role: 'user', content }], max_tokens: 2000, temperature: 0.1, chat_template_kwargs: { enable_thinking: false } });
+    } catch (e) { throw fail(502, 'AI を呼べませんでした(1日の無料枠を超えた可能性があります)'); }
+    const raw = out && (out.choices ? out.choices[0].message.content : out.response);
+    let j;
+    try { j = typeof raw === 'object' ? raw : JSON.parse(String(raw).match(/\{[\s\S]*\}/)[0]); } catch (e) { throw fail(502, 'AI の答えを読めませんでした。もう一度試してください'); }
+    const str = v => String(v == null ? '' : v).slice(0, 300);
+    const nutrition = {};
+    for (const [k, v] of Object.entries(j.nutrition || {})) if (Number.isFinite(Number(v)) && Number(v) >= 0) nutrition[k] = Math.round(Number(v) * 100) / 100;
+    return { name: str(j.name), servings: parseInt(j.servings, 10) || 0, nutrition,
+      ings: [].concat(j.ings || []).slice(0, 60).map(x => ({ n: str(x && x.n), q: str(x && x.q) })).filter(x => x.n),
+      steps: [].concat(j.steps || []).slice(0, 40).map(str).filter(Boolean) };
   },
   async 'notion-query-data-sources'(env, { data }) {
     const id = source(data.data_source_url.replace('collection://', ''));

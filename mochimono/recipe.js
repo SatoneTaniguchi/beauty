@@ -118,6 +118,85 @@
     return l.map(x=>scale(r.id,x));
   }
 
+  /* ---- AI の分析(栄養の目安)と最終料理日。Notion に1レシピ1行(アプリID = recipe:n:レシピID) ---- */
+  const info={};let infoAt=0,infoJob=null,aiOff=false;
+  function loadInfo(){
+    if(infoJob&&Date.now()-infoAt<5*60e3)return infoJob;
+    if(!token()||!window.MochiRows)return Promise.resolve();
+    infoAt=Date.now();
+    infoJob=window.MochiRows(api).then(rows=>{for(const row of rows){const k=String(row['アプリID']||'');if(!k.startsWith('recipe:n:'))continue;
+      const id=k.slice(9);if(info[id]&&info[id].dirty)continue;try{info[id]={page:String(row.url).split(/[/-]/).pop(),v:JSON.parse(row['メモ']||'{}')}}catch(e){}}},()=>{infoJob=null});
+    return infoJob;
+  }
+  function saveInfo(r,patch){
+    const c=info[r.id]=info[r.id]||{v:{}};Object.assign(c.v,patch);c.dirty=true;
+    chain=chain.then(async()=>{
+      const props={'名前':('レシピ分析:'+r.name).slice(0,200),'アプリID':'recipe:n:'+r.id,'メモ':JSON.stringify(c.v)};
+      try{
+        if(c.page)await api('notion-update-page',{page_id:c.page,properties:props});
+        else{const j=await api('notion-create-pages',{parent:{data_source_id:DS},pages:[{properties:props}]});c.page=String(j.pages[0].id).replace(/-/g,'')}
+        c.dirty=false;
+      }catch(e){say('分析の結果を Notion に保存できませんでした')}
+    });
+  }
+  const MAIN=[['kcal','カロリー','kcal'],['carb','糖質','g'],['fat','脂質','g'],['protein','たんぱく質','g'],['salt','塩分','g'],['fiber','食物繊維','g']];
+  const MORE=[['ミネラル',[['iron','鉄','mg'],['zinc','亜鉛','mg'],['calcium','カルシウム','mg'],['magnesium','マグネシウム','mg'],['potassium','カリウム','mg']]],
+    ['ビタミン',[['va','ビタミンA','μg'],['vb1','ビタミンB1','mg'],['vb2','ビタミンB2','mg'],['vb6','ビタミンB6','mg'],['vb12','ビタミンB12','μg'],['vc','ビタミンC','mg'],['vd','ビタミンD','μg'],['ve','ビタミンE','mg'],['vk','ビタミンK','μg'],['niacin','ナイアシン','mg'],['pantothenic','パントテン酸','mg'],['biotin','ビオチン','μg'],['folate','葉酸','μg']]]];
+  function nutriH(n){
+    if(!n||n.kcal==null)return '';
+    const val=(k,u)=>n[k]==null?'—':`${n[k]}<small>${u}</small>`;
+    return `<div class="field"><span class="lbl">栄養情報(1人分・AIの目安)</span><div class="rc-nut">${MAIN.map(([k,l,u])=>`<div><span>${l}</span><b>${val(k,u)}</b></div>`).join('')}</div>
+      <details class="rc-more"><summary>その他の栄養素を見る</summary>${MORE.map(([t,l])=>`<p class="muted">${t}</p>${l.map(([k,name,u])=>`<div class="rc-line"><span>${name}</span><span>${val(k,u)}</span></div>`).join('')}`).join('')}</details></div>`;
+  }
+  const cookedH=id=>{const d=info[id]&&info[id].v.cooked;return `<div class="rc-cooked"><span class="muted">最終料理日:${d?dayName(d):'なし'}</span><button class="btn small" data-rc="cooked" data-id="${esc(id)}">今日作った</button></div>`};
+  const tried={};
+  /* r の栄養がまだなら AI に聞いて保存し、el に表示する */
+  async function analyze(r,src,el){
+    const show=h=>{if(el.isConnected&&el.dataset.nut===r.id)el.innerHTML=h};
+    el.dataset.nut=r.id;
+    await loadInfo();
+    const have=info[r.id]&&info[r.id].v.n;
+    if(have){show(nutriH(have));return}
+    if(aiOff){show('<p class="muted">栄養の分析は、ワーカーに AI の追加が必要です。</p>');return}
+    if(!src.ings.length||tried[r.id])return;
+    tried[r.id]=true;show('<p class="muted">AIが栄養を分析しています…</p>');
+    try{
+      const a=await api('recipe-ai',{name:r.name,ings:src.ings,servings:src.servings||undefined});
+      if(a.unset){aiOff=true;tried[r.id]=false;show('<p class="muted">栄養の分析は、ワーカーに AI の追加が必要です。</p>');return}
+      if(a.nutrition.kcal==null)throw new Error('no data');
+      saveInfo(r,{n:a.nutrition});show(nutriH(a.nutrition));
+    }catch(e){tried[r.id]=false;show(/unknown tool/.test(e.message)?'<p class="muted">栄養の分析は、ワーカーの貼り替え後に使えます。</p>':'<p class="muted">栄養を分析できませんでした。開き直すと、もう一度試します。</p>')}
+  }
+  /* 自分で登録したレシピの詳細に足す部分 */
+  function extra(r){
+    setTimeout(()=>{const el=document.querySelector('#rd-body .rc-nutri'),c=document.querySelector('#rd-body .rc-cook');if(!el)return;
+      analyze(r,{ings:window.recipeIngs?window.recipeIngs(r):String(r.ings||'').split('\n').filter(Boolean)},el).then(()=>{if(c&&c.isConnected)c.innerHTML=cookedH(r.id)})},0);
+    return `<div class="rc-nutri"></div><div class="rc-cook">${cookedH(r.id)}</div>`;
+  }
+  /* 「にんじん 1本」を名前と分量に分ける */
+  function split(line){
+    const s=String(line).trim();
+    let m=s.match(/^(.*?)[\s　…:：]+([^\s　…:：]*(?:[0-9０-９]|適量|少々|お好み)[^\s　]*)$/)||s.match(/^(.*?[^\s　0-9０-９])[\s　]*((?:大さじ|小さじ|約)?[0-9０-９].*|適量|少々)$/);
+    return m?[m[1],m[2]]:[s,''];
+  }
+  async function fromShot(file){
+    const msg=document.getElementById('re-msg');msg.textContent='AIが読み取っています…';
+    try{
+      const img=await createImageBitmap(file),k=Math.min(1,1600/Math.max(img.width,img.height));
+      const cv=document.createElement('canvas');cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+      const a=await api('recipe-ai',{image:cv.toDataURL('image/jpeg',.85)});
+      if(a.unset){msg.textContent='ワーカーに AI の追加が必要です。';return}
+      if(!a.name&&!a.ings.length){msg.textContent='レシピを読み取れませんでした。';return}
+      fill(a.name,a.ings.map(x=>`${x.n} ${x.q}`.trim()),a.steps);
+      msg.textContent='読み取りました。確認して保存してください。';
+    }catch(e){msg.textContent=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':'読み取れませんでした: '+e.message}
+  }
+  function fill(name,ings,steps,src){
+    const set=(id,t)=>{const e=document.getElementById(id);if(t&&!e.value.trim())e.value=t};
+    set('re-name',name);set('re-ings',ings.join('\n'));set('re-steps',steps.map((s,i)=>`${i+1}. ${s}`).join('\n'));set('re-src',src);
+  }
+
   /* ---- 画面 ---- */
   let sub='list';
   const tabs=()=>{loadBook();loadPlan();
@@ -145,14 +224,21 @@
     const paint=(v,err)=>{
       if(!el||el.dataset.rc!==r.id)return;
       const ings=v&&v.ings.length?v.ings:r.ings;
-      el.innerHTML=`<h2 id="rd-title">${esc(r.name)}</h2>
-        ${v&&v.image?`<img class="rc-big" src="${esc(v.image)}" alt="" referrerpolicy="no-referrer">`:''}
-        <p class="muted">${r.stars?'★'.repeat(r.stars)+' ':''}${r.want?'作りたい ':''}${/^https?:\/\//.test(r.url)?`<a class="link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">元のページを開く</a> `:''}<a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>
+      const chips=(r.ings||[]).slice(0,3).concat(r.tags||[]);
+      el.innerHTML=`${v&&v.image?`<img class="rc-big" src="${esc(v.image)}" alt="" referrerpolicy="no-referrer">`:''}
+        <h2 id="rd-title">${esc(r.name)}</h2>
+        ${chips.length?`<div class="fcats multi rc-chips">${chips.map(c=>`<span>${esc(c)}</span>`).join('')}</div>`:''}
+        ${r.stars||r.want?`<p class="muted">${r.stars?'★'.repeat(r.stars)+' ':''}${r.want?'作りたい':''}</p>`:''}
+        <div class="rc-nutri"></div>
         ${!v&&!err?'<p class="muted">材料と作り方を読み込んでいます…</p>':''}${err?`<p class="msg bad">${esc(err)}</p>`:''}
-        ${ings.length?`<div class="field"><span class="lbl">材料(✓は家にある物)</span>${servings(r.id)}<ul class="rd-ings">${ings.map(x=>{const ok=atHome(x);return `<li class="${ok?'':'no'}"><span class="mk">${ok?'✓':''}</span><span>${esc(scale(r.id,x))}</span></li>`}).join('')}</ul></div>`:''}
-        ${v&&v.steps.length?`<div class="field"><span class="lbl">作り方</span><ol class="rc-steps">${v.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></div>`:''}
+        ${ings.length?`<div class="field"><span class="lbl">材料${base[r.id]?' '+base[r.id]+'人分':''}(✓は家にある物)</span>${servings(r.id)}<div>${ings.map(x=>{const [n,q]=split(scale(r.id,x));return `<div class="rc-line"><span><i>${atHome(x)?'✓':''}</i>${esc(n)}</span><span>${esc(q)}</span></div>`}).join('')}</div></div>`:''}
+        <div class="field"><span class="lbl">手順</span>${v&&v.steps.length?`<ol class="rc-steps">${v.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'<p class="muted">手順は登録されていません</p>'}</div>
         ${r.memo?`<div class="field"><span class="lbl">メモ</span><p class="rd-steps">${esc(r.memo)}</p></div>`:''}
+        <div class="rc-cook">${cookedH(r.id)}</div>
+        ${/^https?:\/\//.test(r.url)?`<a class="btn primary wide rc-open" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">レシピサイトを開く</a>`:''}
+        <p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>
         ${actions(r)}<button class="btn wide" data-act="sheetClose">閉じる</button>`;
+      if(v||err)analyze(r,{ings,servings:v&&v.servings},el.querySelector('.rc-nutri')).then(()=>{const c=el.querySelector('.rc-cook');if(c&&el.dataset.rc===r.id)c.innerHTML=cookedH(r.id)});
     };
     if(!el)return;
     el.dataset.rc=r.id;const c=cache[r.id];paint(c&&c.v);
@@ -164,9 +250,10 @@
     btn.disabled=true;msg.textContent='読み込んでいます…';
     try{
       const v=await api('recipe-url',{url});
-      const set=(id,t)=>{const e=document.getElementById(id);if(t&&!e.value.trim())e.value=t};
-      set('re-name',v.name);set('re-ings',v.ings.join('\n'));set('re-steps',v.steps.map((s,i)=>`${i+1}. ${s}`).join('\n'));set('re-src',new URL(url).hostname.replace(/^www\./,''));
-      msg.textContent=v.ings.length?'読み込みました。確認して保存してください。':'料理名だけ読めました。材料は本文を貼り付けてください。';
+      let ings=v.ings,steps=v.steps,ai=false;
+      if(!ings.length&&v.text){try{const a=await api('recipe-ai',{name:v.name,text:v.text});if(!a.unset&&a.ings.length){ings=a.ings.map(x=>`${x.n} ${x.q}`.trim());steps=a.steps;if(a.name)v.name=a.name;ai=true}}catch(e){}}
+      fill(v.name,ings,steps,new URL(url).hostname.replace(/^www\./,''));
+      msg.textContent=ings.length?(ai?'AIが読み取りました。':'読み込みました。')+'確認して保存してください。':'料理名だけ読めました。スクショをAIで読み取るか、本文を貼り付けてください。';
     }catch(e){msg.textContent=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':e.message}
     btn.disabled=false;
   }
@@ -182,17 +269,22 @@
     else if(a==='addbuy'){const i=document.getElementById('rc-new'),t=i.value.trim();if(t){data.buy.push({t,done:false});savePlan();i.value='';i.blur();rerender()}}
     else if(a==='clearbuy'){data.buy=data.buy.filter(b=>!b.done);savePlan();rerender()}
     else if(a==='fromurl')fromUrl(el);
+    else if(a==='cooked'&&r){await loadInfo();saveInfo(r,{cooked:day()});const c=document.querySelector('#rd-body .rc-cook');if(c)c.innerHTML=cookedH(id);say('最終料理日を今日にしました')}
   });
-  document.addEventListener('change',e=>{const i=e.target.dataset&&e.target.dataset.rcheck;if(i===undefined)return;const b=data.buy[Number(i)];if(!b)return;b.done=e.target.checked;savePlan();rerender()});
+  document.addEventListener('change',e=>{if(e.target.id==='re-shot'){const f=e.target.files[0];e.target.value='';if(f)fromShot(f);return}const i=e.target.dataset&&e.target.dataset.rcheck;if(i===undefined)return;const b=data.buy[Number(i)];if(!b)return;b.done=e.target.checked;savePlan();rerender()});
   const css=document.createElement('style');
-  css.textContent=`.rc-thumb{display:block;width:100%;aspect-ratio:16/9;border-radius:12px;background:#EAF5FB;overflow:hidden}
+  css.textContent=`.rcard2:has(.rc-thumb){position:relative;padding-left:90px;min-height:92px}.rc-thumb{position:absolute;left:14px;top:14px;width:64px;height:64px;border-radius:12px;background:#EAF5FB;overflow:hidden}
 .rc-thumb img,.rc-big{width:100%;height:100%;object-fit:cover;display:block}.rc-big{max-height:220px;border-radius:12px}
 .rc-serv{display:flex;align-items:center;gap:12px;margin:4px 0}
 .rc-act{display:flex;flex-direction:column;gap:8px}.rc-act label{display:flex;gap:8px;align-items:center}.rc-act input{font-size:16px}
+.rc-nut{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.rc-nut div{background:#F5FAFD;border-radius:10px;padding:6px 2px;text-align:center}.rc-nut span{display:block;font-size:.7rem;opacity:.65}.rc-nut small{font-size:.7rem;font-weight:400}
+.rc-line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #E3EEF5}.rc-line span:first-child{min-width:0}.rc-line span:last-child{text-align:right}.rc-line i{display:inline-block;width:1.2em;font-style:normal;color:#3A9BC8}
+.rc-more summary{padding:8px 0;cursor:pointer}.rc-chips span{padding:4px 12px;border-radius:999px;background:#EAF5FB;font-size:.8rem}.rc-cooked{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
+a.rc-open{display:block;text-align:center;text-decoration:none;box-sizing:border-box}
 .rc-steps{margin:0;padding-left:1.4em;line-height:1.6}
 .rc-day{background:#F5FAFD;border-radius:12px;padding:10px 12px;margin:6px 0;display:flex;flex-direction:column;gap:6px}
 .rc-row{display:flex;gap:8px;align-items:center}.rc-link{flex:1;text-align:left;border:0;background:none;padding:4px 0;font:inherit;color:inherit;min-width:0}
 .rc-buy{display:flex;gap:10px;align-items:center;min-height:42px;border-bottom:1px solid #E3EEF5}.rc-buy input{width:22px;height:22px}.rc-buy.done span{text-decoration:line-through;opacity:.5}`;
   document.head.appendChild(css);
-  window.MochiRecipe={book:()=>book,tabs,view,thumb,servings,scale,actions,detail};
+  window.MochiRecipe={book:()=>book,tabs,view,thumb,servings,scale,actions,detail,extra};
 })();
