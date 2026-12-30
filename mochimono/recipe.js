@@ -429,18 +429,39 @@
   const tipList=()=>{const l=tipRows();return l.length?l.map(r=>`<button class="rcard2" data-act="rdOpen" data-id="${esc(r.id)}">${thumb(r)}<span class="rc-top"><span class="rc-name">${esc(r.name)}</span></span><span class="rc-foot">${r.src?`<span>${esc(r.src)}</span>`:''}</span></button>`).join(''):`<p class="muted">${tipq?'見つかりませんでした。':'まだありません。'}</p>`};
   function tipsView(){
     const f=(k,l,h)=>`<div class="field"><span class="lbl">${l}</span><input type="text" data-tip="${k}" value="${esc(tip[k])}" placeholder="${h}" autocomplete="off" aria-label="${l}"></div>`;
-    if(tip)return `<div class="card"><h2>豆知識を保存</h2>${f('name','タイトル','例: 玉ねぎの保存方法')}<div class="field"><span class="lbl">内容</span><textarea data-tip="text" rows="6" aria-label="内容">${esc(tip.text)}</textarea></div>${f('url','URL','')}${f('source','出典','例: Instagram 〇〇 / 本のタイトル 著者')}
+    if(tip)return `<div class="card"><h2>お役立ちを保存</h2>${f('name','タイトル','例: 本のタイトル / 玉ねぎの保存方法')}<div class="field"><span class="lbl">内容</span><textarea data-tip="text" rows="6" aria-label="内容">${esc(tip.text)}</textarea></div>${f('url','URL','')}${f('source','出典','例: Instagram 〇〇 / 本のタイトル 著者')}
       <label class="btn wide">写真を選ぶ${tip.files.length?`(${tip.files.length}枚)`:''}<input type="file" accept="image/*" multiple data-tip="files" hidden></label>
       <p class="msg bad" id="tip-msg"></p><button class="btn primary wide" data-rc="tipsave">保存</button><button class="btn wide" data-rc="tipcancel">やめる</button></div>`;
-    return `<div class="head2"><h2>豆知識 <span class="num">${book.filter(r=>r.tip).length}</span> 件</h2><button class="btn primary small" data-rc="tipnew">+ 豆知識</button></div><div class="ask"><input type="text" data-tip="q" value="${esc(tipq)}" placeholder="探す" aria-label="豆知識を探す" autocomplete="off"></div><div class="rlist2" id="tip-list">${tipList()}</div>`;
+    return `<div class="head2"><h2>お役立ち <span class="num">${book.filter(r=>r.tip).length}</span> 件</h2><button class="btn primary small" data-rc="tipnew">+ 追加</button></div><div class="ask"><input type="text" data-tip="q" value="${esc(tipq)}" placeholder="探す" aria-label="お役立ちを探す" autocomplete="off"></div><div class="rlist2" id="tip-list">${tipList()}</div>`;
   }
+  /* 写真は4枚ずつ送る */
+  async function addPics(id,files,from,step){
+    for(let i=from;i<files.length;i+=4){const images=[];for(const f of files.slice(i,i+4))images.push(await shrink(f));
+      await api('tip-add',{page_id:id,images});step(i+images.length)}
+  }
+  const pics={};
+  const pagerH=l=>`<div class="rc-pager">${l.map((u,i)=>`<button type="button" data-mact="zoom" data-v="${esc(u)}" aria-label="${i+1}枚目を拡大"><img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>${l.length>1?`<p class="rc-count">1 / ${l.length}　← めくる →</p>`:''}`;
+  async function tipPics(r){
+    const fill=l=>{const box=document.getElementById('tip-pics');if(!box||box.dataset.id!==r.id||!l.length)return;box.innerHTML=pagerH(l);
+      const p=box.querySelector('.rc-pager');p.addEventListener('scroll',()=>{const c=box.querySelector('.rc-count');if(c)c.textContent=`${Math.round(p.scrollLeft/p.clientWidth)+1} / ${l.length}　← めくる →`},{passive:true})};
+    const c=pics[r.id];if(c&&Date.now()-c.t<30*60e3){fill(c.l);return}
+    try{const l=(await api('tip-images',{page_id:r.page})).images;pics[r.id]={l,t:Date.now()};fill(l)}catch(e){}
+  }
+  document.addEventListener('change',async e=>{
+    const id=e.target.dataset&&e.target.dataset.tipadd;if(!id)return;
+    const files=[...e.target.files],r=window.allRecipes().find(x=>x.id===id),msg=document.getElementById('tip-add-msg');if(!r||!files.length)return;
+    try{msg.textContent='写真を保存しています…';await addPics(r.page,files,0,n=>{msg.textContent=`写真を保存しています… ${n}/${files.length}`});
+      delete pics[id];delete cache[id];msg.textContent='足しました';tipPics(r)}
+    catch(x){msg.textContent=inboxErr(x);delete pics[id];tipPics(r)}
+  });
   async function tipSave(btn){
     const msg=document.getElementById('tip-msg'),d=tip;
     if(!d.name.trim()){msg.textContent='タイトルを入れてください';return}
     btn.disabled=true;msg.textContent='保存しています…';
     try{
-      const images=[];for(const f of d.files.slice(0,6))images.push(await shrink(f));
-      await api('tip-save',{name:d.name,text:d.text,url:d.url.trim(),source:d.source,images});
+      if(!d.id){const images=[];for(const f of d.files.slice(0,4))images.push(await shrink(f));
+        d.id=(await api('tip-save',{name:d.name,text:d.text,url:d.url.trim(),source:d.source,images})).id;d.done=images.length}
+      await addPics(d.id,d.files,d.done,n=>{d.done=n;msg.textContent=`写真を保存しています… ${n}/${d.files.length}`});
       tip=null;bookAt=0;say('保存しました');await loadBook();rerender();
     }catch(e){btn.disabled=false;msg.textContent=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':'保存できませんでした: '+e.message}
   }
@@ -448,7 +469,7 @@
     if(k==='q'){tipq=e.target.value;const l=document.getElementById('tip-list');if(l)l.innerHTML=tipList()}else if(tip&&k!=='files')tip[k]=e.target.value});
   document.addEventListener('change',e=>{if(tip&&e.target.dataset&&e.target.dataset.tip==='files'){tip.files=[...e.target.files];rerender()}});
   const tabs=()=>{loadMine();loadBook();loadPlan();loadSets();loadHolds();
-    return `<div class="fcats rc-tabs">${[['list','レシピ'],['set','まとめ'],['tips','豆知識'],['plan','献立'],['buy','買い物リスト'],...(holds.length?[['hold','保留 '+holds.length]]:[])].map(([k,l])=>`<button data-rc="tab" data-v="${k}" aria-pressed="${sub===k}">${l}${k==='buy'&&data.buy.some(b=>!b.done)?' '+data.buy.filter(b=>!b.done).length:''}</button>`).join('')}</div>${sub==='list'?todayH():''}${sub==='list'&&bookErr?`<p class="msg bad">${esc(bookErr)}</p>`:''}${sub==='list'&&loading&&!book.length?'<p class="muted">Bookmarklist を読み込んでいます…</p>':''}`};
+    return `<div class="fcats rc-tabs">${[['list','レシピ'],['set','まとめ'],['tips','お役立ち'],['plan','献立'],['buy','買い物リスト'],...(holds.length?[['hold','保留 '+holds.length]]:[])].map(([k,l])=>`<button data-rc="tab" data-v="${k}" aria-pressed="${sub===k}">${l}${k==='buy'&&data.buy.some(b=>!b.done)?' '+data.buy.filter(b=>!b.done).length:''}</button>`).join('')}</div>${sub==='list'?todayH():''}${sub==='list'&&bookErr?`<p class="msg bad">${esc(bookErr)}</p>`:''}${sub==='list'&&loading&&!book.length?'<p class="muted">Bookmarklist を読み込んでいます…</p>':''}`};
   function view(){
     if(sub==='list')return '';
     let h=tabs();
@@ -487,11 +508,11 @@
       const steps=done&&r.how.length?r.how:(v?v.steps.map(tidy).filter(Boolean):[]);
       if(r.serves)base[r.id]=r.serves;
       const chips=(r.ings||[]).slice(0,3).concat(r.tags||[]);
-      if(r.tip){el.innerHTML=`${v&&v.image?`<button type="button" class="rc-bigbtn" data-mact="zoom" data-v="${esc(v.image)}" aria-label="画像を拡大"><img class="rc-big" src="${esc(v.image)}" alt="" referrerpolicy="no-referrer"><span>タップで拡大</span></button>`:''}
+      if(r.tip){el.innerHTML=`<div id="tip-pics" data-id="${esc(r.id)}">${v&&v.image?pagerH([v.image]):''}</div>
         <h2 id="rd-title">${esc(r.name)}</h2><p class="muted">${r.src?'出典: '+esc(r.src)+' ・ ':''}${r.added?'登録日: '+esc(r.added.replace(/-/g,'/')):''}</p>
         ${[r.memo,v&&v.text].filter(Boolean).map(t=>`<p class="rd-steps" style="white-space:pre-wrap">${esc(t)}</p>`).join('')}${!v&&!err?'<p class="muted">読み込んでいます…</p>':''}${err?`<p class="msg bad">${esc(err)}</p>`:''}
         ${relH(r)}${igH(r.url)}${/^https?:\/\//.test(r.url)?`<a class="btn wide rc-open" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">元のページを開く</a>`:''}
-        ${r.page?`<p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>`:''}<button class="btn wide" data-act="sheetClose">閉じる</button>`;return}
+        ${r.page?`<p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>`:''}<label class="btn wide">写真を足す<input type="file" accept="image/*" multiple data-tipadd="${esc(r.id)}" hidden></label><p class="muted" id="tip-add-msg"></p><button class="btn wide" data-act="sheetClose">閉じる</button>`;tipPics(r);return}
       el.innerHTML=`${v&&v.image?`<button type="button" class="rc-bigbtn" data-mact="zoom" data-v="${esc(v.image)}" aria-label="画像を拡大"><img class="rc-big" src="${esc(v.image)}" alt="" referrerpolicy="no-referrer"><span>タップで拡大</span></button>`:''}
         <h2 id="rd-title">${esc(r.name)}</h2>
         ${chips.length?`<div class="fcats multi rc-chips">${chips.map(c=>`<span>${esc(c)}</span>`).join('')}</div>`:''}
@@ -551,7 +572,7 @@
   });
   document.addEventListener('change',e=>{if(e.target.id==='rc-shots'){const l=[...e.target.files];e.target.value='';if(l.length)fromShots(l);return}if(e.target.id==='re-shot'){const f=e.target.files[0];e.target.value='';if(f)fromShot(f);return}const i=e.target.dataset&&e.target.dataset.rcheck;if(i===undefined)return;const b=data.buy[Number(i)];if(!b)return;b.done=e.target.checked;savePlan();rerender()});
   const css=document.createElement('style');
-  css.textContent=`.rc-tabs{flex-wrap:wrap;overflow:visible}textarea[data-tip]{width:100%;box-sizing:border-box;border:1px solid #DCEEF8;border-radius:14px;padding:12px;font:inherit;background:#fff;color:inherit}label.btn{display:block;text-align:center}
+  css.textContent=`.rc-tabs{flex-wrap:wrap;overflow:visible}.rc-pager{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;background:#F4FAFD;border-radius:12px}.rc-pager button{flex:0 0 100%;scroll-snap-align:center;border:0;padding:0;background:none}.rc-pager img{display:block;width:100%;height:60vh;object-fit:contain}.rc-count{text-align:center;font-size:.8rem;opacity:.7;margin:6px 0}textarea[data-tip]{width:100%;box-sizing:border-box;border:1px solid #DCEEF8;border-radius:14px;padding:12px;font:inherit;background:#fff;color:inherit}label.btn{display:block;text-align:center}
 .rcard2:has(.rc-thumb){position:relative;padding-left:90px;min-height:92px}.rc-thumb{position:absolute;left:14px;top:14px;width:64px;height:64px;border-radius:12px;background:#EAF5FB;overflow:hidden}
 .rc-thumb img,.rc-big{width:100%;height:100%;object-fit:cover;display:block}.rc-big{max-height:220px;border-radius:12px}
 .rc-bigbtn{display:block;width:100%;padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer}.rc-bigbtn span{display:block;font-size:.72rem;opacity:.6;text-align:right}

@@ -270,6 +270,12 @@ async function addThumbs(env, rows) {
     if (m && m.src === await srcKey(r.cover, r.link)) r.thumb = `img/${id}.${await sign(env, id)}?v=${m.at}`;
   }
 }
+async function tipPage(env, pageId) {
+  if (!/^[0-9a-f-]{32,36}$/.test(pageId || '')) throw fail(400, 'ID が不正です');
+  const page = await notion(env, 'GET', '/pages/' + pageId);
+  const tags = ((page.properties && page.properties['詳細タグ'] && page.properties['詳細タグ'].multi_select) || []).map(x => x.name);
+  if (!page.parent || String(page.parent.data_source_id).replace(/-/g, '') !== BOOK.replace(/-/g, '') || !tags.includes('豆知識')) throw fail(403, 'このページは扱えません');
+}
 const TOOLS = {
   /* アプリのデータの控え(元のデータは Notion)。空になった端末がすぐ表示するために使う */
   async 'snap-get'(env) {
@@ -537,6 +543,38 @@ const TOOLS = {
     if (/^https?:\/\//.test(url || '')) props.URL = { url: String(url).slice(0, 2000) };
     const r = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: BOOK }, properties: props, children: kids });
     return { id: r.id };
+  },
+  /* お役立ち(豆知識)の写真を全部返す。Notion の URL は1時間で切れるので、控えずに毎回読む */
+  async 'tip-images'(env, { page_id }) {
+    await tipPage(env, page_id);
+    const images = [];
+    let calls = 0;
+    const walk = async (id, depth) => {
+      let cursor = '';
+      while (calls < 20) {
+        calls++;
+        const j = await notion(env, 'GET', `/blocks/${id}/children?page_size=100` + (cursor ? '&start_cursor=' + cursor : ''));
+        for (const b of j.results) {
+          if (b.type === 'image') { const u = fileUrl(b.image); if (u.startsWith('https://')) images.push(u); }
+          else if (b.has_children && depth < 3 && b.type !== 'child_page' && b.type !== 'child_database') await walk(b.id, depth + 1);
+        }
+        if (!j.has_more) break;
+        cursor = j.next_cursor;
+      }
+    };
+    await walk(page_id, 0);
+    return { images };
+  },
+  /* 写真を後ろに足す(1回に4枚まで) */
+  async 'tip-add'(env, { page_id, images }) {
+    await tipPage(env, page_id);
+    const imgs = [].concat(images || []).slice(0, 4);
+    if (!imgs.length || imgs.some(u => !/^data:image\/jpeg;base64,/.test(u)) || imgs.join('').length > 8000000) throw fail(400, '画像の形式か大きさが違います');
+    const kids = [];
+    for (const u of imgs) kids.push({ object: 'block', type: 'image', image: { type: 'file_upload', file_upload: { id: await upload(env, u.slice(u.indexOf(',') + 1)) } } });
+    await notion(env, 'PATCH', `/blocks/${page_id}/children`, { children: kids });
+    if (env.IMG) await env.IMG.delete('book:d4:' + page_id.replace(/-/g, '')).catch(() => {});
+    return {};
   },
   /* 1件の中身。読み取った結果はサーバー(KV)に1日置いて、次からすぐ返す */
   async 'book-detail'(env, { page_id }) {
