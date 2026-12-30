@@ -21,15 +21,17 @@
   const BK='mochimono-book';
   let book=(()=>{try{return JSON.parse(localStorage.getItem(BK))||[]}catch(e){return[]}})(), bookAt=0, bookErr='', loading=false;
   const stars={'★':1,'★★★':2,'★★★★':3,'★★★★★':3};
-  const shortName=s=>String(s).replace(/\s*[|｜][^|｜]*$/,'').replace(/\s*(の)?(レシピ・作り方|作り方・レシピ).*$/,'').replace(/^《動画》/,'').trim()||s;
+  const shortName=s=>String(s).split(/\s*[|｜]\s*/)[0].replace(/【毎日おにぎり365日】/g,'').replace(/(の)?(レシピ動画|レシピ)?[・･]?作り方.*$/,'').replace(/のレシピ(動画)?$/,'').replace(/^.{0,14}?1人分[0-9.]+\s*(g|kcal)[♪！!]*\s*/,'').replace(/^《動画》/,'').replace(/^[〈<《\s]+|[〉>》\s]+$/g,'').replace(/[\p{Extended_Pictographic}\uFE0F]/gu,'').replace(/[！!♪☆★～~]+$/,'').trim()||s;
+  const tag=t=>String(t).replace(/[（(].*?[）)]/g,'').trim();
+  function toBook(x){return {id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:[...new Set(x.ings.map(tag))],url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),src:'ブックマーク',steps:'',week:!!x.week}}
+  const keepB=()=>{try{localStorage.setItem(BK,JSON.stringify(book))}catch(e){}};
   async function loadBook(){
     if(loading||!token()||Date.now()-bookAt<10*60e3)return;
     loading=true;
     try{
-      let rows=[],start;
-      for(let i=0;i<15;i++){const j=await api('book-list',{start_cursor:start});rows=rows.concat(j.results);if(!j.has_more||!j.next_cursor)break;start=j.next_cursor}
-      book=rows.map(x=>({id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:x.ings,url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),src:'ブックマーク',steps:'',week:!!x.week}));
-      bookErr='';try{localStorage.setItem(BK,JSON.stringify(book))}catch(e){}
+      if(!book.length){const c=await api('book-list',{cache:true});if(c.cached&&c.results.length){book=c.results.map(toBook);keepB();redraw()}}
+      const j=await api('book-list',{});
+      book=j.results.map(toBook);bookErr='';keepB();
     }catch(e){bookErr=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':/Could not find|not found/i.test(e.message)?'Notion の Bookmarklist に、接続(インテグレーション)の追加が必要です。':'Bookmarklist を読めませんでした: '+e.message}
     bookAt=Date.now();loading=false;redraw();
   }
@@ -114,6 +116,7 @@
   }
   async function ingsOf(r){
     let l=r.ings||[];
+    await loadInfo();if(info[r.id]&&info[r.id].v.ings)return info[r.id].v.ings.map(x=>scale(r.id,x));
     if(r.book){const v=await detailOf(r);base[r.id]=v.servings;if(v.ings.length)l=v.ings}
     return l.map(x=>scale(r.id,x));
   }
@@ -178,6 +181,16 @@
     const s=String(line).trim();
     let m=s.match(/^(.*?)[\s　…:：]+([^\s　…:：]*(?:[0-9０-９]|適量|少々|お好み)[^\s　]*)$/)||s.match(/^(.*?[^\s　0-9０-９])[\s　]*((?:大さじ|小さじ|約)?[0-9０-９].*|適量|少々)$/);
     return m?[m[1],m[2]]:[s,''];
+  }
+  async function readPhoto(r,el){
+    const msg=document.querySelector('#rd-body .rc-pmsg');el.disabled=true;msg.textContent='AIが写真を読み取っています…';
+    try{
+      const a=await api('book-photo',{page_id:r.page});
+      if(a.unset){msg.textContent='ワーカーに AI の追加が必要です。';return}
+      const q=cleaned({name:r.name,ings:(a.ings||[]).map(x=>`${x.n} ${x.q}`.trim()),steps:a.steps,unclear:a.unclear}),why=problem(q);
+      if(why){hold(r.name,why,'保存してある写真',q.ings.join('\n'),{ings:q.ings,steps:q.steps});msg.textContent=`${why}ため、そのままにして「保留」に記録しました。`;return}
+      await loadInfo();saveInfo(r,{ings:q.ings,steps:q.steps});window.renderRd();say('材料と手順を整えました')
+    }catch(e){msg.textContent='読み取れませんでした: '+e.message;el.disabled=false}
   }
   async function fromShot(file){
     const msg=document.getElementById('re-msg');msg.textContent='AIが読み取っています…';
@@ -420,7 +433,10 @@
     const el=document.getElementById('rd-body');
     const paint=(v,err)=>{
       if(!el||el.dataset.rc!==r.id)return;
-      const ings=v&&v.ings.length?v.ings:r.ings;
+      const own=info[r.id]&&info[r.id].v.ings;
+      const ai=v&&v.ai&&problem({name:'x',ings:v.ings});
+      const ings=own?info[r.id].v.ings:(v&&!ai?v.ings.map(tidy).filter(Boolean):[]);
+      const steps=own?info[r.id].v.steps||[]:(v&&!ai?v.steps.map(tidy).filter(Boolean):[]);
       const chips=(r.ings||[]).slice(0,3).concat(r.tags||[]);
       el.innerHTML=`${v&&v.image?`<img class="rc-big" src="${esc(v.image)}" alt="" referrerpolicy="no-referrer">`:''}
         <h2 id="rd-title">${esc(r.name)}</h2>
@@ -429,16 +445,18 @@
         <div class="rc-nutri"></div>
         ${!v&&!err?'<p class="muted">材料と作り方を読み込んでいます…</p>':''}${err?`<p class="msg bad">${esc(err)}</p>`:''}
         ${ings.length?`<div class="field"><span class="lbl">材料${base[r.id]?' '+base[r.id]+'人分':''}(✓は家にある物)</span>${servings(r.id)}<div>${ings.map(x=>{const [n,q]=split(scale(r.id,x));return `<div class="rc-line"><span><i>${atHome(x)?'✓':''}</i>${esc(n)}</span><span>${esc(q)}</span></div>`}).join('')}</div></div>`:''}
-        <div class="field"><span class="lbl">手順</span>${v&&v.steps.length?`<ol class="rc-steps">${v.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'<p class="muted">手順は登録されていません</p>'}</div>
+        <div class="field"><span class="lbl">手順</span>${steps.length?`<ol class="rc-steps">${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'<p class="muted">手順は登録されていません</p>'}</div>
+        ${v&&!ings.length&&r.book&&!r.set&&v.image?`<button class="btn wide" data-rc="readphoto" data-id="${esc(r.id)}">写真をAIで読み取って整える</button><p class="muted rc-pmsg"></p>`:''}
         ${r.memo?`<div class="field"><span class="lbl">メモ</span><p class="rd-steps">${esc(r.memo)}</p></div>`:''}
         <div class="rc-cook">${cookedH(r.id)}</div>
         ${/^https?:\/\//.test(r.url)?`<a class="btn primary wide rc-open" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">レシピサイトを開く</a>`:''}
         ${r.page?`<p><a class="link" href="https://app.notion.com/p/${esc(r.page.replace(/-/g,''))}" target="_blank" rel="noopener noreferrer">Notionで開く</a></p>`:''}
         ${actions(r)}<button class="btn wide" data-act="sheetClose">閉じる</button>`;
-      if(v||err)analyze(r,{ings,servings:v&&v.servings},el.querySelector('.rc-nutri')).then(()=>{const c=el.querySelector('.rc-cook');if(c&&el.dataset.rc===r.id)c.innerHTML=cookedH(r.id)});
+      if(v||err)analyze(r,{ings:ings.length?ings:r.ings,servings:v&&v.servings},el.querySelector('.rc-nutri')).then(()=>{const c=el.querySelector('.rc-cook');if(c&&el.dataset.rc===r.id)c.innerHTML=cookedH(r.id)});
     };
     if(!el)return;
     el.dataset.rc=r.id;const c=cache[r.id];paint(c&&c.v);
+    loadInfo().then(()=>{const k=cache[r.id];if(k&&k.v&&info[r.id]&&info[r.id].v.ings)paint(k.v)});
     if(!(c&&c.v))detailOf(r).then(v=>{paint(v)},e=>paint(null,'読み込めませんでした: '+e.message));
   }
   async function fromUrl(btn){
@@ -464,6 +482,7 @@
     const a=el.dataset.rc,v=el.dataset.v,id=el.dataset.id,r=id&&window.allRecipes().find(x=>x.id===id);
     if(['openset','keepplan','fromtext','setplan','resave','split','delset'].includes(a))setAct(a,el);
     else if(a==='fixhold'||a==='delhold')holdAct(a,id);
+    else if(a==='readphoto'&&r)readPhoto(r,el);
     else if(a==='tab'){sub=v;rerender()}
     else if(a==='serv'){const k=times[id]||1,n=base[id]||0;times[id]=Math.max(n?1/n:.5,Math.min(n?20/n:6,k+Number(v)*(n?1/n:.5)));window.renderRd()}
     else if(a==='plan'&&r){const d=document.getElementById('rc-date').value||day();data.plan.push({d,id,name:r.name});savePlan();say(`${dayName(d)}の献立に入れました`);rerender()}

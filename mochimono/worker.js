@@ -136,6 +136,25 @@ async function shopImage(link) {
   return '';
 }
 const BOOK = '869306bf-c888-4d5e-974f-6ec4165c4909'; // Bookmarklist
+/* 保存してあるページの行から、材料と手順だけを取り出す(最初にある1組だけ。宣伝や「おすすめ」は拾わない) */
+function readRecipe(lines) {
+  const out = { ings: [], steps: [], servings: 0 };
+  let mode = '', box = '', home = null;
+  for (const l of lines) {
+    if (l.box !== box) { box = l.box; mode = ''; }
+    const t = l.t.replace(/https?:\/\/\S+/g, '').replace(/⇒\s*$/, '').trim();
+    const m = !out.servings && t.match(/([0-9０-９]+)\s*(?:servings)?\s*(?:人分|人前)/);
+    if (m) out.servings = +m[1].replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 65248));
+    const item = ['to_do', 'bulleted_list_item', 'numbered_list_item'].includes(l.type);
+    const label = !item && t.length < 30 && t.match(/^[【■●◆⚪︎○\s]*(材料|ざいりょう|分量|ingredients)|^[【■●◆\s]*(手順|作り方|つくり方|作りかた|instructions|directions)/i);
+    if (label) { mode = label[1] ? 'ings' : 'steps'; if (home !== null && home !== box) mode = ''; continue; }
+    if (/^heading/.test(l.type)) { mode = ''; continue; }
+    if (!t || !mode || /フォロー|保存して|つくれぽ|おすすめ|いいね/.test(t)) continue;
+    if (mode === 'ings' && (item || l.type === 'paragraph') && t.length < 40 && out.ings.length < 60) { out.ings.push(t); home = box; }
+    else if (mode === 'steps' && (item || l.type === 'paragraph') && out.steps.length < 30) { out.steps.push(t); home = box; }
+  }
+  return out;
+}
 /* 公開されているウェブページだけ(IP アドレスや社内向けの名前は読まない) */
 const publicUrl = u => { try { const x = new URL(u); return x.protocol === 'https:' && x.hostname.includes('.') && !/^[\d.]+$|[:\[]|\.(local|internal)$/.test(x.hostname); } catch (e) { return false; } };
 async function webRecipe(link) {
@@ -168,6 +187,30 @@ async function webRecipe(link) {
     return { name: name.slice(0, 100), image, text: (meta('og:description') || meta('description')).slice(0, 4000), ings: [].concat(o.recipeIngredient || []).map(clean).filter(Boolean).slice(0, 60),
       steps: stepsOf(o.recipeInstructions).filter(Boolean).slice(0, 40), servings: parseInt(String([].concat(o.recipeYield || '')[0]).match(/\d+/), 10) || 0 };
   } catch (e) { return null; }
+}
+const RECIPES = '43d61552-809a-81b6-a427-000b8d704b54', PREFS = '44261552-809a-810c-a104-000b3f87c047';
+const line = (type, text) => ({ object: 'block', type, [type]: { rich_text: chunks(String(text).slice(0, 1900)) } });
+/* レシピ1件・まとめ1件を、Notion で開いて読める形にする(1つの枠にまとめるので、書き直すときは枠ごと入れ替える) */
+function recipeBody(source, props) {
+  const list = v => String(v || '').split('\n').map(x => x.trim()).filter(Boolean);
+  let title = '', kids = [];
+  if (source === RECIPES && ('材料' in props || '作り方' in props)) {
+    title = '材料と作り方';
+    const ings = list(props['材料']), steps = list(props['作り方']).map(x => x.replace(/^\d+[.．、)]\s*/, ''));
+    if (ings.length) kids.push(line('heading_3', '材料'), ...ings.map(x => line('bulleted_list_item', x)));
+    if (steps.length) kids.push(line('heading_3', '作り方'), ...steps.map(x => line('numbered_list_item', x)));
+  } else if (source === PREFS && String(props['アプリID'] || '').startsWith('recipe:set:')) {
+    title = '献立まとめ';
+    let v; try { v = JSON.parse(props['メモ']); } catch (e) { return null; }
+    const all = [];
+    for (const d of v.days || []) {
+      kids.push(line('heading_3', d.label || 'メニュー'));
+      for (const q of d.dishes || []) { kids.push(line('bulleted_list_item', q.name + ((q.ings || []).length ? ':' + q.ings.join('、') : ''))); all.push(...(q.ings || [])); }
+    }
+    if (all.length) kids.push(line('heading_3', '全部の材料'), ...all.map(x => line('bulleted_list_item', x)));
+  }
+  if (!kids.length) return null;
+  return { object: 'block', type: 'callout', callout: { rich_text: chunks(title), icon: { type: 'emoji', emoji: '📋' }, color: 'blue_background', children: kids.slice(0, 100) } };
 }
 async function listPage(env, pageId) {
   if (!/^[0-9a-f-]{32,36}$/.test(pageId || '')) throw fail(400, 'ID が不正です');
@@ -399,50 +442,85 @@ const TOOLS = {
     return { images: (j.hits || []).map(h => (h.exImage && h.exImage.url) || (h.image && h.image.medium)).filter(u => typeof u === 'string' && u.startsWith('https://')) };
   },
   /* レシピ: Notion の Bookmarklist のうち「料理」を読むだけ(書きかえない) */
-  async 'book-list'(env, { start_cursor }) {
-    const j = await notion(env, 'POST', `/data_sources/${BOOK}/query`, { page_size: 100, start_cursor, filter: { property: 'サブタグ', multi_select: { contains: '料理' } } });
+  async 'book-list'(env, { cache }) {
+    if (cache) { const c = env.IMG && await env.IMG.get('book:list', 'json'); return { results: (c && c.results) || [], cached: true }; }
     const names = v => ((v && v.multi_select) || []).map(x => x.name);
-    return { results: j.results.map(pg => {
-      const p = pg.properties;
-      return { id: pg.id, name: plain(p['名前'] && p['名前'].title), url: (p.URL && p.URL.url) || '', memo: plain(p['MEMO'] && p['MEMO'].rich_text),
-        rate: (p['評価'] && p['評価'].select && p['評価'].select.name) || '', tags: names(p['詳細タグ']).concat(names(p['サブタグ']).filter(x => x !== '料理')),
-        ings: names(p['材料(肉/魚) ']).concat(names(p['材料(野菜)']), names(p['材料(調味料/その他)'])), at: pg.created_time, week: !!(p['今週のメニュー'] && p['今週のメニュー'].checkbox) };
-    }), has_more: j.has_more, next_cursor: j.next_cursor };
+    const results = [];
+    let cursor;
+    for (let i = 0; i < 12; i++) {
+      const j = await notion(env, 'POST', `/data_sources/${BOOK}/query`, { page_size: 100, start_cursor: cursor, filter: { property: 'サブタグ', multi_select: { contains: '料理' } } });
+      for (const pg of j.results) {
+        const p = pg.properties;
+        results.push({ id: pg.id, name: plain(p['名前'] && p['名前'].title), url: (p.URL && p.URL.url) || '', memo: plain(p['MEMO'] && p['MEMO'].rich_text),
+          rate: (p['評価'] && p['評価'].select && p['評価'].select.name) || '', tags: names(p['詳細タグ']).concat(names(p['サブタグ']).filter(x => x !== '料理')),
+          ings: names(p['材料(肉/魚) ']).concat(names(p['材料(野菜)']), names(p['材料(調味料/その他)'])), at: pg.created_time, week: !!(p['今週のメニュー'] && p['今週のメニュー'].checkbox) });
+      }
+      if (!j.has_more) break;
+      cursor = j.next_cursor;
+    }
+    if (env.IMG) await env.IMG.put('book:list', JSON.stringify({ results })).catch(() => {});
+    return { results };
   },
+  /* 1件の中身。読み取った結果はサーバー(KV)に1日置いて、次からすぐ返す */
   async 'book-detail'(env, { page_id }) {
     if (!/^[0-9a-f-]{32,36}$/.test(page_id || '')) throw fail(400, 'ID が不正です');
+    const key = 'book:d1:' + page_id.replace(/-/g, '');
+    const hit = env.IMG && await env.IMG.get(key, 'json');
+    if (hit) {
+      /* Notion の写真の URL は1時間で切れるので、写真だけ取り直す */
+      if (hit.block && Date.now() - hit.at > 45 * 60e3) { try { hit.image = fileUrl((await notion(env, 'GET', '/blocks/' + hit.block)).image); } catch (e) { hit.image = ''; } }
+      return hit;
+    }
     const page = await notion(env, 'GET', '/pages/' + page_id);
     if (!page.parent || String(page.parent.data_source_id).replace(/-/g, '') !== BOOK.replace(/-/g, '')) throw fail(403, 'このページは扱えません');
-    const out = { image: '', ings: [], steps: [], servings: 0 };
-    let calls = 0, mode = '';
-    const walk = async (id, depth) => {
+    const lines = [], out = { image: '', block: '', ings: [], steps: [], servings: 0, ai: false, at: Date.now() };
+    let calls = 0;
+    const walk = async (id, depth, box) => {
       let cursor = '';
       while (calls < 14) {
         calls++;
         const j = await notion(env, 'GET', `/blocks/${id}/children?page_size=100` + (cursor ? '&start_cursor=' + cursor : ''));
         for (const b of j.results) {
-          if (b.type === 'image') { const u = fileUrl(b.image); if (!out.image && u.startsWith('https://')) out.image = u; continue; }
-          const t = blockText(b).trim();
-          const m = !out.servings && t.match(/(\d+)\s*(?:servings)?\s*(?:人分|人前)/); if (m) out.servings = +m[1];
-          const item = ['to_do', 'bulleted_list_item', 'numbered_list_item'].includes(b.type);
-          if (t && t.length < 30 && !item && /^[【■●◆\s]*(材料|ざいりょう)/.test(t)) mode = 'ings';
-          else if (t && t.length < 30 && !item && /^[【■●◆\s]*(手順|作り方|つくり方|作りかた)/.test(t)) mode = 'steps';
-          else if (/^heading/.test(b.type)) mode = '';
-          else if (t && mode === 'ings' && (item || b.type === 'paragraph') && t.length < 60 && out.ings.length < 60) out.ings.push(t);
-          else if (t && mode === 'steps' && (item || b.type === 'paragraph') && out.steps.length < 40) out.steps.push(t);
-          if (b.has_children && depth < 3 && b.type !== 'child_page' && b.type !== 'child_database') await walk(b.id, depth + 1);
+          if (b.type === 'image') { const u = fileUrl(b.image); if (!out.image && u.startsWith('https://')) { out.image = u; out.block = b.id; } continue; }
+          lines.push({ type: b.type, t: blockText(b).trim(), box });
+          if (b.has_children && depth < 3 && b.type !== 'child_page' && b.type !== 'child_database') await walk(b.id, depth + 1, b.type === 'callout' ? b.id : box);
         }
         if (!j.has_more) return;
         cursor = j.next_cursor;
       }
     };
-    await walk(page_id, 0);
+    await walk(page_id, 0, '');
+    Object.assign(out, readRecipe(lines));
     const link = page.properties.URL && page.properties.URL.url;
-    if (link && (!out.ings.length || !out.image)) {
+    if (link && !/instagram|youtu|tiktok/.test(link) && (!out.ings.length || !out.image)) {
       const w = await webRecipe(link);
       if (w) { out.image = out.image || w.image; if (!out.ings.length) { out.ings = w.ings; out.steps = w.steps; out.servings = w.servings || out.servings; } }
     }
+    /* 文章の中に材料が書いてある物(Instagram の本文など)は AI で整える */
+    const body = lines.map(x => x.t).filter(Boolean).join('\n');
+    let retry = false;
+    if (!out.ings.length && env.AI && /材料|分量/.test(body)) {
+      try {
+        const a = await TOOLS['recipe-ai'](env, { name: plain(page.properties['名前'] && page.properties['名前'].title), text: body });
+        if (!a.unclear && a.ings.length) { out.ings = a.ings.map(x => `${x.n} ${x.q}`.trim()); out.steps = a.steps; out.servings = a.servings; out.ai = true; }
+      } catch (e) { retry = true; }
+    }
+    if (env.IMG && !retry) await env.IMG.put(key, JSON.stringify(out), { expirationTtl: 86400 }).catch(() => {});
     return out;
+  },
+  /* 写真だけのレシピを、写真から AI で読み取る */
+  async 'book-photo'(env, { page_id }) {
+    if (!env.AI) return { unset: true };
+    const d = await TOOLS['book-detail'](env, { page_id });
+    if (!d.image) return { name: '', ings: [], steps: [], none: true };
+    const r = await fetch(d.image, { signal: AbortSignal.timeout(8000) });
+    const type = (r.headers.get('content-type') || '').split(';')[0];
+    if (!r.ok || !/^image\/(jpeg|png|webp)$/.test(type)) throw fail(400, 'この写真の形式は読み取れません');
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    if (bytes.length > 2000000) throw fail(400, '写真が大きすぎて読み取れません。スクショで登録してください');
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    return TOOLS['recipe-ai'](env, { image: `data:${type};base64,${btoa(bin)}` });
   },
   /* レシピのページの URL から、料理名・材料・作り方・写真を読む */
   async 'recipe-url'(env, { url }) {
@@ -505,7 +583,8 @@ nutrition は1人分の目安(日本食品標準成分表をもとに推定)。c
     const id = source(parent.data_source_id), done = [];
     if (pages.length > 20) throw fail(400, '一度に作れるのは20件までです');
     for (const p of pages) {
-      const r = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: id }, properties: await properties(env, id, p.properties) });
+      const body = recipeBody(id, p.properties);
+      const r = await notion(env, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: id }, properties: await properties(env, id, p.properties), ...(body ? { children: [body] } : {}) });
       done.push({ id: r.id, url: r.url, properties: { アプリID: p.properties['アプリID'] } });
     }
     return { pages: done };
@@ -513,6 +592,14 @@ nutrition は1人分の目安(日本食品標準成分表をもとに推定)。c
   async 'notion-update-page'(env, input) {
     const id = await sourceOfPage(env, input.page_id);
     await notion(env, 'PATCH', '/pages/' + input.page_id, { properties: await properties(env, id, input.properties) });
+    const body = recipeBody(id, input.properties);
+    if (body) {
+      try {
+        const old = (await notion(env, 'GET', `/blocks/${input.page_id}/children?page_size=50`)).results.filter(b => b.type === 'callout' && /^(材料と作り方|献立まとめ)$/.test(blockText(b).trim()));
+        for (const b of old.slice(0, 5)) await notion(env, 'DELETE', '/blocks/' + b.id);
+        await notion(env, 'PATCH', `/blocks/${input.page_id}/children`, { children: [body] });
+      } catch (e) { /* 本文は見た目用。表の中身は保存できている */ }
+    }
     return {};
   },
   async 'notion-delete-pages'(env, { page_ids }) {
