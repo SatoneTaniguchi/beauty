@@ -88,6 +88,12 @@ async function sourceOfPage(env, pageId) {
   const page = await notion(env, 'GET', '/pages/' + pageId);
   return source(page.parent && page.parent.data_source_id);
 }
+async function photoPage(env, pageId) {
+  if (!/^[0-9a-f-]{32,36}$/.test(pageId || '')) throw fail(400, 'ID が不正です');
+  const page = await notion(env, 'GET', '/pages/' + pageId);
+  const ds = String((page.parent && page.parent.data_source_id) || '').replace(/-/g, '');
+  if (![...SOURCES, LIST, RECIPES, BOOK].some(x => x.replace(/-/g, '') === ds)) throw fail(403, 'このページは扱えません');
+}
 const formula = p => (p && p.formula && p.formula.string) || '';
 const fileUrl = f => (f && ((f.file && f.file.url) || (f.external && f.external.url))) || '';
 function listRow(page) {
@@ -320,6 +326,28 @@ const TOOLS = {
     return { thumb: `img/${id}.${await sign(env, id)}?v=${at}` };
   },
   /* ページ本文の画像を全部(箇条書きなどの中も)。1回の呼び出し数に上限があるので、読む数と枚数を絞る */
+  /* 食材・調味料・レシピ・持ち物のページの写真(本文)を読む・足す */
+  async 'photo-list'(env, { page_id }) {
+    await photoPage(env, page_id);
+    const photos = [];
+    let cursor = '';
+    for (let i = 0; i < 5; i++) {
+      const j = await notion(env, 'GET', `/blocks/${page_id}/children?page_size=100` + (cursor ? '&start_cursor=' + cursor : ''));
+      for (const b of j.results) if (b.type === 'image') { const u = fileUrl(b.image); if (u.startsWith('https://')) photos.push({ block: b.id, u }); }
+      if (!j.has_more) break;
+      cursor = j.next_cursor;
+    }
+    return { photos };
+  },
+  async 'photo-add'(env, { page_id, images }) {
+    await photoPage(env, page_id);
+    const imgs = [].concat(images || []).slice(0, 4);
+    if (!imgs.length || imgs.some(u => !/^data:image\/jpeg;base64,/.test(u)) || imgs.join('').length > 8000000) throw fail(400, '画像の形式か大きさが違います');
+    const kids = [];
+    for (const u of imgs) kids.push({ object: 'block', type: 'image', image: { type: 'file_upload', file_upload: { id: await upload(env, u.slice(u.indexOf(',') + 1)) } } });
+    await notion(env, 'PATCH', `/blocks/${page_id}/children`, { children: kids });
+    return { added: kids.length };
+  },
   async 'list-photos'(env, { page_id }) {
     await listPage(env, page_id);
     const photos = [];

@@ -735,6 +735,10 @@
   function addForm(){
     return `<div class="card ml-add"><div class="field"><label for="ml-name">名前</label><input type="text" id="ml-name" autocomplete="off"></div>
       <div class="field"><label for="ml-sub">種類</label>${pick2('ml-sub','','','あとで決める',DEFBIG[cur])}</div>
+      <div class="field"><label for="ml-photos">写真(何枚でも)</label><input type="file" id="ml-photos" accept="image/*" multiple></div>
+      <div class="field"><label for="ml-brand">ブランド</label><input type="text" id="ml-brand" autocomplete="off"></div>
+      <div class="field"><label for="ml-price">価格</label><input type="number" id="ml-price" inputmode="numeric" min="0"></div>
+      <div class="field"><label for="ml-shop">購入元</label><input type="text" id="ml-shop" list="ml-shops" placeholder="例: 楽天市場、無印良品" autocomplete="off"><datalist id="ml-shops">${shopList().map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div>
       <div class="field"><label for="ml-url">商品ページのURL(任意)</label><input type="url" id="ml-url" autocomplete="off"></div>
       ${canBuy()&&statusOf(cur)==='持ち物リスト'?`<div class="field"><label for="ml-bought">購入日</label><input type="date" id="ml-bought" value="${todayStr()}"></div>`:''}
       <div class="two"><button class="btn" data-mact="add">やめる</button><button class="btn primary" data-mact="save">追加する</button></div></div>`;
@@ -1042,7 +1046,22 @@
       const status=statusOf(cur);el.disabled=true;note='';
       try{
         const j=await api('list-create',{name,status,type,sub,url:document.getElementById('ml-url').value.trim(),bought:(document.getElementById('ml-bought')||{}).value});
-        if(data[status]){data[status].rows.push(j.row);keep(CACHE,data)}
+        /* ブランドなどと写真は、できたページに書き足す。失敗しても、追加した物は残る */
+        const val=k=>(document.getElementById('ml-'+k).value||'').trim(), files=[...document.getElementById('ml-photos').files];
+        const more_={};['brand','price','shop'].forEach(k=>{if(val(k))more_[k]=val(k)});
+        let row=j.row;
+        try{
+          if(Object.keys(more_).length)row=(await api('list-edit',{page_id:row.id,...more_})).row;
+          if(files.length){
+            el.textContent='写真を保存しています…';
+            try{await MochiPhotos.upload(row.id,files)}
+            catch(x){ /* サーバーが古い間は、1枚目だけを商品の画像にする */
+              row=(await api('list-edit',{page_id:row.id,photo:(await MochiPhotos.shrink(files[0])).split(',')[1]})).row;
+              if(files.length>1)note='1枚目だけ保存しました。2枚目以降は、サーバー側のコードの貼り替え後に足せます。';
+            }
+          }
+        }catch(x){note='追加はできましたが、一部を保存できませんでした: '+x.message}
+        if(data[status]){data[status].rows.push(row);keep(CACHE,data)}
         adding=false;q=name;
       }catch(x){el.disabled=false;note='追加できませんでした: '+x.message;paint();return}
       redraw();

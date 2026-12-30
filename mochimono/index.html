@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon6-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612310120';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon6-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202612310127';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202612310120"></script><script src="images.js?v=202612310120"></script><script src="cosme.js?v=202612310120"></script><script src="foodicons.js?v=202612310120"></script>
-<script src="wear.js?v=202612310120"></script><script src="buy.js?v=202612310120"></script><script src="shelf.js?v=202612310120"></script><script src="recipe.js?v=202612310120"></script><script src="list.js?v=202612310120"></script><script src="notify.js?v=202612310120"></script><script src="receipt.js?v=202612310120"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202612310127"></script><script src="images.js?v=202612310127"></script><script src="cosme.js?v=202612310127"></script><script src="foodicons.js?v=202612310127"></script>
+<script src="wear.js?v=202612310127"></script><script src="buy.js?v=202612310127"></script><script src="shelf.js?v=202612310127"></script><script src="photos.js?v=202612310127"></script><script src="recipe.js?v=202612310127"></script><script src="list.js?v=202612310127"></script><script src="notify.js?v=202612310127"></script><script src="receipt.js?v=202612310127"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -644,6 +644,7 @@ span.ml-pic.glyph .li{width:28px;height:28px;vertical-align:middle;stroke-width:
     <div class="two"><div class="field"><label for="re-src">出典</label><input type="text" id="re-src" placeholder="例: Instagram 〇〇 / 本のタイトル 著者" autocomplete="off"></div>
       <div class="field"><label for="re-url">URL</label><input type="url" id="re-url" autocomplete="off"><button type="button" class="btn small" data-rc="fromurl">URLから読み込む</button><label class="btn small">スクショ・写真を保存(AIがあとで整える)<input type="file" accept="image/*" id="re-shot" hidden></label></div></div>
     <div class="field"><label for="re-added">登録日</label><input type="date" id="re-added"></div>
+    <div class="field"><label for="re-photo">写真(何枚でも)</label><input type="file" id="re-photo" accept="image/*" multiple></div>
     <div class="field"><label for="re-memo">メモ</label><input type="text" id="re-memo" placeholder="例: 砂糖は少なめがおいしい" autocomplete="off"></div>
     <p class="msg" id="re-msg" role="status"></p>
     <div class="two"><button class="btn" data-act="sheetClose">閉じる</button><button class="btn primary" data-act="reSave">保存</button></div>
@@ -696,6 +697,8 @@ span.ml-pic.glyph .li{width:28px;height:28px;vertical-align:middle;stroke-width:
     <div class="ptiles" id="fd-grid"></div>
     <details id="fc-wrap"><summary id="fc-sum">リストにない食材を追加</summary><div class="dgrid">
       <div class="field"><label for="fc-name">名前</label><input type="text" id="fc-name" placeholder="例: ちくわ" autocomplete="off" enterkeyhint="done"></div>
+      <div class="field"><label for="fc-brand">ブランド(任意)</label><input type="text" id="fc-brand" autocomplete="off"></div>
+      <div class="field"><label for="fc-photo">写真(任意・何枚でも)</label><input type="file" id="fc-photo" accept="image/*" multiple></div>
       <div class="field"><span class="lbl">しまう場所</span><div class="seg" role="radiogroup" aria-label="しまう場所">
         <label><input type="radio" name="far" value="fr" checked><span>冷蔵室</span></label>
         <label><input type="radio" name="far" value="fz"><span>冷凍室</span></label>
@@ -1534,6 +1537,13 @@ function stickerH(f){const st=stickerOf(foodRef(f));return st?`<span class="tsti
 function dueShort(d){if(d>=9999)return '—';if(d<0)return '期限切れ';if(d===0)return '今日';if(d<=60)return d+'日';return Math.round(d/30)+'か月'}
 function urgentCount(){return S.foods.filter(f=>!f.sea&&daysLeft(f.exp)<=2).length}
 function presetOf(name){return ALLP.find(p=>p.name===name)}
+/* 「リストにない物を追加」で入れたブランドと写真を付ける */
+function fcExtra(name){
+  const f=[...S.foods].reverse().find(x=>x.name===name),b=$('#fc-brand'),p=$('#fc-photo');if(!f)return;
+  const brand=b.value.trim(),files=[...p.files];b.value='';p.value='';
+  if(brand){f.brand=brand;save()}
+  if(files.length)MochiPhotos.queue(f.sea?'sea':'food',f.id,files);
+}
 function addFood(p,n){
   n=Math.max(1,Math.min(99,n||1));
   if(p.sea){
@@ -1708,7 +1718,7 @@ function renderFd(){
   const d=daysLeft(f.exp);
   const mk=catOf(f)==='作り置き';
   if(f.sea){
-    $('#fd-body').innerHTML=`<div class="fd-title">${icon(f)}${stickerOf(foodRef(f))?`<span class="istk">${stickerOf(foodRef(f))}</span>`:''}<h2 id="fe-title">${esc(f.name)}</h2></div>${nsLink(f.sea?'sea':'food',f.id)}${kindOf(f)&&kindOf(f)!==f.name?`<p class="kindl">種類: <b>${esc(kindOf(f))}</b></p>`:''}
+    $('#fd-body').innerHTML=`<div class="fd-title">${icon(f)}${stickerOf(foodRef(f))?`<span class="istk">${stickerOf(foodRef(f))}</span>`:''}<h2 id="fe-title">${esc(f.name)}</h2></div>${MochiPhotos.box(f.sea?'sea':'food',f.id)}${kindOf(f)&&kindOf(f)!==f.name?`<p class="kindl">種類: <b>${esc(kindOf(f))}</b></p>`:''}
       <p class="muted">${d>=9999?'期限の目安なし':'開封後の目安: '+md(f.exp)+'('+dueText(d)+')'}${f.added?' ・ 登録 '+md(f.added):''}</p>
       <div class="field"><label for="fe-brand">ブランド</label><input type="text" id="fe-brand" value="${esc(f.brand||'')}" autocomplete="off"></div>
       <div class="field"><span class="lbl">残り</span>${lvH(f)}</div>
@@ -1719,7 +1729,7 @@ function renderFd(){
       <button class="btn wide" data-act="sheetClose">閉じる</button>`;
     return;
   }
-  $('#fd-body').innerHTML=`<div class="fd-title">${icon(f)}${stickerOf(foodRef(f))?`<span class="istk">${stickerOf(foodRef(f))}</span>`:''}<h2 id="fe-title">${esc(f.name)}</h2></div>${nsLink(f.sea?'sea':'food',f.id)}${kindOf(f)&&kindOf(f)!==f.name?`<p class="kindl">種類: <b>${esc(kindOf(f))}</b></p>`:''}<p class="muted">${f.exp?`${KIND[f.kind]||'食べきりの目安'}: ${md(f.exp)}(${dueText(d)})`:'期限なし'}${f.added?' ・ 登録 '+md(f.added):''}</p>
+  $('#fd-body').innerHTML=`<div class="fd-title">${icon(f)}${stickerOf(foodRef(f))?`<span class="istk">${stickerOf(foodRef(f))}</span>`:''}<h2 id="fe-title">${esc(f.name)}</h2></div>${MochiPhotos.box(f.sea?'sea':'food',f.id)}${kindOf(f)&&kindOf(f)!==f.name?`<p class="kindl">種類: <b>${esc(kindOf(f))}</b></p>`:''}<p class="muted">${f.exp?`${KIND[f.kind]||'食べきりの目安'}: ${md(f.exp)}(${dueText(d)})`:'期限なし'}${f.added?' ・ 登録 '+md(f.added):''}</p>
     <div class="field"><label for="fe-exp">${mk?'食べきりの目安(作った日から冷蔵3日。変えられます)':'期限(パッケージの日付に合わせて変えられます)'}</label><input type="date" id="fe-exp" value="${esc(f.exp)}"></div>
     <div class="field"><label for="fe-brand">ブランド</label><input type="text" id="fe-brand" value="${esc(f.brand||'')}" autocomplete="off"></div>
     <div class="field"><span class="lbl">しまう場所</span><div class="seg">${['fr','fz','pt'].map(a=>`<button data-act="foodArea" data-a="${a}" aria-pressed="${f.area===a}">${AREA[a]}</button>`).join('')}</div></div>
@@ -2235,7 +2245,7 @@ function renderRd(){
   const r=allRecipes().find(x=>x.id===ui.rsel);if(!r){closeSheets();return}
   if(r.book){MochiRecipe.detail(r);return}
   const ix=stockIndex(),raw=Array.isArray(r.ings)?r.ings:[];
-  $('#rd-body').innerHTML=`<h2 id="rd-title">${esc(r.name)}</h2>${nsLink('recipe',r.id)}
+  $('#rd-body').innerHTML=`<h2 id="rd-title">${esc(r.name)}</h2>${MochiPhotos.box('recipe',r.id)}
     <div class="stars">${starsH(r.stars||0,'rdStar')}</div>
     ${window.MochiRecipe&&MochiRecipe.tools(r).length?`<div class="fcats multi rc-chips">${MochiRecipe.tools(r).map(c=>`<span>${esc(c)}</span>`).join('')}</div>`:''}
     ${r.src||safeUrl(r.url)?`<p class="muted">${esc(r.src||'')}${safeUrl(r.url)?` <a class="link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">元のページを開く</a>`:''}</p>`:''}
@@ -2250,7 +2260,7 @@ function openRe(r){
   ui.redit=r?r.id:null;ui.restars=r?(r.stars||0):0;
   $('#re-title').textContent=r?'レシピを編集':'レシピを追加';
   $('#re-name').value=r?r.name:'';$('#re-ings').value=r?(r.ings||[]).join('\n'):'';$('#re-steps').value=r?r.steps||'':'';
-  $('#re-src').value=r?r.src||'':'';$('#re-url').value=r?r.url||'':'';$('#re-memo').value=r?r.memo||'':'';$('#re-added').value=(r&&r.added)||ymd(day0());$('#re-paste').value='';
+  $('#re-src').value=r?r.src||'':'';$('#re-url').value=r?r.url||'':'';$('#re-memo').value=r?r.memo||'':'';$('#re-added').value=(r&&r.added)||ymd(day0());$('#re-paste').value='';$('#re-photo').value='';
   $('#re-pastewrap').open=!r;$('#re-msg').textContent='';$('#re-stars').innerHTML=starsH(ui.restars,'reStar');
   closeSheets();$('#resheet').hidden=false;
 }
@@ -2425,7 +2435,8 @@ document.addEventListener('click',e=>{
       const old=ui.redit&&ui.recipes.find(x=>x.id===ui.redit),url=$('#re-url').value.trim();
       const r={id:old?old.id:'r'+uid(),name,ings:$('#re-ings').value.split('\n').map(x=>x.trim()).filter(Boolean),steps:$('#re-steps').value.trim(),
         src:$('#re-src').value.trim(),url:safeUrl(url)?url:'',memo:$('#re-memo').value.trim(),stars:ui.restars||0,added:$('#re-added').value||(old&&old.added)||ymd(day0())};
-      rSave(r);closeSheets();ui.fview='recipe';render();toast(`「${name}」を${old?'更新':'保存'}しました。`);break}
+      const pf=[...$('#re-photo').files];
+      rSave(r);closeSheets();ui.fview='recipe';render();toast(`「${name}」を${old?'更新':'保存'}しました。`);if(pf.length)MochiPhotos.queue('recipe',r.id,pf);break}
     case 'rdOpen':ui.rsel=id;renderRd();$('#rdsheet').hidden=false;break;
     case 'rdStar':{const r=ui.recipes.find(x=>x.id===ui.rsel);if(r){const n=+el.dataset.n;r.stars=r.stars===n?0:n;rSave(Object.assign({},r));renderRd();if($('#rlist'))$('#rlist').innerHTML=recipeListH()}break}
     case 'rdEdit':{const r=ui.recipes.find(x=>x.id===ui.rsel);if(r)openRe(r);break}
@@ -2477,10 +2488,10 @@ document.addEventListener('click',e=>{
       const n=$('#fc-name').value.trim();
       if(!n){fdMsg('名前を入力してください。',false);$('#fc-name').focus();break}
       const a=(document.querySelector('input[name=far]:checked')||{value:'fr'}).value;
-      if(ui.fmode!=='sea'&&isSeasoning(n)){fdMsg('調味料へ追加: '+addFood({...guessSea(n),name:n,icon:null}),true);$('#fc-name').value='';ui.fcTouched=false;$('#fc-note').textContent='';renderFoodGrid();render();break}
+      if(ui.fmode!=='sea'&&isSeasoning(n)){fdMsg('調味料へ追加: '+addFood({...guessSea(n),name:n,icon:null}),true);fcExtra(n);$('#fc-name').value='';ui.fcTouched=false;$('#fc-note').textContent='';renderFoodGrid();render();break}
       const g=ui.fmode==='sea'?guessSea(n):guessFood(n),dv=+$('#fc-days').value;
       fdMsg('追加: '+addFood({...g,name:n,icon:null,area:a,days:g.sea&&!g.days&&ui.fcTouched===false?0:(dv||7),kind:a==='fz'?'目安':g.kind}),true);
-      $('#fc-name').value='';ui.fcTouched=false;$('#fc-note').textContent='';renderFoodGrid();render();break}
+      fcExtra(n);$('#fc-name').value='';ui.fcTouched=false;$('#fc-note').textContent='';renderFoodGrid();render();break}
     case 'foodOpen':
       if(ui.sel){if(ui.sel.has(id))ui.sel.delete(id);else ui.sel.add(id);if(!ui.sel.size)ui.sel=null;render();break}
       ui.fsel=id;renderFd();$('#fdsheet').hidden=false;break;
@@ -2770,6 +2781,8 @@ try{const o=JSON.parse(localStorage.getItem(NSK)||'{}');NS.map=o.map||{};NS.last
 function nsKeep(){try{localStorage.setItem(NSK,JSON.stringify({map:NS.map,last:NS.last,ph:NS.ph}))}catch(e){}}
 const nsKey=(c,id)=>c+':'+id;
 const nsJson=o=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]===undefined?null:o[k]]));
+window.mochiPageOf=(c,id)=>NS.map[nsKey(c,id)]||'';
+window.mochiNsQueue=()=>{try{nsQueue()}catch(e){}};
 const nsPid=u=>{const m=String(u||'').match(/([0-9a-f]{32})(?:\?|$)/i);return m?m[1]:''};
 function nsSet(st){NS.st=st;syncText()}
 function nsLink(c,id){
