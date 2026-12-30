@@ -488,6 +488,15 @@ const TOOLS = {
     await env.IMG.put('recipe:plan', v);
     return {};
   },
+  /* 要確認をはずす(確認済にする)。Bookmarklist と「レシピ」のページだけ */
+  async 'recipe-check'(env, { page_id }) {
+    if (!/^[0-9a-f-]{32,36}$/.test(page_id || '')) throw fail(400, 'ID が不正です');
+    const page = await notion(env, 'GET', '/pages/' + page_id);
+    const ds = String((page.parent && page.parent.data_source_id) || '').replace(/-/g, '');
+    if (![BOOK, RECIPES].some(x => x.replace(/-/g, '') === ds)) throw fail(403, 'このページは扱えません');
+    await notion(env, 'PATCH', '/pages/' + page_id, { properties: { '確認': { select: { name: '確認済' } } } });
+    return {};
+  },
   async 'recipe-mine'(env) {
     const results = [];
     let cursor;

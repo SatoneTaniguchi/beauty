@@ -54,6 +54,19 @@
     let n=0n;for(const c of m[1])n=n*64n+BigInt('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'.indexOf(c));
     return `<a class="btn primary wide rc-open" href="instagram://media?id=${n}">Instagramアプリで開く</a>`;
   }
+  const checkH=r=>r.set||meta(r).check==='確認済'?'':`<button class="btn small" data-rc="checked" data-id="${esc(r.id)}">要確認をはずす(確認済にする)</button>`;
+  async function markChecked(r,el){
+    el.disabled=true;
+    try{
+      if(r.book){await api('recipe-check',{page_id:r.page});r.check='確認済';keepB()}
+      else{
+        if(!mine[r.id]){mineAt=0;await loadMine()}
+        const m=mine[r.id];if(!m)throw new Error('Notion への保存がまだ終わっていません。少し待ってから押してください');
+        await api('notion-update-page',{page_id:m.page,properties:{'確認':'確認済'}});m.check='確認済';try{localStorage.setItem(MK,JSON.stringify(mine))}catch(e){}
+      }
+      document.querySelectorAll('#rd-body .rc-badge').forEach(x=>x.remove());el.remove();rerender();say('確認済にしました');
+    }catch(e){el.disabled=false;say(/unknown tool/.test(e.message)?'ワーカーの貼り替え後に使えます':'はずせませんでした: '+e.message)}
+  }
   const badge=r=>{if(r.set)return '';const c=meta(r).check;return c==='確認済'?'':`<span class="rc-badge">${c==='読み取れない'?'読み取れない':'要確認'}</span>`};
 
   /* ---- 本文と写真(開いた時・画面に見えた時だけ読む) ---- */
@@ -177,7 +190,7 @@
   function extra(r){
     setTimeout(()=>{loadInfo().then(()=>{const c=document.querySelector('#rd-body .rc-cook');if(c&&c.isConnected)c.innerHTML=cookedH(r.id)})},0);
     const m=mine[r.id]||{};if(m.servings)base[r.id]=m.servings;
-    return `${igH(r.url)}${badge(r)}${r.added?`<p class="muted">登録日: ${esc(r.added.replace(/-/g,'/'))}</p>`:''}${m.note?`<p class="muted">${esc(m.note)}</p>`:''}${nutriH(m.n,m.other)}<div class="rc-cook">${cookedH(r.id)}</div>`;
+    return `${igH(r.url)}${badge(r)}${checkH(r)}${r.added?`<p class="muted">登録日: ${esc(r.added.replace(/-/g,'/'))}</p>`:''}${m.note?`<p class="muted">${esc(m.note)}</p>`:''}${nutriH(m.n,m.other)}<div class="rc-cook">${cookedH(r.id)}</div>`;
   }
   /* 「にんじん 1本」を名前と分量に分ける */
   function split(line){
@@ -415,7 +428,7 @@
         <h2 id="rd-title">${esc(r.name)}</h2>
         ${chips.length?`<div class="fcats multi rc-chips">${chips.map(c=>`<span>${esc(c)}</span>`).join('')}</div>`:''}
         ${r.stars||r.want?`<p class="muted">${r.stars?'★'.repeat(r.stars)+' ':''}${r.want?'作りたい':''}</p>`:''}
-        ${badge(r)}${r.book&&r.note?`<p class="muted">${esc(r.note)}</p>`:''}${r.book?`<p class="muted">出典: ${esc(r.src)}${r.added?' ・ 登録日: '+esc(r.added.replace(/-/g,'/')):''}</p>${nutriH(r.n,r.other)}`:''}
+        ${badge(r)}${r.book?checkH(r):''}${r.book&&r.note?`<p class="muted">${esc(r.note)}</p>`:''}${r.book?`<p class="muted">出典: ${esc(r.src)}${r.added?' ・ 登録日: '+esc(r.added.replace(/-/g,'/')):''}</p>${nutriH(r.n,r.other)}`:''}
         ${!v&&!err?'<p class="muted">材料と作り方を読み込んでいます…</p>':''}${err?`<p class="msg bad">${esc(err)}</p>`:''}
         ${ings.length?`<div class="field"><span class="lbl">材料${base[r.id]?' '+base[r.id]+'人分':''}(✓は家にある物)</span>${servings(r.id)}<div>${ings.map(x=>{const [n,q]=split(scale(r.id,x));return `<div class="rc-line"><span><i>${atHome(x)?'✓':''}</i>${esc(n)}</span><span>${esc(q)}</span></div>`}).join('')}</div></div>`:''}
         <div class="field"><span class="lbl">手順</span>${steps.length?`<ol class="rc-steps">${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'<p class="muted">手順は登録されていません</p>'}</div>
@@ -453,6 +466,7 @@
     if(['openset','keepplan','fromtext','setplan','resave','split','delset'].includes(a))setAct(a,el);
     else if(a==='fixhold'||a==='delhold')holdAct(a,id);
     else if(a==='tab'){sub=v;rerender()}
+    else if(a==='checked'&&r)markChecked(r,el);
     else if(a==='serv'){const k=times[id]||1,n=base[id]||0;times[id]=Math.max(n?1/n:.5,Math.min(n?20/n:6,k+Number(v)*(n?1/n:.5)));window.renderRd()}
     else if(a==='plan'&&r){const d=document.getElementById('rc-date').value||day();data.plan.push({d,id,name:r.name});savePlan();say(`${dayName(d)}の献立に入れました`);rerender()}
     else if(a==='buy'&&r){el.disabled=true;try{const n=toBuy(await ingsOf(r));say(n?`買い物リストに${n}品入れました`:'足りない材料はありません')}catch(x){say('材料を読み込めませんでした')}el.disabled=false;rerender()}
