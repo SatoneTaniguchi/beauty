@@ -21,7 +21,7 @@
   const BK='mochimono-book';
   let book=(()=>{try{return JSON.parse(localStorage.getItem(BK))||[]}catch(e){return[]}})(), bookAt=0, bookErr='', loading=false;
   const stars={'★':1,'★★★':2,'★★★★':3,'★★★★★':3};
-  const shortName=s=>String(s).split(/\s*[|｜]\s*/)[0].replace(/【毎日おにぎり365日】/g,'').replace(/(の)?(レシピ動画|レシピ)?[・･]?作り方.*$/,'').replace(/のレシピ(動画)?$/,'').replace(/^.{0,14}?1人分[0-9.]+\s*(g|kcal)[♪！!]*\s*/,'').replace(/^《動画》/,'').replace(/^[〈<《\s]+|[〉>》\s]+$/g,'').replace(/[\p{Extended_Pictographic}\uFE0F]/gu,'').replace(/[！!♪☆★～~]+$/,'').trim()||s;
+  const shortName=s=>String(s).split(/\s*[|｜]\s*/)[0].replace(/【毎日おにぎり365日】/g,'').replace(/(の)?(レシピ動画|レシピ)?[・･]?作り方.*$/,'').replace(/のレシピ(動画)?$/,'').replace(/^.{0,14}?1人分[0-9.]+\s*(g|kcal)[♪！!]*\s*/,'').replace(/^《動画》/,'').replace(/^[〈<《☆★♪\s]+|[〉>》\s]+$/g,'').replace(/[\p{Extended_Pictographic}\uFE0F]/gu,'').replace(/[！!♪☆★～~]+$/,'').trim()||s;
   const tag=t=>String(t).replace(/[（(].*?[）)]/g,'').trim();
   function toBook(x){return {id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:[...new Set(x.ings.map(tag))],url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),src:'ブックマーク',steps:'',week:!!x.week}}
   const keepB=()=>{try{localStorage.setItem(BK,JSON.stringify(book))}catch(e){}};
