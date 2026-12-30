@@ -458,7 +458,8 @@ const TOOLS = {
     const ask = `料理のレシピを分析して、JSON だけを返してください。説明は書かない。
 形: {"name":"料理名","servings":人数(数字),"ings":[{"n":"材料名","q":"分量"}],"steps":["手順"],"nutrition":{"kcal":0,"carb":0,"fat":0,"protein":0,"salt":0,"fiber":0,"iron":0,"zinc":0,"calcium":0,"magnesium":0,"potassium":0,"va":0,"vb1":0,"vb2":0,"vb6":0,"vb12":0,"vc":0,"vd":0,"ve":0,"vk":0,"niacin":0,"pantothenic":0,"biotin":0,"folate":0}}
 nutrition は1人分の目安(日本食品標準成分表をもとに推定)。carb・fat・protein・salt・fiber は g、ミネラル・vc・ve・niacin・pantothenic・vb1・vb2・vb6 は mg、va・vb12・vd・vk・biotin・folate は μg。
-材料と手順は与えられた内容にあるものだけ(手順がなければ空の配列)。料理のレシピでなければ {"name":""} を返す。`;
+材料と手順は与えられた内容にあるものだけ(手順がなければ空の配列)。料理のレシピでなければ {"name":""} を返す。
+画像や本文が読めず内容が正確に分からない場合は "unclear":true を付ける。宣伝・ハッシュタグ・フォローのお願いは含めない。`;
     const data = [name && '料理名: ' + name, servings && '人数: ' + servings, ings && ings.length && '材料:\n' + [].concat(ings).join('\n'), steps && steps.length && '手順:\n' + [].concat(steps).join('\n'), text && '本文:\n' + text].filter(Boolean).join('\n').slice(0, 6000);
     const content = image ? [{ type: 'text', text: data || 'この画像のレシピを読み取ってください。' }, { type: 'image_url', image_url: { url: image } }] : data;
     let out;
@@ -471,7 +472,7 @@ nutrition は1人分の目安(日本食品標準成分表をもとに推定)。c
     const str = v => String(v == null ? '' : v).slice(0, 300);
     const nutrition = {};
     for (const [k, v] of Object.entries(j.nutrition || {})) if (Number.isFinite(Number(v)) && Number(v) >= 0) nutrition[k] = Math.round(Number(v) * 100) / 100;
-    return { name: str(j.name), servings: parseInt(j.servings, 10) || 0, nutrition,
+    return { unclear: !!j.unclear, name: str(j.name), servings: parseInt(j.servings, 10) || 0, nutrition,
       ings: [].concat(j.ings || []).slice(0, 60).map(x => ({ n: str(x && x.n), q: str(x && x.q) })).filter(x => x.n),
       steps: [].concat(j.steps || []).slice(0, 40).map(str).filter(Boolean) };
   },
@@ -482,7 +483,8 @@ nutrition は1人分の目安(日本食品標準成分表をもとに推定)。c
     if (imgs.some(u => !/^data:image\/(jpeg|png|webp);base64,/.test(u)) || imgs.join('').length > 8000000) throw fail(400, '画像の形式か大きさが違います');
     const ask = `何日分かの献立(作り置きなど)を読み取って、JSON だけを返してください。説明は書かない。
 形: {"name":"まとめの名前","days":[{"label":"月曜・1日目・主菜など、書かれている区切り","dishes":[{"name":"料理名","ings":["材料名 分量"],"steps":["手順"]}]}]}
-書かれている内容だけを使い、料理・材料・手順を作り足さない。献立でなければ {"days":[]} を返す。`;
+書かれている内容だけを使い、料理・材料・手順を作り足さない。献立でなければ {"days":[]} を返す。
+文字がぼやけている・切れているなどで正確に読めない料理は、その料理に "unclear":true を付ける。宣伝・ハッシュタグ・フォローのお願いは含めない。`;
     const data = String(text || '').slice(0, 12000);
     const content = imgs.length ? [{ type: 'text', text: data || 'この画像の献立を読み取ってください。' }].concat(imgs.map(url => ({ type: 'image_url', image_url: { url } }))) : data;
     let out, j;
@@ -492,7 +494,7 @@ nutrition は1人分の目安(日本食品標準成分表をもとに推定)。c
     const raw = out && (out.choices ? out.choices[0].message.content : out.response);
     try { j = typeof raw === 'object' ? raw : JSON.parse(String(raw).match(/\{[\s\S]*\}/)[0]); } catch (e) { throw fail(502, 'AI の答えを読めませんでした。分けて読み込んでみてください'); }
     const str = v => String(v == null ? '' : v).slice(0, 300), list = v => [].concat(v || []).slice(0, 40).map(str).filter(Boolean);
-    return { name: str(j.name), days: [].concat(j.days || []).slice(0, 31).map(d => ({ label: str(d && d.label), dishes: [].concat((d && d.dishes) || []).slice(0, 12).map(x => ({ name: str(x && x.name), ings: list(x && x.ings), steps: list(x && x.steps) })).filter(x => x.name) })).filter(d => d.dishes.length) };
+    return { name: str(j.name), days: [].concat(j.days || []).slice(0, 31).map(d => ({ label: str(d && d.label), dishes: [].concat((d && d.dishes) || []).slice(0, 12).map(x => ({ name: str(x && x.name), ings: list(x && x.ings), steps: list(x && x.steps), unclear: !!(x && x.unclear) })).filter(x => x.name || x.unclear) })).filter(d => d.dishes.length) };
   },
   async 'notion-query-data-sources'(env, { data }) {
     const id = source(data.data_source_url.replace('collection://', ''));

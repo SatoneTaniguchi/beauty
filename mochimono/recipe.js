@@ -187,8 +187,9 @@
       cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
       const a=await api('recipe-ai',{image:cv.toDataURL('image/jpeg',.85)});
       if(a.unset){msg.textContent='ワーカーに AI の追加が必要です。';return}
-      if(!a.name&&!a.ings.length){msg.textContent='レシピを読み取れませんでした。';return}
-      fill(a.name,a.ings.map(x=>`${x.n} ${x.q}`.trim()),a.steps);
+      const q=cleaned({name:a.name,ings:a.ings.map(x=>`${x.n} ${x.q}`.trim()),steps:a.steps,unclear:a.unclear}),why=problem(q);
+      if(why){hold(q.name,why,'スクショ1枚',q.ings.join('\n'),{ings:q.ings,steps:q.steps});msg.textContent=`${why}ため、入力せず「保留」に記録しました。`;return}
+      fill(q.name,q.ings,q.steps);
       msg.textContent='読み取りました。確認して保存してください。';
     }catch(e){msg.textContent=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':'読み取れませんでした: '+e.message}
   }
@@ -275,14 +276,79 @@
       <div class="field"><span class="lbl">全部の材料(✓は家にある物)</span>${total(x).map(([n,a])=>`<div class="rc-line"><span><i>${atHome(n)?'✓':''}</i>${esc(n)}</span><span>${esc(a)}</span></div>`).join('')}</div>
       <div class="rc-act"><label>始める日<input type="date" id="rc-start" value="${day()}"></label><button class="btn primary" data-rc="setplan">この日からの献立に入れ直す</button><button class="btn" data-rc="delset">このまとめを消す</button></div>`;
   }
+  /* ---- きれいに読めなかった物は保存せず「保留」に記録する(アプリID = recipe:hold:ID) ---- */
+  const HK='mochimono-holds';
+  let holds=(()=>{try{return JSON.parse(localStorage.getItem(HK))||[]}catch(e){return[]}})(),holdsAt=0;
+  const keepH=()=>{try{localStorage.setItem(HK,JSON.stringify(holds))}catch(e){}};
+  const tidy=t=>String(t||'').replace(/[#＃][^\s#＃]+/g,'').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu,'').replace(/^[\s・･\-●○◎◇◆■□▶*＊☆★♪✓✔]+/,'').replace(/[☆★♪!！]+$/,'').replace(/\s+/g,' ').trim();
+  const junk=/https?:|www\.|@[A-Za-z0-9_]|フォロー|保存して|いいね|プロフ|コメント欄/;
+  function problem(q){
+    if(q.unclear)return '画像や文章がはっきり読めない';
+    if(!q.name)return '料理名が分からない';
+    if(q.name.length>40||junk.test(q.name))return '料理名に関係ない文章がまざっている';
+    if(!q.ings.length)return '材料が読み取れない';
+    if(q.ings.some(l=>l.length>40||junk.test(l)))return '材料に関係ない文章がまざっている';
+    if([q.name,...q.ings].some(t=>/\uFFFD|[?？]{2,}|□{2,}|…{2,}/.test(t)))return '文字が欠けている';
+    return '';
+  }
+  const cleaned=q=>({...q,name:tidy(q.name),ings:(q.ings||[]).map(tidy).filter(Boolean),steps:(q.steps||[]).map(tidy).filter(Boolean)});
+  function hold(name,reason,from,text,extra){
+    const h={id:String(Date.now())+Math.floor(Math.random()*1000),name:name||'(名前なし)',reason,from,text:String(text||'').slice(0,1500),d:day(),...extra};
+    holds.unshift(h);keepH();
+    chain=chain.then(async()=>{
+      try{const j=await api('notion-create-pages',{parent:{data_source_id:DS},pages:[{properties:{'名前':('保留レシピ:'+h.name+'('+reason+')').slice(0,200),'アプリID':'recipe:hold:'+h.id,'メモ':JSON.stringify(h)}}]});h.page=String(j.pages[0].id).replace(/-/g,'');keepH()}
+      catch(e){say('保留の記録を Notion に保存できませんでした')}
+    });
+  }
+  async function loadHolds(){
+    if(!token()||!window.MochiRows||Date.now()-holdsAt<5*60e3)return;
+    holdsAt=Date.now();
+    try{
+      const rows=await window.MochiRows(api),got=[];
+      for(const row of rows){if(!String(row['アプリID']||'').startsWith('recipe:hold:'))continue;try{got.push({...JSON.parse(row['メモ']),page:String(row.url).split(/[/-]/).pop()})}catch(e){}}
+      holds=got.concat(holds.filter(h=>!h.page&&!got.some(g=>g.id===h.id))).sort((a,b)=>b.id-a.id);keepH();redraw();
+    }catch(e){holdsAt=0}
+  }
+  function holdView(){
+    return `<p class="muted">きれいに読み取れず、保存していないものです。</p>${holds.map(h=>`<div class="rc-day"><b>${esc(h.name)}</b><span>${esc(h.reason)}</span><span class="muted">${dayName(h.d)} ・ ${esc(h.from)}</span>
+      ${h.url?`<a class="link" href="${esc(h.url)}" target="_blank" rel="noopener noreferrer">元のページを開く</a>`:''}${h.text?`<details class="rc-more"><summary>読み取れた内容</summary><p class="rd-steps">${esc(h.text)}</p></details>`:''}
+      <div class="rc-row"><button class="btn small" data-rc="fixhold" data-id="${h.id}">手で直して登録</button><button class="btn small" data-rc="delhold" data-id="${h.id}">消す</button></div></div>`).join('')||'<p class="muted">ありません。</p>'}`;
+  }
+  async function holdAct(a,id){
+    const h=holds.find(x=>x.id===id);if(!h)return;
+    if(a==='fixhold'){window.openRe(null);const set=(i,t)=>{const e=document.getElementById(i);if(t)e.value=t};
+      set('re-name',h.name==='(名前なし)'?'':h.name);set('re-ings',(h.ings||[]).join('\n'));set('re-steps',(h.steps||[]).join('\n'));set('re-url',h.url);set('re-paste',h.text);return}
+    if(!confirm(`保留の「${h.name}」を消しますか?`))return;
+    try{if(h.page)await api('notion-delete-pages',{page_ids:[h.page]});holds.splice(holds.indexOf(h),1);keepH();if(!holds.length)sub='list';window.MochiRows(api,true);rerender()}catch(e){say('消せませんでした')}
+  }
+  /* AI の答えを確かめて、きれいな料理だけのまとめにする。だめな物は保留へ */
+  function sift(a,from,text){
+    const days=[];let bad=0;
+    for(const d of a.days){
+      const good=[];
+      for(const raw of d.dishes){const q=cleaned(raw),why=problem(q);
+        if(why){bad++;hold(q.name,why,from+' ・ '+(tidy(d.label)||tidy(a.name)),[q.ings.join('\n'),q.steps.join('\n')].filter(Boolean).join('\n')||text,{ings:q.ings,steps:q.steps})}
+        else{delete q.unclear;good.push(q)}}
+      if(good.length)days.push({label:tidy(d.label),dishes:good});
+    }
+    return {days,bad};
+  }
   async function makeSet(input){
     making=true;note='AIが読み取っています…(少し時間がかかります)';rerender();
     try{
       const a=await api('recipe-week',input);
+      const from=input.text?'貼った文章':`スクショ${input.images.length}枚`;
       if(a.unset)note='ワーカーに AI の追加が必要です。';
-      else if(!a.days.length)note='献立を読み取れませんでした。';
-      else{note='';making=false;addSet(a.name,a.days);return}
-    }catch(e){note=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':'読み取れませんでした: '+e.message}
+      else if(!a.days.length){hold('',"献立が読み取れない",from,input.text);note='読み取れなかったので、保存せず「保留」に記録しました。'}
+      else{
+        const r=sift(a,from,input.text);
+        note=r.bad?`${r.bad}品はきれいに読めなかったので、保存せず「保留」に記録しました。`:'';
+        if(r.days.length){making=false;addSet(tidy(a.name),r.days);if(r.bad)say(note);return}
+      }
+    }catch(e){
+      note=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':'読み取れませんでした: '+e.message;
+      if(/AI の答え/.test(e.message)){hold('','AI が読み取れなかった',input.text?'貼った文章':'スクショ',input.text);note+='(「保留」に記録しました)'}
+    }
     making=false;rerender();
   }
   async function keepPlan(){
@@ -327,12 +393,13 @@
     const l=data.plan.filter(p=>p.d===day());
     return l.length?`<div class="rc-day"><b>今日のメニュー</b>${l.map(p=>p.id?`<button class="rc-dish" data-act="rdOpen" data-id="${esc(p.id)}"><span>${esc(p.name)}</span><span>›</span></button>`:`<span>${esc(p.name)}</span>`).join('')}</div>`:'';
   }
-  const tabs=()=>{loadBook();loadPlan();loadSets();
-    return `<div class="fcats rc-tabs">${[['list','レシピ'],['set','まとめ'],['plan','献立'],['buy','買い物リスト']].map(([k,l])=>`<button data-rc="tab" data-v="${k}" aria-pressed="${sub===k}">${l}${k==='buy'&&data.buy.some(b=>!b.done)?' '+data.buy.filter(b=>!b.done).length:''}</button>`).join('')}</div>${sub==='list'?todayH():''}${sub==='list'&&bookErr?`<p class="msg bad">${esc(bookErr)}</p>`:''}${sub==='list'&&loading&&!book.length?'<p class="muted">Bookmarklist を読み込んでいます…</p>':''}`};
+  const tabs=()=>{loadBook();loadPlan();loadSets();loadHolds();
+    return `<div class="fcats rc-tabs">${[['list','レシピ'],['set','まとめ'],['plan','献立'],['buy','買い物リスト'],...(holds.length?[['hold','保留 '+holds.length]]:[])].map(([k,l])=>`<button data-rc="tab" data-v="${k}" aria-pressed="${sub===k}">${l}${k==='buy'&&data.buy.some(b=>!b.done)?' '+data.buy.filter(b=>!b.done).length:''}</button>`).join('')}</div>${sub==='list'?todayH():''}${sub==='list'&&bookErr?`<p class="msg bad">${esc(bookErr)}</p>`:''}${sub==='list'&&loading&&!book.length?'<p class="muted">Bookmarklist を読み込んでいます…</p>':''}`};
   function view(){
     if(sub==='list')return '';
     let h=tabs();
-    if(sub==='set'){h+=setView()}
+    if(sub==='hold'){h+=holdView()}
+    else if(sub==='set'){h+=setView()}
     else if(sub==='plan'){
       for(let i=0;i<7;i++){
         const d=day(i),l=data.plan.filter(x=>x.d===d);
@@ -380,16 +447,22 @@
     try{
       const v=await api('recipe-url',{url});
       let ings=v.ings,steps=v.steps,ai=false;
-      if(!ings.length&&v.text){try{const a=await api('recipe-ai',{name:v.name,text:v.text});if(!a.unset&&a.ings.length){ings=a.ings.map(x=>`${x.n} ${x.q}`.trim());steps=a.steps;if(a.name)v.name=a.name;ai=true}}catch(e){}}
+      let unclear=false;
+      if(!ings.length&&v.text){try{const a=await api('recipe-ai',{name:v.name,text:v.text});if(!a.unset&&a.ings.length){ings=a.ings.map(x=>`${x.n} ${x.q}`.trim());steps=a.steps;if(a.name)v.name=a.name;ai=true;unclear=a.unclear}}catch(e){}}
+      const q=cleaned({name:v.name,ings,steps,unclear}),why=problem(q);
+      if(why){hold(q.name,why,new URL(url).hostname.replace(/^www\./,''),v.text||q.ings.join('\n'),{url,ings:q.ings,steps:q.steps});msg.textContent=`${why}ため、入力せず「保留」に記録しました。`;btn.disabled=false;return}
+      v.name=q.name;ings=q.ings;steps=q.steps;
       fill(v.name,ings,steps,new URL(url).hostname.replace(/^www\./,''));
-      msg.textContent=ings.length?(ai?'AIが読み取りました。':'読み込みました。')+'確認して保存してください。':'料理名だけ読めました。スクショをAIで読み取るか、本文を貼り付けてください。';
-    }catch(e){msg.textContent=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':e.message}
+      msg.textContent=(ai?'AIが読み取りました。':'読み込みました。')+'確認して保存してください。';
+    }catch(e){msg.textContent=/unknown tool/.test(e.message)?'ワーカーの貼り替えがまだです。':e.message;
+      if(/読み取れません/.test(e.message)){hold('','ページが読み取れない','URL','',{url});msg.textContent+='(「保留」に記録しました)'}}
     btn.disabled=false;
   }
   document.addEventListener('click',async e=>{
     const el=e.target.closest&&e.target.closest('[data-rc]');if(!el||!el.matches('button'))return;
     const a=el.dataset.rc,v=el.dataset.v,id=el.dataset.id,r=id&&window.allRecipes().find(x=>x.id===id);
     if(['openset','keepplan','fromtext','setplan','resave','split','delset'].includes(a))setAct(a,el);
+    else if(a==='fixhold'||a==='delhold')holdAct(a,id);
     else if(a==='tab'){sub=v;rerender()}
     else if(a==='serv'){const k=times[id]||1,n=base[id]||0;times[id]=Math.max(n?1/n:.5,Math.min(n?20/n:6,k+Number(v)*(n?1/n:.5)));window.renderRd()}
     else if(a==='plan'&&r){const d=document.getElementById('rc-date').value||day();data.plan.push({d,id,name:r.name});savePlan();say(`${dayName(d)}の献立に入れました`);rerender()}
