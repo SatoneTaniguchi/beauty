@@ -375,6 +375,7 @@
     let h=note?`<p class="msg bad">${esc(note)}</p>`:'';
     h+=`<button class="btn small wide${putting?' primary':''}" data-mact="putting">${putting?'入れ終わる':'まとめて場所に入れる'}</button>`;
     if(putting){
+      if(makeup&&!makeupPlaces().includes(putTo))putTo='ドレッサー';
       h+=`<div class="pl-field"><select data-mput="1" aria-label="入れる場所">${placeOpts(putTo,'場所を選ぶ',wear,makeup)}</select><input type="text" data-mputnew="1" placeholder="新しい場所を入力" autocomplete="off" aria-label="新しい場所"></div>
         <p class="wr-sub">タップした物が「${esc(putTo)}」に入ります。もう一度タップすると外れます。</p>`;
       /* まだ場所が無い物を先に出す */
