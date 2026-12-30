@@ -170,7 +170,7 @@
   function extra(r){
     setTimeout(()=>{loadInfo().then(()=>{const c=document.querySelector('#rd-body .rc-cook');if(c&&c.isConnected)c.innerHTML=cookedH(r.id)})},0);
     const m=mine[r.id]||{};if(m.servings)base[r.id]=m.servings;
-    return `${badge(r)}${m.note?`<p class="muted">${esc(m.note)}</p>`:''}${nutriH(m.n,m.other)}<div class="rc-cook">${cookedH(r.id)}</div>`;
+    return `${badge(r)}${r.added?`<p class="muted">登録日: ${esc(r.added.replace(/-/g,'/'))}</p>`:''}${m.note?`<p class="muted">${esc(m.note)}</p>`:''}${nutriH(m.n,m.other)}<div class="rc-cook">${cookedH(r.id)}</div>`;
   }
   /* 「にんじん 1本」を名前と分量に分ける */
   function split(line){
@@ -408,7 +408,7 @@
         <h2 id="rd-title">${esc(r.name)}</h2>
         ${chips.length?`<div class="fcats multi rc-chips">${chips.map(c=>`<span>${esc(c)}</span>`).join('')}</div>`:''}
         ${r.stars||r.want?`<p class="muted">${r.stars?'★'.repeat(r.stars)+' ':''}${r.want?'作りたい':''}</p>`:''}
-        ${badge(r)}${r.book&&r.note?`<p class="muted">${esc(r.note)}</p>`:''}${r.book?`<p class="muted">出典: ${esc(r.src)}</p>${nutriH(r.n,r.other)}`:''}
+        ${badge(r)}${r.book&&r.note?`<p class="muted">${esc(r.note)}</p>`:''}${r.book?`<p class="muted">出典: ${esc(r.src)}${r.added?' ・ 登録日: '+esc(r.added.replace(/-/g,'/')):''}</p>${nutriH(r.n,r.other)}`:''}
         ${!v&&!err?'<p class="muted">材料と作り方を読み込んでいます…</p>':''}${err?`<p class="msg bad">${esc(err)}</p>`:''}
         ${ings.length?`<div class="field"><span class="lbl">材料${base[r.id]?' '+base[r.id]+'人分':''}(✓は家にある物)</span>${servings(r.id)}<div>${ings.map(x=>{const [n,q]=split(scale(r.id,x));return `<div class="rc-line"><span><i>${atHome(x)?'✓':''}</i>${esc(n)}</span><span>${esc(q)}</span></div>`}).join('')}</div></div>`:''}
         <div class="field"><span class="lbl">手順</span>${steps.length?`<ol class="rc-steps">${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'<p class="muted">手順は登録されていません</p>'}</div>
