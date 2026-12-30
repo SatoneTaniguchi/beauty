@@ -12,7 +12,7 @@
     return j;
   }
   const say=t=>window.mochiToast&&window.mochiToast(t);
-  const redraw=()=>{const a=document.activeElement;if(a&&(a.id==='rq'||a.id==='rc-new'))return;if(window.mochiRender&&document.querySelector('[data-rc=tab]'))window.mochiRender()};
+  const redraw=()=>{const a=document.activeElement;if(a&&(a.id==='rq'||a.id==='rc-new'||(a.dataset&&a.dataset.fcheck)))return;if(window.mochiRender&&document.querySelector('[data-rc=tab],.tabs [data-tab=food][aria-current=page]'))window.mochiRender()};
   const rerender=()=>window.mochiRender&&window.mochiRender();
   const day=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
   const dayName=s=>{const d=new Date(s+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${'日月火水木金土'[d.getDay()]})`};
@@ -386,6 +386,34 @@
     if(images.length)makeSet({images});else{note='画像を開けませんでした';rerender()}
   }
 
+  /* ---- レシピ・食材の確認(持ち物の仕分け確認とは別) ---- */
+  /* 「その他」のままでいい食材の名前は、好みの設定の1行(アプリID = chk:foodok)に残す */
+  const OK='mochimono-foodok';
+  let okFood=(()=>{try{return JSON.parse(localStorage.getItem(OK))||[]}catch(e){return[]}})(),okPage='',okAt=0;
+  async function loadOk(){
+    if(!token()||!window.MochiRows||Date.now()-okAt<5*60e3)return;
+    okAt=Date.now();
+    try{const row=(await window.MochiRows(api)).find(x=>String(x['アプリID']||'')==='chk:foodok');
+      if(row){okPage=String(row.url).split(/[/-]/).pop();okFood=[...new Set(okFood.concat(JSON.parse(row['メモ']||'[]')))];localStorage.setItem(OK,JSON.stringify(okFood));rerender()}}catch(e){okAt=0}
+  }
+  function keepFood(name){
+    okFood.push(name);try{localStorage.setItem(OK,JSON.stringify(okFood))}catch(e){}
+    chain=chain.then(async()=>{
+      const props={'名前':'確認した食材','アプリID':'chk:foodok','メモ':JSON.stringify(okFood.slice(-300))};
+      try{if(okPage)await api('notion-update-page',{page_id:okPage,properties:props});else{const j=await api('notion-create-pages',{parent:{data_source_id:DS},pages:[{properties:props}]});okPage=String(j.pages[0].id).replace(/-/g,'')}}
+      catch(e){say('Notion に保存できませんでした')}
+    });
+  }
+  const marked=()=>window.allRecipes().filter(r=>!r.set&&['要確認','読み取れない'].includes(meta(r).check));
+  const unknown=foods=>foods.filter(f=>!okFood.includes(f.name));
+  const checkCount=foods=>{loadOk();loadMine();loadBook();return marked().length+unknown(foods).length};
+  function checkView(foods,cats){
+    loadMine();loadBook();loadOk();
+    const l=marked(),f=unknown(foods),rest=window.allRecipes().filter(r=>!r.set&&!meta(r).check).length;
+    return `<div class="rc-day"><b>レシピ(${l.length})</b>${l.map(r=>`<button class="rc-dish" data-act="rdOpen" data-id="${esc(r.id)}"><span>${esc(r.name)}</span>${badge(r)}</button>`).join('')||'<span class="muted">確認するレシピはありません。</span>'}${rest?`<span class="muted">まだ AI が見ていないレシピが ${rest} 件あります。</span>`:''}</div>
+      <div class="rc-day"><b>食材(${f.length})</b>${f.map(x=>`<div class="rc-row"><button class="rc-link" data-act="foodOpen" data-id="${esc(x.id)}">${esc(x.name)}</button><select data-fcheck="${esc(x.id)}" aria-label="${esc(x.name)}の分類"><option value="">分類を選ぶ</option>${cats.map(([k,v])=>`<option value="${k}">${k==='他'?'その他のままでいい':v}</option>`).join('')}</select></div>`).join('')||'<span class="muted">確認する食材はありません。</span>'}</div>`;
+  }
+
   /* ---- 画面 ---- */
   let sub='list';
   function todayH(){
@@ -493,8 +521,8 @@ a.rc-open{display:block;text-align:center;text-decoration:none;box-sizing:border
 .rc-dish{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:0;border-radius:10px;background:#fff;padding:12px;font:inherit;color:inherit}
 .rc-steps{margin:0;padding-left:1.4em;line-height:1.6}
 .rc-day{background:#F5FAFD;border-radius:12px;padding:10px 12px;margin:6px 0;display:flex;flex-direction:column;gap:6px}
-.rc-row{display:flex;gap:8px;align-items:center}.rc-link{flex:1;text-align:left;border:0;background:none;padding:4px 0;font:inherit;color:inherit;min-width:0}
+.rc-row{display:flex;gap:8px;align-items:center}.rc-row select{font-size:16px;max-width:48%}.rc-link{flex:1;text-align:left;border:0;background:none;padding:4px 0;font:inherit;color:inherit;min-width:0}
 .rc-buy{display:flex;gap:10px;align-items:center;min-height:42px;border-bottom:1px solid #E3EEF5}.rc-buy input{width:22px;height:22px}.rc-buy.done span{text-decoration:line-through;opacity:.5}`;
   document.head.appendChild(css);
-  window.MochiRecipe={badge,loadMine,book:()=>book.concat(dishes()),tabs,view,thumb,servings,scale,actions,detail,extra};
+  window.MochiRecipe={checkCount,checkView,keepFood,badge,loadMine,book:()=>book.concat(dishes()),tabs,view,thumb,servings,scale,actions,detail,extra};
 })();
