@@ -404,7 +404,7 @@
       const steps=done&&r.how.length?r.how:(v?v.steps.map(tidy).filter(Boolean):[]);
       if(r.serves)base[r.id]=r.serves;
       const chips=(r.ings||[]).slice(0,3).concat(r.tags||[]);
-      el.innerHTML=`${v&&v.image?`<img class="rc-big" src="${esc(v.image)}" alt="" referrerpolicy="no-referrer">`:''}
+      el.innerHTML=`${v&&v.image?`<button type="button" class="rc-bigbtn" data-mact="zoom" data-v="${esc(v.image)}" aria-label="画像を拡大"><img class="rc-big" src="${esc(v.image)}" alt="" referrerpolicy="no-referrer"><span>タップで拡大</span></button>`:''}
         <h2 id="rd-title">${esc(r.name)}</h2>
         ${chips.length?`<div class="fcats multi rc-chips">${chips.map(c=>`<span>${esc(c)}</span>`).join('')}</div>`:''}
         ${r.stars||r.want?`<p class="muted">${r.stars?'★'.repeat(r.stars)+' ':''}${r.want?'作りたい':''}</p>`:''}
@@ -459,6 +459,7 @@
   const css=document.createElement('style');
   css.textContent=`.rcard2:has(.rc-thumb){position:relative;padding-left:90px;min-height:92px}.rc-thumb{position:absolute;left:14px;top:14px;width:64px;height:64px;border-radius:12px;background:#EAF5FB;overflow:hidden}
 .rc-thumb img,.rc-big{width:100%;height:100%;object-fit:cover;display:block}.rc-big{max-height:220px;border-radius:12px}
+.rc-bigbtn{display:block;width:100%;padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer}.rc-bigbtn span{display:block;font-size:.72rem;opacity:.6;text-align:right}
 .rc-badge{display:inline-block;align-self:flex-start;padding:2px 10px;border-radius:999px;background:#FDF0E3;color:#9A5B16;font-size:.75rem}
 .rc-serv{display:flex;align-items:center;gap:12px;margin:4px 0}
 .rc-act{display:flex;flex-direction:column;gap:8px}.rc-act label{display:flex;gap:8px;align-items:center}.rc-act input{font-size:16px}
