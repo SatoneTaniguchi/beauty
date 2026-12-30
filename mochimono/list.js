@@ -46,16 +46,20 @@
     if(loading[status]||!token()||(!force&&(errors[status]||(c&&Date.now()-c.t<5*60e3&&!c.rows.some(r=>r.created===undefined)))))return;
     loading[status]=true;errors[status]='';
     try{
-      let rows=[],start;
+      let rows=[],start;const began=Date.now();
       for(let i=0;i<30;i++){
         const j=await api('list-query',{status,start_cursor:start});
         rows=rows.concat(j.results.filter(r=>!(r.places||[]).includes(GONE)));
         if(!j.has_more||!j.next_cursor)break;start=j.next_cursor;
       }
+      /* 読み込みの間(と直前)にアプリで変えた内容は、取ってきた古い内容より優先する */
+      rows=rows.map(r=>{const m=moved[r.id];return m&&m.t>began-60e3?Object.assign(r,m.v):r}).filter(r=>!r.status||r.status===status);
       data[status]={rows,t:Date.now()};keep(CACHE,data);
     }catch(e){errors[status]=e.message}
     loading[status]=false;redraw();
   }
+  const moved={};
+  const touch=(r,keys)=>{const v=(moved[r.id]&&moved[r.id].v)||{};keys.forEach(k=>v[k]=Array.isArray(r[k])?r[k].slice():r[k]);moved[r.id]={t:Date.now(),v}};
   let past=false; /* 過去フォルダ(Notion のステータス「捨てた」)を見ている */
   const statusOf=k=>k==='want'?'欲しい！':past?'捨てた':'持ち物リスト';
   const nameOf=r=>(r.short||r.name||'').trim()||'(名前なし)';
@@ -66,7 +70,7 @@
   const big=r=>parseInt(r.cat,10)||9;
   const subName=r=>String(r.cat||'').split('｜')[1]||'その他';
   function rowsFor(k){
-    let rows=((data[statusOf(k)]||{}).rows||[]).filter(r=>!(r.places||[]).includes('削除'));
+    let rows=((data[statusOf(k)]||{}).rows||[]).filter(r=>!(r.places||[]).includes('削除')&&(!r.status||r.status===statusOf(k)));
     if(CATS[k])rows=rows.filter(r=>CATS[k].includes(big(r)));
     if(k==='all'&&!past)rows=rows.filter(r=>big(r)!==1); /* 食べものは食材タブに出す */
     if(k==='clothes'&&!past&&!report&&loc)rows=rows.filter(r=>homeOf(r)===(loc==='here'?'':loc));
@@ -314,12 +318,12 @@
   const pouchChain={};
   function setPouch(r,n,on){
     const before=r.places.slice();
-    r.places=on?[...before.filter(p=>p!==POUCHES[n]),POUCHES[n]]:before.filter(p=>p!==POUCHES[n]);
+    r.places=on?[...before.filter(p=>p!==POUCHES[n]),POUCHES[n]]:before.filter(p=>p!==POUCHES[n]);touch(r,['places']);
     note='';keep(CACHE,data);redraw();
     const places=r.places.slice();
     pouchChain[r.id]=(pouchChain[r.id]||Promise.resolve()).then(async()=>{
       try{await api('list-edit',{page_id:r.id,places})}
-      catch(e){r.places=before;keep(CACHE,data);note='保存できませんでした: '+e.message;redraw()}
+      catch(e){r.places=before;delete moved[r.id];keep(CACHE,data);note='保存できませんでした: '+e.message;redraw()}
     });
   }
   /* 服の置き場所: Notion の「保管場所」の「〇〇の実家」を使う。付いていなければ今の家 */
@@ -341,12 +345,12 @@
   const placeOf=r=>(r.places||[]).filter(p=>!isTag(p)).map(p=>isHome(p)?homeName(p):p)[0]||'';
   function setPlace(r,name){
     const before=r.places.slice();
-    r.places=[...before.filter(isTag),...(name?[name]:[])];
+    r.places=[...before.filter(isTag),...(name?[name]:[])];touch(r,['places']);
     note='';keep(CACHE,data);redraw();
     const places=r.places.slice();
     pouchChain[r.id]=(pouchChain[r.id]||Promise.resolve()).then(async()=>{
       try{await api('list-edit',{page_id:r.id,places})}
-      catch(e){r.places=before;keep(CACHE,data);note='保存できませんでした: '+e.message;redraw()}
+      catch(e){r.places=before;delete moved[r.id];keep(CACHE,data);note='保存できませんでした: '+e.message;redraw()}
     });
   }
   const setHome=setPlace;
@@ -811,9 +815,9 @@
   function remove(list){
     if(!list.length)return;
     const back=list.map(r=>({r,status:r.status,places:(r.places||[]).slice()}));
-    back.forEach(({r,status})=>{const c=data[status];if(c)c.rows=c.rows.filter(x=>x.id!==r.id)});
+    back.forEach(({r,status})=>{const c=data[status];if(c)c.rows=c.rows.filter(x=>x.id!==r.id);moved[r.id]={t:Date.now(),v:{status:'捨てた'}}});
     keep(CACHE,data);sel=null;draft=null;note='';redraw();
-    const restore=()=>back.forEach(({r,status,places})=>{r.status=status;r.places=places;const c=data[status];if(c&&!c.rows.some(x=>x.id===r.id))c.rows.push(r)});
+    const restore=()=>back.forEach(({r,status,places})=>{delete moved[r.id];r.status=status;r.places=places;const c=data[status];if(c&&!c.rows.some(x=>x.id===r.id))c.rows.push(r)});
     const send=(r,status,places)=>goneChain[r.id]=(goneChain[r.id]||Promise.resolve()).then(async()=>{
       await api('list-edit',{page_id:r.id,places});
       await api('list-update',{page_id:r.id,status});
@@ -981,6 +985,7 @@
     const before=Object.assign({},r);
     Object.assign(r,change);note='';
     if(change.bought){r.added=change.bought;r.bought=true}
+    touch(r,Object.keys(change).concat(change.bought?['added','bought']:[]));
     if(change.status){
       data[before.status].rows=data[before.status].rows.filter(x=>x!==r);
       if(data[change.status])data[change.status].rows.push(r);
@@ -991,7 +996,7 @@
     catch(e){
       /* 保存できなかった変更は、この端末にも残さない */
       for(const k of Object.keys(change))r[k]=before[k];
-      r.added=before.added;r.bought=before.bought;
+      r.added=before.added;r.bought=before.bought;delete moved[r.id];
       if(change.status){
         if(data[change.status])data[change.status].rows=data[change.status].rows.filter(x=>x!==r);
         if(data[before.status]&&!data[before.status].rows.includes(r))data[before.status].rows.push(r);
