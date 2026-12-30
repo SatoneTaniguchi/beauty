@@ -335,7 +335,7 @@
   const homes=()=>[...new Set([...HOMES,...((data['持ち物リスト']||{}).rows||[]).map(homeOf).filter(Boolean)])];
   let loc='', moving=false, dest=HOMES[0];
   /* 保管場所: Notion の「保管場所」に付ける。ポーチと「削除」の印はそのまま残し、場所(実家も含む)は1つにする */
-  const PLACES=['クローゼット','キッチン洋服ラック','ドレッサー','ロフト','無印収納ケース','靴箱','玄関','リビング','テレビ台','ベッド','洗面台','洗面台1段目','洗面台2段目','脱衣場','トイレ','シンク上','シンク下','キッチンワゴン','冷蔵庫/冷凍庫'];
+  const PLACES=['クローゼット','キッチン洋服ラック','ドレッサー','ドレッサー奥底','ロフト','無印収納ケース','靴箱','玄関','リビング','テレビ台','ベッド','洗面台','洗面台1段目','洗面台2段目','脱衣場','トイレ','シンク上','シンク下','キッチンワゴン','冷蔵庫/冷凍庫'];
   const isTag=p=>/持ち運び/.test(p)||p===GONE;
   const placesOf=r=>[...new Set((r.places||[]).filter(p=>p!==GONE).map(p=>isHome(p)?homeName(p):p))];
   const placeOf=r=>(r.places||[]).filter(p=>!isTag(p)).map(p=>isHome(p)?homeName(p):p)[0]||'';
@@ -356,7 +356,7 @@
   const placeOpts=(cur_,none,wear)=>`<option value="">${none}</option>`+[...new Set([...(wear?clothesPlaces():allPlaces()),...(cur_?[cur_]:[])])].map(p=>`<option${p===cur_?' selected':''}>${esc(p)}</option>`).join('');
   const placeField=r=>`<span class="lbl">保管場所</span><div class="pl-field"><select data-mplace="${esc(r.id)}" aria-label="保管場所">${placeOpts(placeOf(r),'まだ決めていない',big(r)===6&&!isSmall(r))}</select><input type="text" data-mnewplace="${esc(r.id)}" placeholder="新しい場所を入力" autocomplete="off" aria-label="新しい保管場所"></div>`;
   /* 保管場所ごとの見た目 */
-  const lookOf=p=>/クローゼット|ラック|ハンガー|実家/.test(p)?'closet':/ドレッサー|鏡台/.test(p)?'dresser':/ケース|引き出し|タンス|チェスト|ボックス/.test(p)?'case':/洗面|脱衣|トイレ|シンク|冷蔵|風呂|浴/.test(p)?'tile':/ポーチ|バッグ/.test(p)?'pouch':'shelf';
+  const lookOf=p=>p==='ドレッサー奥底'?'case':/クローゼット|ラック|ハンガー|実家/.test(p)?'closet':/ドレッサー|鏡台/.test(p)?'dresser':/ケース|引き出し|タンス|チェスト|ボックス/.test(p)?'case':/洗面|脱衣|トイレ|シンク|冷蔵|風呂|浴/.test(p)?'tile':/ポーチ|バッグ/.test(p)?'pouch':'shelf';
   let pv=false /* 「全て」の保管場所の画面 */, putting=false, putTo=PLACES[0], unsetOpen=false;
   /* 所在の中の並び: 大きな分類 → メイクは括りの順、服は上から下の順 → 名前 */
   const WEARORDER=['アウター','ジャケット','カーディガン','ワンピース','セットアップ','ニット','スウェット','Tシャツ','トップス','インナー','ボトムス','スカート','下着','靴下','靴'];
@@ -384,12 +384,15 @@
     rows.forEach(r=>{const ps=placesOf(r);if(!ps.length)unset.push(r);ps.forEach(p=>{if(!m.has(p))m.set(p,[]);m.get(p).push(r)})});
     const tags=Object.values(POUCHES);
     /* メイクは、ポーチ①② → ドレッサー → その他。空でも出して、そこから入れられる */
-    if(makeup){if(!m.has('ドレッサー'))m.set('ドレッサー',[]);tags.forEach(t=>m.set(t,cosmetics().filter(r=>(r.places||[]).includes(t))))}
-    const order_=makeup?[...tags,'ドレッサー',...allPlaces()]:allPlaces(), at=p=>{const i=order_.indexOf(p);return i<0?999:i};
+    /* ドレッサーの上(天板)には1軍を置く。場所をまだ決めていない1軍も、ここに出す(保存はしない) */
+    const top=makeup?rows.filter(r=>r.freq==='1軍'&&(placeOf(r)==='ドレッサー'||!placesOf(r).length)):[];
+    top.forEach(r=>{const i=unset.indexOf(r);if(i>=0)unset.splice(i,1)});
+    if(makeup){['ドレッサー','ドレッサー奥底'].forEach(p=>{if(!m.has(p))m.set(p,[])});if(top.length)m.set('ドレッサー',[...m.get('ドレッサー').filter(r=>!top.includes(r)),...top]);tags.forEach(t=>m.set(t,cosmetics().filter(r=>(r.places||[]).includes(t))))}
+    const order_=makeup?[...tags,'ドレッサー','ドレッサー奥底',...allPlaces()]:allPlaces(), at=p=>{const i=order_.indexOf(p);return i<0?999:i};
     const pno=p=>Object.keys(POUCHES).find(k=>POUCHES[k]===p);
     let h='';
     h+=[...m.keys()].sort((a,b)=>at(a)-at(b)).map(p=>{const l=m.get(p), look=lookOf(p);
-      return `<section class="ml-group" data-drop="${esc(p)}"><h3 class="ml-head"><span>${esc(pno(p)?'ポーチ'+MARK[pno(p)]:p)}</span><span class="num">${l.length}</span>${makeup&&pno(p)?`<button class="btn small pl-add" data-mact="fill" data-v="${pno(p)}">+ 入れる</button>`:''}</h3><div class="pl pl-${look}">${look==='dresser'?'<i class="pl-mirror" aria-hidden="true"></i>':''}<div class="ml-grid">${l.length?byCat(l).map(r=>itemH(r,key+'pl:'+p)).join(''):''}</div></div></section>`}).join('');
+      return `<section class="ml-group" data-drop="${esc(p)}"><h3 class="ml-head"><span>${esc(pno(p)?'ポーチ'+MARK[pno(p)]:p==='ドレッサー奥底'?'奥底':p)}</span><span class="num">${l.length}</span>${makeup&&pno(p)?`<button class="btn small pl-add" data-mact="fill" data-v="${pno(p)}">+ 入れる</button>`:''}</h3><div class="pl pl-${look}">${look==='dresser'?'<i class="pl-mirror" aria-hidden="true"></i>':''}${p==='ドレッサー'&&top.length?`<p class="pl-toplabel">1軍 ${top.length}</p><div class="ml-grid pl-top">${byCat(top).map(r=>itemH(r,key+'pl:top')).join('')}</div>`:''}<div class="ml-grid">${byCat(l.filter(r=>p!=='ドレッサー'||!top.includes(r))).map(r=>itemH(r,key+'pl:'+p)).join('')}</div></div></section>`}).join('');
     return {h,unset};
     };
     const main=furniture(wear?rows.filter(r=>!isSmall(r)):rows,'');
@@ -1183,6 +1186,8 @@ section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px
 .pl-shelf .ml-cell::after,.pl-dresser .ml-cell::after{content:'';display:block;height:7px;margin:auto -3px 0;background:#d5b78c;border-image:linear-gradient(#d5b78c,#d5b78c) fill 0//0 100vw}
 .pl-dresser{background:#fff5f8;border-color:#f1cdd8}
 .pl-mirror{display:block;width:92px;height:62px;margin:0 auto 8px;border-radius:50%;background:linear-gradient(135deg,#fff 0 30%,#d8eef9 50%,#f4fbff 70%,#cde6f4);border:5px solid #e8b9c7}
+.pl-toplabel{margin:0 0 4px;font-size:.68rem;font-weight:700;color:#a55a70;text-align:center}
+.pl-dresser .pl-top{margin-bottom:14px}
 .pl-tile{background:#f4fbfe linear-gradient(#dceef7 1px,transparent 1px) 0 0/24px 24px;border:2px solid #cfe4ef}
 .pl-tile .ml-cell::after{content:'';display:block;height:6px;margin:auto -3px 0;background:#c4d8e4;border-image:linear-gradient(#c4d8e4,#c4d8e4) fill 0//0 100vw}
 .pl-case{background:#eef3f6;border:2px solid #cddae2}
