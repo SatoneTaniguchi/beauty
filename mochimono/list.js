@@ -570,6 +570,12 @@
     return `<div class="ml-corner">${edit}${box}<button data-mact="${plain?'toss':'discard'}" data-id="${esc(r.id)}" aria-label="捨てる" title="捨てる">${BINI}</button></div>`;
   }
   const freqH=r=>`<div class="fcats multi cattabs" role="group" aria-label="使用頻度">${FREQS.map(f=>`<button data-mact="freq" data-id="${esc(r.id)}" data-v="${f}" aria-pressed="${r.freq===f}">${f}</button>`).join('')}</div>`;
+  /* 所在の画面では、詳細を開いてすぐ1タップで場所を決められるようにする */
+  const quickPlaceH=r=>{
+    const wear=big(r)===6&&!isSmall(r), now=placeOf(r), names=big(r)===3?makeupPlaces():wear?clothesPlaces():allPlaces();
+    const pk=[3,4,5].includes(big(r))?Object.keys(POUCHES).map(n=>`<button data-mact="pk" data-id="${esc(r.id)}" data-v="${n}" aria-pressed="${inPouch(r,n)}">ポーチ${MARK[n]}</button>`).join(''):'';
+    return `<div class="fcats multi cattabs" role="group" aria-label="保管場所">${pk}${names.map(p=>`<button data-mact="pl1" data-id="${esc(r.id)}" data-v="${esc(p)}" aria-pressed="${now===p}">${esc(p==='ドレッサー奥底'?'奥底':p)}</button>`).join('')}</div>`;
+  };
   function itemH(r,where){
     /* 上の「最近着た服」と下の一覧の両方に出る服は、タップした方だけ開く */
     const spot=typeof where==='string'?where:'';
@@ -585,6 +591,7 @@
       h+=`<div class="ml-panel ml-detail">${corner(r)}<div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
       /* 1軍などは、編集を開かなくてもすぐ押せるようにする */
       if(r.status==='持ち物リスト'&&big(r)!==1)h+=freqH(r);
+      if(r.status==='持ち物リスト'&&big(r)!==1&&spot.includes('pl:'))h+=quickPlaceH(r);
       if(more===r.id){
       if(!draft||draft.id!==r.id)draft=startDraft(r);
       h+=editForm(r);
@@ -1031,6 +1038,7 @@
     else if(a==='part'){part=v;sel=null;draft=null;paint()}
     else if(a==='report'){trying=v==='try';report=trying?'':v;if(trying)loadBody();if(v==='coord')load('捨てた');moving=false;putting=false;if(v){order='';loc=''}sel=null;draft=null;redraw()}
     else if(a==='putting'){putting=!putting;sel=null;draft=null;paint()}
+    else if(a==='pl1'&&r){setPlace(r,placeOf(r)===v?'':v)}
     else if(a==='put'&&r){if(putTo)setPlace(r,placeOf(r)===putTo?'':putTo);else window.MochiToast&&MochiToast('先に入れる場所を選んでください。')}
     else if(a==='unset'){unsetOpen=!unsetOpen;sel=null;paint()}
     else if(a==='fopen'){fopen=!fopen;paint()}
