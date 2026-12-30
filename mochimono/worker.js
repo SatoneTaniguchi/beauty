@@ -466,7 +466,8 @@ const TOOLS = {
         const p = pg.properties;
         results.push({ id: pg.id, name: plain(p['名前'] && p['名前'].title), url: (p.URL && p.URL.url) || '', memo: plain(p['MEMO'] && p['MEMO'].rich_text),
           rate: (p['評価'] && p['評価'].select && p['評価'].select.name) || '', tags: names(p['詳細タグ']).concat(names(p['サブタグ']).filter(x => x !== '料理')),
-          ings: names(p['材料(肉/魚) ']).concat(names(p['材料(野菜)']), names(p['材料(調味料/その他)'])), at: pg.created_time, week: !!(p['今週のメニュー'] && p['今週のメニュー'].checkbox), source: plain(p['出典'] && p['出典'].rich_text), ...checked(p, '材料と分量') });
+          ings: names(p['材料(肉/魚) ']).concat(names(p['材料(野菜)']), names(p['材料(調味料/その他)'])), at: pg.created_time, week: !!(p['今週のメニュー'] && p['今週のメニュー'].checkbox), source: plain(p['出典'] && p['出典'].rich_text), ...checked(p, '材料と分量'),
+          rel: [...new Set([p['関連レシピ'], p['関連元']].flatMap(v => ((v && v.relation) || []).map(x => x.id)))], relNote: plain(p['関連メモ'] && p['関連メモ'].rich_text) });
       }
       if (!j.has_more) break;
       cursor = j.next_cursor;

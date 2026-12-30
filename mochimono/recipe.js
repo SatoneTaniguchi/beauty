@@ -25,7 +25,7 @@
   const tag=t=>String(t).replace(/[（(].*?[）)]/g,'').trim();
   const siteName=u=>{const h=((String(u).match(/^https?:\/\/([^/]+)/)||[])[1]||'').replace(/^(www|m)\./,'');
     return /instagram/.test(h)?'Instagram':/youtu/.test(h)?'YouTube':/tiktok/.test(h)?'TikTok':/delishkitchen/.test(h)?'DELISH KITCHEN':/cookpad/.test(h)?'クックパッド':/kurashiru/.test(h)?'クラシル':/irisohyama/.test(h)?'アイリスオーヤマ':h};
-  function toBook(x){return {check:x.check||'',note:x.note||'',n:x.n||null,other:x.other||'',serves:x.servings||0,made:x.made||[],how:x.how||[],id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:[...new Set(x.ings.map(tag))],url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),src:x.source||siteName(x.url)||'ブックマーク',steps:'',week:!!x.week}}
+  function toBook(x){return {rel:x.rel||[],relNote:x.relNote||'',check:x.check||'',note:x.note||'',n:x.n||null,other:x.other||'',serves:x.servings||0,made:x.made||[],how:x.how||[],id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:[...new Set(x.ings.map(tag))],url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),src:x.source||siteName(x.url)||'ブックマーク',steps:'',week:!!x.week}}
   const keepB=()=>{try{localStorage.setItem(BK,JSON.stringify(book))}catch(e){}};
   async function loadBook(){
     if(loading||!token()||Date.now()-bookAt<10*60e3)return;
@@ -446,6 +446,13 @@
     return h;
   }
   const actions=r=>`<div class="rc-act"><label>献立の日<input type="date" id="rc-date" value="${day()}"></label><button class="btn primary" data-rc="plan" data-id="${esc(r.id)}">献立に入れる</button><button class="btn" data-rc="buy" data-id="${esc(r.id)}">足りない材料を買い物リストへ</button></div>`;
+  /* 関連レシピ: Notion の「関連レシピ/関連元」と「関連メモ」 */
+  function relH(r){
+    if(!r.book)return'';
+    const list=(r.rel||[]).map(id=>window.allRecipes().find(x=>x.page===id)).filter(Boolean);
+    if(!list.length&&!r.relNote)return'';
+    return `<div class="field rc-rel"><span class="lbl">関連レシピ</span>${r.relNote?`<p class="rd-steps">${esc(r.relNote)}</p>`:''}${list.map(x=>`<button type="button" class="btn wide" data-act="rdOpen" data-id="${esc(x.id)}">${esc(x.name)} ›</button>`).join('')}</div>`;
+  }
   function detail(r){
     const el=document.getElementById('rd-body');
     const paint=(v,err)=>{
@@ -463,6 +470,7 @@
         ${!v&&!err?'<p class="muted">材料と作り方を読み込んでいます…</p>':''}${err?`<p class="msg bad">${esc(err)}</p>`:''}
         ${ings.length?`<div class="field"><span class="lbl">材料${base[r.id]?' '+base[r.id]+'人分':''}(✓は家にある物)</span>${servings(r.id)}<div>${ings.map(x=>{const [n,q]=split(scale(r.id,x));return `<div class="rc-line"><span><i>${atHome(x)?'✓':''}</i>${esc(n)}</span><span>${esc(q)}</span></div>`}).join('')}</div></div>`:''}
         <div class="field"><span class="lbl">手順</span>${steps.length?`<ol class="rc-steps">${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'<p class="muted">手順は登録されていません</p>'}</div>
+        ${relH(r)}
         ${r.memo?`<div class="field"><span class="lbl">メモ</span><p class="rd-steps">${esc(r.memo)}</p></div>`:''}
         <div class="rc-cook">${cookedH(r.id)}</div>
         ${igH(r.url)}
