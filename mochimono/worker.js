@@ -152,7 +152,7 @@ function checked(p, ingsName) {
   const lines = k => text(k).split('\n').map(x => x.trim()).filter(Boolean);
   const n = {};
   for (const [k, name] of NUT) if (p[name] && p[name].number != null) n[k] = p[name].number;
-  return { check: (p['確認'] && p['確認'].select && p['確認'].select.name) || '', note: text('確認メモ'), servings: (p['人分'] && p['人分'].number) || 0,
+  return { tools: ((p['調理器具'] && p['調理器具'].multi_select) || []).map(x => x.name), check: (p['確認'] && p['確認'].select && p['確認'].select.name) || '', note: text('確認メモ'), servings: (p['人分'] && p['人分'].number) || 0,
     made: lines(ingsName), how: lines('作り方').map(x => x.replace(/^\d+[.．、)]\s*/, '')), n: Object.keys(n).length ? n : null, other: text('その他の栄養') };
 }
 /* 保存してあるページの行から、材料と手順だけを取り出す(最初にある1組だけ。宣伝や「おすすめ」は拾わない) */

@@ -25,7 +25,7 @@
   const tag=t=>String(t).replace(/[（(].*?[）)]/g,'').trim();
   const siteName=u=>{const h=((String(u).match(/^https?:\/\/([^/]+)/)||[])[1]||'').replace(/^(www|m)\./,'');
     return /instagram/.test(h)?'Instagram':/youtu/.test(h)?'YouTube':/tiktok/.test(h)?'TikTok':/delishkitchen/.test(h)?'DELISH KITCHEN':/cookpad/.test(h)?'クックパッド':/kurashiru/.test(h)?'クラシル':/irisohyama/.test(h)?'アイリスオーヤマ':h};
-  function toBook(x){return {tip:(x.tags||[]).includes('豆知識'),rel:x.rel||[],relNote:x.relNote||'',check:x.check||'',note:x.note||'',n:x.n||null,other:x.other||'',serves:x.servings||0,made:x.made||[],how:x.how||[],id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:[...new Set(x.ings.map(tag))],url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),src:x.source||siteName(x.url)||((x.tags||[]).includes('豆知識')?'':'ブックマーク'),steps:'',week:!!x.week}}
+  function toBook(x){return {tools:x.tools||[],tip:(x.tags||[]).includes('豆知識'),rel:x.rel||[],relNote:x.relNote||'',check:x.check||'',note:x.note||'',n:x.n||null,other:x.other||'',serves:x.servings||0,made:x.made||[],how:x.how||[],id:'bk:'+x.id,page:x.id,book:true,name:shortName(x.name),ings:[...new Set(x.ings.map(tag))],url:x.url,memo:x.memo,want:/作りたい/.test(x.rate),stars:stars[x.rate]||0,tags:x.tags,added:String(x.at).slice(0,10),src:x.source||siteName(x.url)||((x.tags||[]).includes('豆知識')?'':'ブックマーク'),steps:'',week:!!x.week}}
   const keepB=()=>{try{localStorage.setItem(BK,JSON.stringify(book))}catch(e){}};
   async function loadBook(){
     if(loading||!token()||Date.now()-bookAt<10*60e3)return;
@@ -47,6 +47,13 @@
     try{const j=await api('recipe-mine',{});mine={};for(const x of j.results)if(x.aid)mine[x.aid]=x;try{localStorage.setItem(MK,JSON.stringify(mine))}catch(e){}redraw()}catch(e){}
   }
   const meta=r=>r.book?r:mine[r.id]||{};
+  /* 調理器具。Notion の「調理器具」が入っていればそれ、空欄なら作り方の文章から拾う */
+  const TOOLS=[['圧力鍋',/圧力鍋|圧力なべ|加圧/],['電子レンジ',/レンジ(?!フード)|[5-7]00\s*[wWＷ]/],['ワンパン',/ワンパン/],['フライパン',/フライパン|卵焼き器/],['鍋',/土鍋|小鍋|深鍋|鍋(に|で|へ)/],['炊飯器',/炊飯器|炊飯ジャー/],['オーブン',/オーブン(?!トースター|シート|ペーパー)/],['トースター',/トースター/],['ホットプレート',/ホットプレート/]];
+  function tools(r){
+    const saved=meta(r).tools;if(saved&&saved.length)return saved;
+    const t=[r.name,r.memo,typeof r.steps==='string'?r.steps:'',...(r.how||[]),...(r.steps0||[])].join('\n').replace(/オーブンレンジ/g,'オーブン').replace(/圧力鍋|圧力なべ/g,'圧力釜');
+    return TOOLS.filter(([n,re])=>n==='圧力鍋'?/圧力釜|加圧/.test(t):re.test(t)).map(x=>x[0]);
+  }
   /* ホーム画面のアプリからは、https のリンクだと Instagram のアプリが開かないので、アプリ用のリンクを作る */
   function igH(u){
     const m=String(u||'').match(/^https?:\/\/(?:www\.)?instagram\.com\/(?:[^\/?#]+\/)?(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/);
@@ -507,7 +514,7 @@
       const ings=done?r.made:(v?v.ings.map(tidy).filter(Boolean):[]);
       const steps=done&&r.how.length?r.how:(v?v.steps.map(tidy).filter(Boolean):[]);
       if(r.serves)base[r.id]=r.serves;
-      const chips=(r.ings||[]).slice(0,3).concat(r.tags||[]);
+      const chips=tools(r).concat((r.ings||[]).slice(0,3),r.tags||[]);
       if(r.tip){el.innerHTML=`<div id="tip-pics" data-id="${esc(r.id)}">${v&&v.image?pagerH([v.image]):''}</div>
         <h2 id="rd-title">${esc(r.name)}</h2><p class="muted">${r.src?'出典: '+esc(r.src)+' ・ ':''}${r.added?'登録日: '+esc(r.added.replace(/-/g,'/')):''}</p>
         ${[r.memo,v&&v.text].filter(Boolean).map(t=>`<p class="rd-steps" style="white-space:pre-wrap">${esc(t)}</p>`).join('')}${!v&&!err?'<p class="muted">読み込んでいます…</p>':''}${err?`<p class="msg bad">${esc(err)}</p>`:''}
@@ -590,5 +597,5 @@ a.rc-open{display:block;text-align:center;text-decoration:none;box-sizing:border
 .rc-row{display:flex;gap:8px;align-items:center}.rc-row select{font-size:16px;max-width:48%}.rc-link{flex:1;text-align:left;border:0;background:none;padding:4px 0;font:inherit;color:inherit;min-width:0}
 .rc-buy{display:flex;gap:10px;align-items:center;min-height:42px;border-bottom:1px solid #E3EEF5}.rc-buy input{width:22px;height:22px}.rc-buy.done span{text-decoration:line-through;opacity:.5}`;
   document.head.appendChild(css);
-  window.MochiRecipe={checkCount,checkView,keepFood,badge,loadMine,book:()=>book.concat(dishes()),tabs,view,thumb,servings,scale,actions,detail,extra};
+  window.MochiRecipe={tools,toolNames:TOOLS.map(x=>x[0]),checkCount,checkView,keepFood,badge,loadMine,book:()=>book.concat(dishes()),tabs,view,thumb,servings,scale,actions,detail,extra};
 })();
