@@ -175,7 +175,7 @@
   const atHome=x=>{try{return window.hasIng(window.ingBase(x),window.stockIndex())}catch(e){return false}};
   function toBuy(list){
     let n=0;
-    for(const t of list){if(!t||atHome(t)||data.buy.some(b=>!b.done&&b.t===t))continue;data.buy.push({t,done:false});n++}
+    for(const t of list){if(!t||window.isHeading(t)||atHome(t)||data.buy.some(b=>!b.done&&b.t===t))continue;data.buy.push({t,done:false});n++}
     savePlan();return n;
   }
   async function ingsOf(r){
