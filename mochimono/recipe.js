@@ -178,6 +178,24 @@
     for(const t of list){if(!t||window.isHeading(t)||atHome(t)||data.buy.some(b=>!b.done&&b.t===t))continue;data.buy.push({t,done:false});n++}
     savePlan();return n;
   }
+  /* 足りない材料(見出し・「あれば」「好みで」の物は数えない) */
+  const OPT=/^[\s　・*＊【（(]*(あれば|お?好みで|お好みの)|[（(](あれば|お?好みで|なくても[^）)]*)[）)]/;
+  const missing=l=>[...new Set(l.filter(t=>t&&!window.isHeading(t)&&!OPT.test(String(t))&&!atHome(t)))];
+  /* 献立の料理ごとに、足りない材料を下に出す */
+  const missSlot=id=>{setTimeout(fillMiss,0);return `<p class="rc-miss" data-miss="${esc(id)}">確認中…</p>`};
+  let filling=false, again=false;
+  async function fillMiss(){
+    if(filling){again=true;return}
+    filling=true;
+    for(const el of document.querySelectorAll('.rc-miss:not([data-done])')){
+      el.dataset.done='1';
+      const r=window.allRecipes().find(x=>x.id===el.dataset.miss);let text='材料の登録がありません',ok=false;
+      if(r)try{const l=await ingsOf(r);if(l.length){const m=missing(l).map(t=>split(t)[0]||t);ok=!m.length;text=ok?'✓ 材料は全部あります':'足りない: '+[...new Set(m)].join('、')}}catch(e){text='材料を読み込めませんでした'}
+      for(const x of document.querySelectorAll(`.rc-miss[data-miss="${CSS.escape(el.dataset.miss)}"]`)){x.textContent=text;x.classList.toggle('ok',ok);x.dataset.done='1'}
+    }
+    filling=false;if(again){again=false;fillMiss()}
+  }
+  const dayBuy=ids=>ids.length?`<button class="btn small" data-rc="daybuy" data-v="${esc(ids.join(','))}">この献立の足りない物を買い物リストへ</button>`:'';
   async function ingsOf(r){
     let l=r.ings||[];
     if(r.book&&r.made&&r.made.length){base[r.id]=r.serves;return r.made.map(x=>scale(r.id,x))}
@@ -321,7 +339,7 @@
       ${x.unsaved?'<button class="btn small" data-rc="resave">もう一度保存</button>':''}
       <p class="muted">料理を押すと、材料と作り方が開きます。</p>
       ${x.days.some(d=>d.dishes.some(q=>!q.rid))?'<button class="btn wide" data-rc="split">1品ずつ別のレシピに分ける</button>':''}
-      ${x.days.map((d,i)=>`<div class="rc-day"><b>${esc(d.label)}</b>${d.dishes.map((q,j)=>`<button class="rc-dish" data-act="rdOpen" data-id="${esc(dishId(x,i,j))}"><span>${esc(q.name)}</span><span>›</span></button>`).join('')}</div>`).join('')}
+      ${x.days.map((d,i)=>`<div class="rc-day"><b>${esc(d.label)}</b>${d.dishes.map((q,j)=>`<button class="rc-dish" data-act="rdOpen" data-id="${esc(dishId(x,i,j))}"><span>${esc(q.name)}</span><span>›</span></button>${missSlot(dishId(x,i,j))}`).join('')}${dayBuy(d.dishes.map((q,j)=>dishId(x,i,j)))}</div>`).join('')}
       <div class="field"><span class="lbl">全部の材料(✓は家にある物)</span>${total(x).map(([n,a])=>`<div class="rc-line"><span><i>${atHome(n)?'✓':''}</i>${esc(n)}</span><span>${esc(a)}</span></div>`).join('')}</div>
       <div class="rc-act"><label>始める日<input type="date" id="rc-start" value="${day()}"></label><button class="btn primary" data-rc="setplan">この日からの献立に入れ直す</button><button class="btn" data-rc="delset">このまとめを消す</button></div>`;
   }
@@ -498,14 +516,14 @@
   function view(){
     if(sub==='list')return '';
     let h=tabs();
-    if(sub==='plan'){const w=shown().filter(r=>r.week);if(w.length)h+=`<div class="rc-day"><b>今週のメニュー(Notionでチェックした料理)</b>${w.map(r=>`<button class="rc-dish" data-act="rdOpen" data-id="${esc(r.id)}"><span>${esc(r.name)}</span><span>›</span></button>`).join('')}</div>`}
+    if(sub==='plan'){const w=shown().filter(r=>r.week);if(w.length)h+=`<div class="rc-day"><b>今週のメニュー(Notionでチェックした料理)</b>${w.map(r=>`<button class="rc-dish" data-act="rdOpen" data-id="${esc(r.id)}"><span>${esc(r.name)}</span><span>›</span></button>${missSlot(r.id)}`).join('')}${dayBuy(w.map(r=>r.id))}</div>`}
     if(sub==='hold'){h+=holdView()}
     else if(sub==='set'){h+=setView()}
     else if(sub==='tips'){h+=tipsView()}
     else if(sub==='plan'){
       for(let i=0;i<7;i++){
         const d=day(i),l=data.plan.filter(x=>x.d===d);
-        h+=`<div class="rc-day"><b>${i===0?'今日 ':i===1?'明日 ':''}${dayName(d)}</b>${l.length?l.map(x=>`<div class="rc-row">${x.id?`<button class="rc-link" data-act="rdOpen" data-id="${esc(x.id)}">${esc(x.name)}</button>`:`<span class="rc-link">${esc(x.name)}</span>`}<button class="btn small" data-rc="unplan" data-v="${data.plan.indexOf(x)}" aria-label="${esc(x.name)}を献立から外す">×</button></div>`).join(''):'<span class="muted">—</span>'}</div>`;
+        h+=`<div class="rc-day"><b>${i===0?'今日 ':i===1?'明日 ':''}${dayName(d)}</b>${l.length?l.map(x=>`<div class="rc-row">${x.id?`<button class="rc-link" data-act="rdOpen" data-id="${esc(x.id)}">${esc(x.name)}</button>`:`<span class="rc-link">${esc(x.name)}</span>`}<button class="btn small" data-rc="unplan" data-v="${data.plan.indexOf(x)}" aria-label="${esc(x.name)}を献立から外す">×</button></div>${x.id?missSlot(x.id):''}`).join('')+dayBuy(l.map(x=>x.id).filter(Boolean)):'<span class="muted">—</span>'}</div>`;
       }
       if(data.plan.some(x=>x.d>=day()))h+='<button class="btn primary wide" data-rc="weekbuy">この献立の材料を買い物リストに入れる</button>';
       else h+='<p class="muted">レシピを開いて「献立に入れる」を押すと、ここに並びます。</p>';
@@ -584,8 +602,9 @@
     else if(a==='tab'){sub=v;rerender()}
     else if(a==='checked'&&r)markChecked(r,el);
     else if(a==='serv'){const k=times[id]||1,n=base[id]||0;times[id]=Math.max(n?1/n:.5,Math.min(n?20/n:6,k+Number(v)*(n?1/n:.5)));window.renderRd()}
-    else if(a==='plan'&&r){const d=document.getElementById('rc-date').value||day();data.plan.push({d,id,name:r.name});savePlan();say(`${dayName(d)}の献立に入れました`);rerender()}
+    else if(a==='plan'&&r){const d=document.getElementById('rc-date').value||day();data.plan.push({d,id,name:r.name});savePlan();rerender();let more_='';try{const l=await ingsOf(r),m=missing(l).map(t=>split(t)[0]||t);if(l.length)more_=m.length?'。足りない: '+m.join('、'):'。材料は全部あります'}catch(z){}say(`${dayName(d)}の献立に入れました${more_}`)}
     else if(a==='buy'&&r){el.disabled=true;try{const n=toBuy(await ingsOf(r));say(n?`買い物リストに${n}品入れました`:'足りない材料はありません')}catch(x){say('材料を読み込めませんでした')}el.disabled=false;rerender()}
+    else if(a==='daybuy'){el.disabled=true;let n=0,bad=0;for(const i of v.split(',')){const q=window.allRecipes().find(y=>y.id===i);if(!q)continue;try{n+=toBuy(missing(await ingsOf(q)))}catch(z){bad++}}rerender();say((n?`買い物リストに${n}品入れました`:'買い物リストに足す物はありません')+(bad?`(${bad}件は読めませんでした)`:''))}
     else if(a==='unplan'){data.plan.splice(Number(v),1);savePlan();rerender()}
     else if(a==='weekbuy'){el.disabled=true;let n=0,bad=0;for(const x of data.plan.filter(x=>x.d>=day()&&x.d<=day(6))){const q=window.allRecipes().find(y=>y.id===x.id);if(!q)continue;try{n+=toBuy(await ingsOf(q))}catch(z){bad++}}sub='buy';rerender();say(`買い物リストに${n}品入れました${bad?`(${bad}件は読めませんでした)`:''}`)}
     else if(a==='tipnew'){tip={name:'',text:'',url:'',source:'',files:[]};rerender()}
@@ -598,7 +617,7 @@
   });
   document.addEventListener('change',e=>{if(e.target.id==='rc-shots'){const l=[...e.target.files];e.target.value='';if(l.length)fromShots(l);return}if(e.target.id==='re-shot'){const f=e.target.files[0];e.target.value='';if(f)fromShot(f);return}const i=e.target.dataset&&e.target.dataset.rcheck;if(i===undefined)return;const b=data.buy[Number(i)];if(!b)return;b.done=e.target.checked;savePlan();rerender()});
   const css=document.createElement('style');
-  css.textContent=`.rc-tabs{flex-wrap:wrap;overflow:visible}.rc-pager{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;background:#F4FAFD;border-radius:12px}.rc-pager button{flex:0 0 100%;scroll-snap-align:center;border:0;padding:0;background:none}.rc-pager img{display:block;width:100%;height:60vh;object-fit:contain}.rc-count{text-align:center;font-size:.8rem;opacity:.7;margin:6px 0}textarea[data-tip]{width:100%;box-sizing:border-box;border:1px solid #DCEEF8;border-radius:14px;padding:12px;font:inherit;background:#fff;color:inherit}label.btn{display:block;text-align:center}
+  css.textContent=`.rc-miss{margin:0 0 6px;font-size:.72rem;color:#b0506a;line-height:1.5}.rc-miss.ok{color:#2f8a63}.rc-tabs{flex-wrap:wrap;overflow:visible}.rc-pager{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;background:#F4FAFD;border-radius:12px}.rc-pager button{flex:0 0 100%;scroll-snap-align:center;border:0;padding:0;background:none}.rc-pager img{display:block;width:100%;height:60vh;object-fit:contain}.rc-count{text-align:center;font-size:.8rem;opacity:.7;margin:6px 0}textarea[data-tip]{width:100%;box-sizing:border-box;border:1px solid #DCEEF8;border-radius:14px;padding:12px;font:inherit;background:#fff;color:inherit}label.btn{display:block;text-align:center}
 .rcard2:has(.rc-thumb){position:relative;padding-left:90px;min-height:92px}.rc-thumb{position:absolute;left:14px;top:14px;width:64px;height:64px;border-radius:12px;background:#EAF5FB;overflow:hidden}
 .rc-thumb img,.rc-big{width:100%;height:100%;object-fit:cover;display:block}.rc-big{max-height:220px;border-radius:12px}
 .rc-bigbtn{display:block;width:100%;padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer}.rc-bigbtn span{display:block;font-size:.72rem;opacity:.6;text-align:right}
