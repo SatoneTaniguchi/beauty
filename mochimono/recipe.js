@@ -196,6 +196,16 @@
     filling=false;if(again){again=false;fillMiss()}
   }
   const dayBuy=ids=>ids.length?`<button class="btn small" data-rc="daybuy" data-v="${esc(ids.join(','))}">この献立の足りない物を買い物リストへ</button>`:'';
+  /* 献立全体の材料を1つにまとめて出す(同じ材料は分量を足す) */
+  const sumSlot=ids=>{if(!ids.length)return'';setTimeout(()=>fillSum(ids),0);return `<div class="rc-day rc-sum" data-sum="${esc(ids.join(','))}"><b>まとめた食材</b><span class="muted">確認中…</span></div>`};
+  async function fillSum(ids){
+    const dishes=[];let bad=0;
+    for(const id of ids){const r=window.allRecipes().find(x=>x.id===id);if(!r)continue;try{dishes.push({ings:(await ingsOf(r)).filter(t=>t&&!window.isHeading(t)&&!OPT.test(String(t)))})}catch(e){bad++}}
+    const all=total({days:[{dishes}]}), row=([n,a])=>`<div class="rc-line"><span>${esc(n)}</span><span>${esc(a)}</span></div>`;
+    const need=all.filter(([n])=>!atHome(n)), have=all.filter(([n])=>atHome(n));
+    for(const el of document.querySelectorAll(`.rc-sum[data-sum="${CSS.escape(ids.join(','))}"]`))
+      el.innerHTML=`<b>まとめた食材</b>${all.length?`<span class="lbl">足りない物 ${need.length}</span>${need.map(row).join('')||'<span class="muted">ありません</span>'}${need.length?dayBuy(ids):''}${have.length?`<details class="rc-more"><summary>家にある物 ${have.length}</summary>${have.map(row).join('')}</details>`:''}`:'<span class="muted">材料の登録がありません</span>'}${bad?`<span class="muted">${bad}品は材料を読み込めませんでした</span>`:''}`;
+  }
   async function ingsOf(r){
     let l=r.ings||[];
     if(r.book&&r.made&&r.made.length){base[r.id]=r.serves;return r.made.map(x=>scale(r.id,x))}
@@ -338,9 +348,9 @@
     return `<button class="btn small" data-rc="openset" data-id="">← 一覧へ</button><h2>${esc(x.name)}</h2>
       ${x.unsaved?'<button class="btn small" data-rc="resave">もう一度保存</button>':''}
       <p class="muted">料理を押すと、材料と作り方が開きます。</p>
+      ${sumSlot(x.days.flatMap((d,i)=>d.dishes.map((q,j)=>dishId(x,i,j))))}
       ${x.days.some(d=>d.dishes.some(q=>!q.rid))?'<button class="btn wide" data-rc="split">1品ずつ別のレシピに分ける</button>':''}
       ${x.days.map((d,i)=>`<div class="rc-day"><b>${esc(d.label)}</b>${d.dishes.map((q,j)=>`<button class="rc-dish" data-act="rdOpen" data-id="${esc(dishId(x,i,j))}"><span>${esc(q.name)}</span><span>›</span></button>${missSlot(dishId(x,i,j))}`).join('')}${dayBuy(d.dishes.map((q,j)=>dishId(x,i,j)))}</div>`).join('')}
-      <div class="field"><span class="lbl">全部の材料(✓は家にある物)</span>${total(x).map(([n,a])=>`<div class="rc-line"><span><i>${atHome(n)?'✓':''}</i>${esc(n)}</span><span>${esc(a)}</span></div>`).join('')}</div>
       <div class="rc-act"><label>始める日<input type="date" id="rc-start" value="${day()}"></label><button class="btn primary" data-rc="setplan">この日からの献立に入れ直す</button><button class="btn" data-rc="delset">このまとめを消す</button></div>`;
   }
   /* ---- きれいに読めなかった物は保存せず「保留」に記録する(アプリID = recipe:hold:ID) ---- */
@@ -516,6 +526,7 @@
   function view(){
     if(sub==='list')return '';
     let h=tabs();
+    if(sub==='plan'){const p=data.plan.filter(x=>x.id&&x.d>=day()&&x.d<=day(6)).map(x=>x.id);h+=sumSlot(p.concat(shown().filter(r=>r.week&&!p.includes(r.id)).map(r=>r.id)))}
     if(sub==='plan'){const w=shown().filter(r=>r.week);if(w.length)h+=`<div class="rc-day"><b>今週のメニュー(Notionでチェックした料理)</b>${w.map(r=>`<button class="rc-dish" data-act="rdOpen" data-id="${esc(r.id)}"><span>${esc(r.name)}</span><span>›</span></button>${missSlot(r.id)}`).join('')}${dayBuy(w.map(r=>r.id))}</div>`}
     if(sub==='hold'){h+=holdView()}
     else if(sub==='set'){h+=setView()}
