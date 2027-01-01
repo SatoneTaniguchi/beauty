@@ -198,10 +198,33 @@
       delete imgs[r.id];keep(IMG,imgs);redraw();
     }catch(e){g.list=before;redraw();window.MochiToast&&MochiToast('消せませんでした: '+e.message)}
   }
+  /* 写真の拡大: 2本指で広げる・なぞって動かす・タップで拡大と元の大きさを切り替える */
   function zoom(u){
     const d=document.createElement('div');d.className='ml-zoom';
-    d.innerHTML=`<img src="${esc(u)}" alt="" referrerpolicy="no-referrer"><button type="button">閉じる</button>`;
-    d.onclick=e=>{if(e.target.tagName==='IMG')d.classList.toggle('x2');else d.remove()};
+    d.innerHTML=`<img src="${esc(u)}" alt="" referrerpolicy="no-referrer" draggable="false"><p>2本指で拡大 ・ タップで切り替え</p><button type="button">閉じる</button>`;
+    const img=d.querySelector('img'), at=new Map();let k=1,x=0,y=0,moved=0,start=0;
+    const mid=()=>{const l=[...at.values()];return {x:l.reduce((a,p)=>a+p.x,0)/l.length,y:l.reduce((a,p)=>a+p.y,0)/l.length}};
+    const span=()=>{const [a,b]=[...at.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+    /* 画面の点 c を動かさずに n 倍にする。写真が画面の外へ行きすぎないようにする */
+    const to=(n,c)=>{n=Math.max(1,Math.min(8,n));const cx=c.x-innerWidth/2,cy=c.y-innerHeight/2;x=cx-(cx-x)*n/k;y=cy-(cy-y)*n/k;k=n;draw()};
+    const draw=()=>{
+      const mx=Math.max(0,(img.offsetWidth*k-innerWidth)/2), my=Math.max(0,(img.offsetHeight*k-innerHeight)/2);
+      x=Math.max(-mx,Math.min(mx,x));y=Math.max(-my,Math.min(my,y));
+      img.style.transform=`translate(${x}px,${y}px) scale(${k})`};
+    d.addEventListener('pointerdown',e=>{if(e.target.tagName==='BUTTON')return;e.preventDefault();if(!at.size){moved=0;start=Date.now()}at.set(e.pointerId,{x:e.clientX,y:e.clientY});try{d.setPointerCapture(e.pointerId)}catch(z){}});
+    d.addEventListener('pointermove',e=>{if(!at.has(e.pointerId))return;
+      const m=mid(), w=at.size>1?span():0;
+      at.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      const n=mid();x+=n.x-m.x;y+=n.y-m.y;moved+=Math.hypot(n.x-m.x,n.y-m.y);
+      if(w){moved+=99;to(k*span()/w,n)}else draw()});
+    const outside=e=>{const r=img.getBoundingClientRect();return e.clientY<r.top||e.clientY>r.bottom};
+    const up=e=>{if(!at.delete(e.pointerId)||at.size)return;
+      if(e.type==='pointerup'&&moved<8&&Date.now()-start<500){if(k===1&&outside(e))return;if(k>1){k=1;x=y=0;draw()}else to(3,{x:e.clientX,y:e.clientY})}};
+    d.addEventListener('pointerup',up);d.addEventListener('pointercancel',up);
+    ['touchmove','gesturestart','gesturechange'].forEach(t=>d.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+    d.querySelector('button').onclick=()=>d.remove();
+    /* 写真の外の黒い所を押しても閉じる */
+    d.addEventListener('click',e=>{e.stopPropagation();if(e.target.tagName!=='BUTTON'&&k===1&&moved<8&&outside(e))d.remove()});
     document.body.appendChild(d);
   }
   const smallOpts=(g,cur,empty)=>`<option value="">${g?empty:'先に大きな枠を選ぶ'}</option>`+((PICK.find(x=>x[0]===g)||[0,[]])[1]).map(([l,v])=>`<option value="${v}"${cur===v?' selected':''}>${l}</option>`).join('');
@@ -1236,9 +1259,9 @@ section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px
 .ml-photo>button:first-child{display:block;padding:0;border:1px solid #D6E8F2;border-radius:9px;background:#fff;overflow:hidden;width:64px;height:64px}
 .ml-photo img{width:100%;height:100%;object-fit:cover;display:block}
 .ml-photo-x{position:absolute;top:0;right:0;width:24px;height:24px;border-radius:99px;border:0;background:#153F57;color:#fff;font-size:15px;line-height:1;padding:0}
-.ml-zoom{position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.92);overflow:auto;display:flex}
-.ml-zoom img{margin:auto;max-width:100%;max-height:100%;object-fit:contain}
-.ml-zoom.x2 img{max-width:none;max-height:none;width:220%}
+.ml-zoom{position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.92);overflow:hidden;display:flex;touch-action:none;-webkit-user-select:none;user-select:none}
+.ml-zoom img{margin:auto;max-width:100%;max-height:100%;object-fit:contain;touch-action:none;-webkit-touch-callout:none;will-change:transform}
+.ml-zoom p{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 12px);margin:0;text-align:center;color:#fff;opacity:.7;font-size:.72rem;pointer-events:none}
 .ml-zoom button{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 24px);font:inherit;font-weight:700;border:0;border-radius:99px;padding:10px 28px;background:#fff;color:#153F57}
 .ml-full{font-size:.85rem}
 .ml-panel{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--surface);border:1.5px solid var(--line);border-radius:14px}
