@@ -197,14 +197,16 @@
   }
   const dayBuy=ids=>ids.length?`<button class="btn small" data-rc="daybuy" data-v="${esc(ids.join(','))}">この献立の足りない物を買い物リストへ</button>`:'';
   /* 献立全体の材料を1つにまとめて出す(同じ材料は分量を足す) */
+  const ALWAYS_HOME=/^(水|お湯|湯|氷)$/;
+  let haveOpen=false;
   const sumSlot=ids=>{if(!ids.length)return'';setTimeout(()=>fillSum(ids),0);return `<div class="rc-day rc-sum" data-sum="${esc(ids.join(','))}"><b>まとめた食材</b><span class="muted">確認中…</span></div>`};
   async function fillSum(ids){
     const dishes=[];let bad=0;
     for(const id of ids){const r=window.allRecipes().find(x=>x.id===id);if(!r)continue;try{dishes.push({ings:(await ingsOf(r)).filter(t=>t&&!window.isHeading(t)&&!OPT.test(String(t)))})}catch(e){bad++}}
-    const all=total({days:[{dishes}]}), row=([n,a])=>`<div class="rc-line"><span>${esc(n)}</span><span>${esc(a)}</span></div>`;
+    const all=total({days:[{dishes}]}), row=act=>([n,a])=>`<div class="rc-line"><span>${esc(n)}</span><span>${esc(a)}</span>${ALWAYS_HOME.test(n)?'<span class="rc-nobtn"></span>':`<button type="button" class="btn small rc-stock" data-rc="${act}" data-v="${esc(n)}" aria-label="${esc(n)}は${act==='have'?'ある':'ない'}">${act==='have'?'ある':'ない'}</button>`}</div>`;
     const need=all.filter(([n])=>!atHome(n)), have=all.filter(([n])=>atHome(n));
     for(const el of document.querySelectorAll(`.rc-sum[data-sum="${CSS.escape(ids.join(','))}"]`))
-      el.innerHTML=`<b>まとめた食材</b>${all.length?`<span class="lbl">足りない物 ${need.length}</span>${need.map(row).join('')||'<span class="muted">ありません</span>'}${need.length?dayBuy(ids):''}${have.length?`<details class="rc-more"><summary>家にある物 ${have.length}</summary>${have.map(row).join('')}</details>`:''}`:'<span class="muted">材料の登録がありません</span>'}${bad?`<span class="muted">${bad}品は材料を読み込めませんでした</span>`:''}`;
+      el.innerHTML=`<b>まとめた食材</b>${all.length?`<span class="lbl">足りない物 ${need.length}</span>${need.map(row('have')).join('')||'<span class="muted">ありません</span>'}${need.length?dayBuy(ids):''}${have.length?`<details class="rc-more" data-have${haveOpen?' open':''}><summary>家にある物 ${have.length}</summary>${have.map(row('none')).join('')}</details>`:''}`:'<span class="muted">材料の登録がありません</span>'}${bad?`<span class="muted">${bad}品は材料を読み込めませんでした</span>`:''}`;
   }
   async function ingsOf(r){
     let l=r.ings||[];
@@ -616,6 +618,7 @@
     else if(a==='plan'&&r){const d=document.getElementById('rc-date').value||day();data.plan.push({d,id,name:r.name});savePlan();rerender();let more_='';try{const l=await ingsOf(r),m=missing(l).map(t=>split(t)[0]||t);if(l.length)more_=m.length?'。足りない: '+m.join('、'):'。材料は全部あります'}catch(z){}say(`${dayName(d)}の献立に入れました${more_}`)}
     else if(a==='buy'&&r){el.disabled=true;try{const n=toBuy(await ingsOf(r));say(n?`買い物リストに${n}品入れました`:'足りない材料はありません')}catch(x){say('材料を読み込めませんでした')}el.disabled=false;rerender()}
     else if(a==='daybuy'){el.disabled=true;let n=0,bad=0;for(const i of v.split(',')){const q=window.allRecipes().find(y=>y.id===i);if(!q)continue;try{n+=toBuy(missing(await ingsOf(q)))}catch(z){bad++}}rerender();say((n?`買い物リストに${n}品入れました`:'買い物リストに足す物はありません')+(bad?`(${bad}件は読めませんでした)`:''))}
+    else if(a==='have'||a==='none'){const d=el.closest('.rc-sum').querySelector('details[data-have]');haveOpen=!!(d&&d.open);window.MochiStock[a==='have'?'have':'none'](v);rerender()}
     else if(a==='unplan'){data.plan.splice(Number(v),1);savePlan();rerender()}
     else if(a==='weekbuy'){el.disabled=true;let n=0,bad=0;for(const x of data.plan.filter(x=>x.d>=day()&&x.d<=day(6))){const q=window.allRecipes().find(y=>y.id===x.id);if(!q)continue;try{n+=toBuy(await ingsOf(q))}catch(z){bad++}}sub='buy';rerender();say(`買い物リストに${n}品入れました${bad?`(${bad}件は読めませんでした)`:''}`)}
     else if(a==='tipnew'){tip={name:'',text:'',url:'',source:'',files:[]};rerender()}
@@ -636,7 +639,7 @@
 .rc-serv{display:flex;align-items:center;gap:12px;margin:4px 0}
 .rc-act{display:flex;flex-direction:column;gap:8px}.rc-act label{display:flex;gap:8px;align-items:center}.rc-act input{font-size:16px}
 .rc-nut{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.rc-nut div{background:#F5FAFD;border-radius:10px;padding:6px 2px;text-align:center}.rc-nut span{display:block;font-size:.7rem;opacity:.65}.rc-nut small{font-size:.7rem;font-weight:400}
-.rc-line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #E3EEF5}.rc-line span:first-child{min-width:0}.rc-line span:last-child{text-align:right}.rc-line i{display:inline-block;width:1.2em;font-style:normal;color:#3A9BC8}
+.rc-line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #E3EEF5}.rc-line span:first-child{min-width:0}.rc-line span:nth-child(2){margin-left:auto;text-align:right}.rc-line{align-items:center}.rc-stock,.rc-nobtn{flex:none;width:58px;padding:0}.rc-line i{display:inline-block;width:1.2em;font-style:normal;color:#3A9BC8}
 .rc-more summary{padding:8px 0;cursor:pointer}.rc-chips span{padding:4px 12px;border-radius:999px;background:#EAF5FB;font-size:.8rem}.rc-cooked{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
 a.rc-open{display:block;text-align:center;text-decoration:none;box-sizing:border-box}
 .rc-new{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}.rc-new textarea{width:100%;box-sizing:border-box;font-size:16px}
