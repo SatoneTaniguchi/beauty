@@ -486,8 +486,8 @@
     const at=names=>inRoom.filter(r=>placesOf(r).some(p=>names.includes(p)));
     /* 図にない保管場所(ドレッサーなど)は、図の下にボタンで出す */
     const extra=[...new Set(inRoom.flatMap(placesOf))].filter(p=>!mapped.has(p));
-    const pins=R.spots.map(([n,x,y,names])=>{const c=at(names).length, w=n.length*9+(c?String(c).length*6+14:12), on=ws===n;
-      return `<g class="mw-pin${on?' on':''}" data-mact="ws" data-v="${esc(n)}" role="button" tabindex="0" aria-pressed="${on}" aria-label="${esc(n)} ${c}点"><rect x="${x-w/2-4}" y="${y-13}" width="${w+8}" height="26" fill="transparent"/><rect class="bg" x="${x-w/2}" y="${y-9}" width="${w}" height="18" rx="9"/><text x="${x}" y="${y+3.5}">${esc(n)}${c?' '+c:''}</text></g>`}).join('');
+    const pins=R.spots.map(([n,x,y,names])=>{const c=at(names).length, w=n.length*12+(c?String(c).length*8+16:12), on=ws===n;
+      return `<g class="mw-pin${on?' on':''}" data-mact="ws" data-v="${esc(n)}" role="button" tabindex="0" aria-pressed="${on}" aria-label="${esc(n)} ${c}点"><rect x="${x-w/2-4}" y="${y-16}" width="${w+8}" height="32" fill="transparent"/><rect class="bg" x="${x-w/2}" y="${y-11}" width="${w}" height="22" rx="11"/><text x="${x}" y="${y+4.5}">${esc(n)}${c?' '+c:''}</text></g>`}).join('');
     let h=back+`<svg class="mw-plan" viewBox="34 12 272 608" aria-label="東京の私の部屋">${R.svg}${pins}</svg>`;
     const none=inRoom.filter(r=>!placesOf(r).length);
     const chips=[...extra.map(p=>[p,at([p]).length]),...(none.length?[['場所がまだ',none.length]]:[])];
@@ -1348,8 +1348,8 @@ section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px
 .mw-box b{font-size:1.15rem;display:flex;flex-direction:column;align-items:center}.mw-box small{font-size:.76rem;color:var(--ink-2)}.mw-box span{font-size:.76rem;color:var(--ink-2)}
 .mw-room{flex:1;align-self:stretch}.mw-other{width:96px;height:96px;border-radius:50%}.mw-other b{font-size:.9rem}
 .mw-add{display:flex;flex-direction:column;gap:8px}
-.mw-plan{width:100%;height:auto;background:#ECE8E1;border-radius:var(--r)}
-.mw-pin{cursor:pointer}.mw-pin .bg{fill:#fffdf9;stroke:#8d877e;stroke-width:.6}.mw-pin text{font-size:9px;font-weight:700;text-anchor:middle;fill:#33302c}
+.mw-plan{display:block;width:100%;height:min(54vh,460px);background:#ECE8E1;border-radius:var(--r)}
+.mw-pin{cursor:pointer}.mw-pin .bg{fill:#fffdf9;stroke:#8d877e;stroke-width:.6}.mw-pin text{font-size:12px;font-weight:700;text-anchor:middle;fill:#33302c}
 .mw-pin.on .bg{fill:#33302c;stroke:#33302c}.mw-pin.on text{fill:#fff}
 .ml-pic{width:100%;aspect-ratio:1;border-radius:10px;object-fit:cover;background:var(--sunk);display:flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden}
 .ml-pic .pimg{width:100%;height:100%}
