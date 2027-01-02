@@ -472,8 +472,9 @@
       return `<button class="rk-box" data-mact="wp" data-v="${esc(on?'キッチン洋服ラック':b)}" aria-expanded="${on}" aria-label="収納箱${n}番 ${inBox(n).length}点"><b>${n}</b><span class="num">${inBox(n).length}点</span></button>`};
     const unit=tiers=>`<div class="rk-col">${tiers.map(t=>`<div class="rk-unit${t.length===1?' big':''}">${t.map(drawer).join('')}</div>`).join('')}</div>`;
     const open=RACKNO.find(n=>wp===rackBox(n)), x=open?inBox(open):[];
-    const inside=!open?'':x.length?`<ul class="rk-items">${x.map(r=>`<li>${pic(r)}<span>${esc(itemName(r))}</span></li>`).join('')}</ul>`:'<p class="wr-sub">この箱はまだ空です。</p>';
-    return `<p class="rk-tier">2段目</p><div class="rk rk-zero"><div class="rk-unit big">${drawer(0)}</div></div><p class="rk-tier">3段目</p><div class="rk">${RACK.map(unit).join('')}</div>${inside}`;
+    const inside=!open?'':x.length?`<ul class="rk-items">${x.map(r=>`<li${isPri(r)?' class="pri"':''}>${pic(r)}<span>${isPri(r)?'<b>優先</b> ':''}${esc(itemName(r))}${r.qty>1?' ×'+r.qty:''}</span></li>`).join('')}</ul>`:'<p class="wr-sub">この箱はまだ空です。</p>';
+    const pri=l.filter(isPri), priH=pri.length?`<p class="rk-pri"><b>優先して使う</b> ${pri.map(r=>esc(itemName(r))+(r.qty>1?' ×'+r.qty:'')+`(${RACKNO.filter(n=>placesOf(r).includes(rackBox(n))).join('・')}番)`).join('、')}</p>`:'';
+    return priH+`<p class="rk-tier">2段目</p><div class="rk rk-zero"><div class="rk-unit big">${drawer(0)}</div></div><p class="rk-tier">3段目</p><div class="rk">${RACK.map(unit).join('')}</div>${inside}`;
   }
   function whereView(rows){
     const inRoom=rows.filter(r=>!homeOf(r)&&!friendOf(r));
@@ -1069,6 +1070,13 @@
     return {n:uniq.size,html,names:[...uniq.values()].map(nameOf)};
   }
 
+  /* 感想に【優先】がある食べ物は、早めに使う物として食材タブの上に出す */
+  const isPri=r=>/【優先】/.test(r.memo||'');
+  function priority(){
+    const l=foodRows().filter(r=>isPri(r)&&!(r.places||[]).some(p=>p==='削除'||p===GONE));
+    return l.length?`<div class="urgent"><div class="comp-h"><span>優先して使う</span><span class="num">${l.length}</span></div><div class="ml-grid food">${l.map(r=>itemH(r,'pri')).join('')}</div></div>`:'';
+  }
+
   /* 食材タブの「レビュー」: 今ある物と食べ終わった物のうち、ブランドや購入が分かる食べ物 */
   function review(){
     setTimeout(()=>{load('持ち物リスト');load('捨てた');watch()},0);
@@ -1097,7 +1105,7 @@
   }
 
   /* Cloudflare の控え用: 一覧を渡す/空の端末に戻す */
-  window.MochiList={screen:()=>({report,shop,pv,mpv,order}),setScreen:v=>{report=String(v.report||'');shop=!!v.shop;pv=!!v.pv;mpv=!!(v.mpv||v.pouch);order=v.order==='recent'?'':String(v.order||'')},binTap:id=>{const r=find(id);if(r)drop(r)},sortCount:()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===9).length,view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
+  window.MochiList={priority,screen:()=>({report,shop,pv,mpv,order}),setScreen:v=>{report=String(v.report||'');shop=!!v.shop;pv=!!v.pv;mpv=!!(v.mpv||v.pouch);order=v.order==='recent'?'':String(v.order||'')},binTap:id=>{const r=find(id);if(r)drop(r)},sortCount:()=>((data['持ち物リスト']||{}).rows||[]).filter(r=>big(r)===9).length,view,food,review,keepReview,snapshot:()=>data,restore:d=>{let n=0;for(const s in d||{})if(!data[s]&&d[s]&&Array.isArray(d[s].rows)){data[s]={rows:d[s].rows,t:0};n++}if(n){keep(CACHE,data);redraw()}}};
 
   const find=id=>{for(const s in data){const r=data[s].rows.find(x=>x.id===id);if(r)return r}return null};
   async function update(r,change){
@@ -1379,6 +1387,7 @@ section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px
 .rk-items .ml-pic,.rk-items span.ml-pic.glyph{width:40px;height:40px;min-width:40px;aspect-ratio:1;flex:none;margin:0;border-radius:6px;font-size:18px}
 .rk-items span.ml-pic.glyph svg{max-width:24px;max-height:24px}
 .rk-items li>span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;width:100%;overflow-wrap:anywhere}
+.rk-items li.pri b,.rk-pri b{color:#c0392b}.rk-pri{margin:6px 0;font-size:.8rem;color:var(--ink)}
 .rk-more>summary{padding:10px 2px;font-size:.85rem;cursor:pointer}
 .mw-plan{display:block;width:100%;height:min(54vh,460px);background:#ECE8E1;border-radius:var(--r)}
 .mw-pin{cursor:pointer}.mw-pin .bg{fill:#fffdf9;stroke:#8d877e;stroke-width:.6}.mw-pin text{font-size:12px;font-weight:700;text-anchor:middle;fill:#33302c}
