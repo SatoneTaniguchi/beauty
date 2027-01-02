@@ -72,7 +72,7 @@
   function rowsFor(k){
     let rows=((data[statusOf(k)]||{}).rows||[]).filter(r=>!(r.places||[]).includes('削除')&&(!r.status||r.status===statusOf(k)));
     if(CATS[k])rows=rows.filter(r=>CATS[k].includes(big(r)));
-    if((k==='all'||k==='where')&&!past)rows=rows.filter(r=>big(r)!==1); /* 食べものは食材タブに出す */
+    if((k==='all'||k==='where')&&!past)rows=rows.filter(r=>big(r)!==1||(k==='where'&&(r.places||[]).some(p=>/^ラック収納箱/.test(p)))); /* 食べものは食材タブに出す。収納箱に入れた物は所在一覧にも出す */
     if(k==='clothes'&&!past&&!report&&loc)rows=rows.filter(r=>homeOf(r)===(loc==='here'?'':loc));
     if(freq&&hasFreq(k))rows=rows.filter(r=>(r.freq||'未設定')===freq);
     if(q){const n=q.toLowerCase();rows=rows.filter(r=>(r.name+' '+brandOf(r)+' '+r.cat+' '+r.places.join(' ')).toLowerCase().includes(n))}
