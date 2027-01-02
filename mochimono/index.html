@@ -1,10 +1,10 @@
-<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon6-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202701012310';
+<!doctype html><html><head><meta charset=utf8><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon6-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="持ち物チェック"><script>const APP_V='202701021630';
 (function(){let last=0;const check=async()=>{if(Date.now()-last<60e3)return;last=Date.now();
   try{const t=await(await fetch(location.pathname+'?t='+last,{cache:'no-store'})).text(),m=t.match(/const APP_V='(\d+)'/);
     if(m&&m[1]>APP_V&&sessionStorage.getItem('mochimono-v')!==m[1]){sessionStorage.setItem('mochimono-v',m[1]);await fetch(location.href,{cache:'reload'});location.reload()}}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});})();</script>
-<script src="notion-bridge.js?v=202701012310"></script><script src="images.js?v=202701012310"></script><script src="cosme.js?v=202701012310"></script><script src="foodicons.js?v=202701012310"></script>
-<script src="wear.js?v=202701012310"></script><script src="buy.js?v=202701012310"></script><script src="shelf.js?v=202701012310"></script><script src="photos.js?v=202701012310"></script><script src="recipe.js?v=202701012310"></script><script src="list.js?v=202701012310"></script><script src="notify.js?v=202701012310"></script><script src="receipt.js?v=202701012310"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<script src="notion-bridge.js?v=202701021630"></script><script src="images.js?v=202701021630"></script><script src="cosme.js?v=202701021630"></script><script src="foodicons.js?v=202701021630"></script>
+<script src="wear.js?v=202701021630"></script><script src="buy.js?v=202701021630"></script><script src="shelf.js?v=202701021630"></script><script src="photos.js?v=202701021630"></script><script src="recipe.js?v=202701021630"></script><script src="list.js?v=202701021630"></script><script src="notify.js?v=202701021630"></script><script src="receipt.js?v=202701021630"></script><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>持ち物チェック</title><meta name="claude:search" content="冷蔵庫・冷凍室・常温の食材と調味料、持ち物、メイク、洋服、欲しい物を記録して期限や忘れ物を確認するかわいい在庫管理アプリ。食材を入力すると分類と期限の目安が自動で入り、Notionの表と同期します。白地に淡い水色の差し色で、冷蔵庫の絵の中に食材のアイコンが並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -3066,4 +3066,61 @@ if(saved&&saved.y>0&&!/^#(quick|home|loss|want|sea|recipe)$/.test(location.hash)
 })();
 </script>
 
+<!-- 小さな動き（くらしログとおそろい。外すときはこのブロックを消すだけ） -->
+<style>
+.mv-bit{position:fixed;left:0;top:0;z-index:100000;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){
+  button{transition:scale .28s cubic-bezier(.34,1.45,.5,1),transform .12s ease,background-color .2s,color .2s,opacity .2s}
+  button:active:not(:disabled){scale:.93}
+  .mv-shake{animation:mvShake .4s ease}
+  .mv-pop{animation:mvPop .4s cubic-bezier(.34,1.45,.5,1)}
+  .toast.show,.mv-toast{animation:mvPop .4s cubic-bezier(.34,1.45,.5,1)}
+}
+@keyframes mvShake{20%{translate:-9px 0;rotate:-1.2deg}45%{translate:7px 0;rotate:.8deg}70%{translate:-4px 0}}
+@keyframes mvPop{from{scale:.7}}
+</style>
+<script>
+(function(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches||!Element.prototype.animate)return;
+  var OUT='cubic-bezier(.22,.9,.3,1)';
+  function bit(x,y,css,text,frames,ms){
+    var s=document.createElement('span');s.className='mv-bit';s.textContent=text||'';s.style.cssText=css;document.body.appendChild(s);
+    s.animate(frames.map(function(f){return{transform:'translate('+(x+f[0])+'px,'+(y+f[1])+'px) translate(-50%,-50%) scale('+f[2]+')',opacity:f[3]}}),{duration:ms,easing:OUT,fill:'forwards'}).onfinish=function(){s.remove()};
+  }
+  function burst(el){
+    var r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,c=['#e6ff3d','#111','#ff9fb4','#8fdcc3'];
+    for(var i=0;i<12;i++){var a=i/12*Math.PI*2,d=i%2?28:42;bit(x,y,'width:7px;height:7px;border-radius:50%;background:'+c[i%4],'',[[0,0,1,1],[Math.cos(a)*d,Math.sin(a)*d,.2,0]],550)}
+  }
+  function replay(el,n){if(!el)return;el.classList.remove(n);void el.offsetWidth;el.classList.add(n);el.addEventListener('animationend',function(){el.classList.remove(n)},{once:true})}
+  function shown(el){return el&&el.getClientRects().length>0}
+  document.addEventListener('click',function(e){
+    var t=e.target.closest?e.target:null;if(!t)return;
+    // 完了チェック：粒がはじける
+    var chk=t.closest('.task-check:not(.checked),.habit-star:not(.done),.wt-check,.gtd-chk:not(.on)');
+    if(chk)burst(chk);
+    var row=t.closest('.cmain[data-id]'),circ=row&&row.querySelector('.circ');
+    if(circ&&!circ.textContent.trim()){var id=row.getAttribute('data-id');setTimeout(function(){
+      var n=document.querySelector('.cmain[data-id="'+CSS.escape(id)+'"] .circ');if(n&&n.textContent.indexOf('✓')>=0){burst(n);replay(n,'mv-pop')}},60)}
+    var b=t.closest('button');
+    // 削除：首を振る
+    if(b&&/削除|捨て|却下/.test(b.textContent))replay(b.closest('.sheet-body,.modal,li'),'mv-shake');
+    // 下のタブ：アイコンが弾み、画面がふわっと切り替わる
+    var nav=t.closest('.bottom-nav-item,.tabs button[data-tab]');
+    if(nav){
+      replay(nav.querySelector('svg'),'mv-pop');
+      setTimeout(function(){
+        ['view','todoScreen','routineScreen','graphScreen','projectScreen'].forEach(function(i){var v=document.getElementById(i);
+          if(shown(v))v.animate([{opacity:0,translate:'0 12px'},{opacity:1,translate:'0 0'}],{duration:280,easing:OUT})});
+      },0);
+    }
+  },true);
+  // 下から出るシート：開いた瞬間だけ、下からすべり上がる
+  var open=false;
+  new MutationObserver(function(){
+    var s=document.querySelector('.sheet .sheet-body');
+    if(shown(s)){if(!open){open=true;s.animate([{translate:'0 100%'},{translate:'0 0'}],{duration:360,easing:'cubic-bezier(.34,1.25,.5,1)'})}}
+    else open=false;
+  }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','style','class']});
+})();
+</script>
 </body></html>
