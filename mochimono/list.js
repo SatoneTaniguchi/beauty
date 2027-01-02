@@ -65,14 +65,14 @@
   const nameOf=r=>(r.short||r.name||'').trim()||'(名前なし)';
   /* タブと大分類の番号。'all' はすべて */
   const CATS={makeup:[3],skin:[4,5],clothes:[6],kitchen:[2],daily:[7],home:[8],other:[99],sort:[9]};
-  const TITLE={all:'持ち物',makeup:'メイク',skin:'スキン・ヘア',clothes:'服',kitchen:'キッチン用品',daily:'日用品',home:'インテリア',want:'欲しい物',other:'趣味・その他',sort:'仕分け確認'};
+  const TITLE={all:'持ち物',makeup:'メイク',skin:'スキン・ヘア',clothes:'服',kitchen:'キッチン用品',daily:'日用品',home:'インテリア',want:'欲しい物',other:'趣味・その他',sort:'仕分け確認',where:'所在一覧'};
   const hasFreq=k=>k==='makeup'||k==='skin';
   const big=r=>parseInt(r.cat,10)||9;
   const subName=r=>String(r.cat||'').split('｜')[1]||'その他';
   function rowsFor(k){
     let rows=((data[statusOf(k)]||{}).rows||[]).filter(r=>!(r.places||[]).includes('削除')&&(!r.status||r.status===statusOf(k)));
     if(CATS[k])rows=rows.filter(r=>CATS[k].includes(big(r)));
-    if(k==='all'&&!past)rows=rows.filter(r=>big(r)!==1); /* 食べものは食材タブに出す */
+    if((k==='all'||k==='where')&&!past)rows=rows.filter(r=>big(r)!==1); /* 食べものは食材タブに出す */
     if(k==='clothes'&&!past&&!report&&loc)rows=rows.filter(r=>homeOf(r)===(loc==='here'?'':loc));
     if(freq&&hasFreq(k))rows=rows.filter(r=>(r.freq||'未設定')===freq);
     if(q){const n=q.toLowerCase();rows=rows.filter(r=>(r.name+' '+brandOf(r)+' '+r.cat+' '+r.places.join(' ')).toLowerCase().includes(n))}
@@ -84,7 +84,7 @@
   function pic(r){
     /* 食べ物で写真が無い時はイラスト。注文の履歴から入った物(購入日がある)だけ写真を出す */
     const food=big(r)===1&&window.MochiFoodIcon&&window.MochiFoodIcon(nameOf(r));
-    const glyph=`<span class="ml-pic glyph${food?' food':''}" aria-hidden="true">${food||ICON[big(r)]}</span>`;
+    const glyph=`<span class="ml-pic glyph${food?' food':''}" aria-hidden="true">${food||ICON[big(r)]||ICON[9]}</span>`;
     if(r.thumb)return `<img class="ml-pic" data-mthumb="${esc(r.id)}" src="${esc(API+r.thumb)}" alt="" loading="lazy">`;
     if(/^https:\/\//.test(r.cover||''))return `<img class="ml-pic" data-mcover="${esc(r.id)}" src="${esc(r.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
     if(big(r)===1&&!r.bought)return glyph;
@@ -449,6 +449,40 @@
     if(unset.length)h+=`<button class="btn small wide" data-mact="unset" aria-expanded="${unsetOpen}">場所がまだの物 ${unset.length}点 ${unsetOpen?'を閉じる':'を見る'}</button>`+(unsetOpen?`<div class="ml-grid">${unset.map(r=>itemH(r,'pl:')).join('')}</div>`:'');
     return h;
   }
+  /* 所在一覧: 東京(私の部屋・その他の家) / 宮崎 / 福岡。部屋の図があるのは東京の私の部屋だけ */
+  let wa='', ws=''; /* wa: '' 全体 / room / other / 宮崎の実家 / 福岡の実家。ws: 図で選んだ場所 */
+  const friendOf=r=>(r.places||[]).find(p=>/の家$/.test(p)&&!isHome(p))||'';
+  function whereView(rows){
+    const inRoom=rows.filter(r=>!homeOf(r)&&!friendOf(r));
+    const other=rows.filter(r=>!homeOf(r)&&friendOf(r));
+    const back=`<button class="btn small wide" data-mact="wa" data-v="">← 所在一覧へ</button>`;
+    const cats=l=>{const m=new Map();byCat(l).forEach(r=>{const g=BIG[big(r)]||'未分類';if(!m.has(g))m.set(g,[]);m.get(g).push(r)});return [...m].map(([n,x])=>group('w'+n,n,x,()=>`<div class="ml-grid">${x.map(r=>itemH(r,'w')).join('')}</div>`)).join('')};
+    if(!wa){
+      const box=(v,label,n,cls)=>`<button class="mw-box ${cls}" data-mact="wa" data-v="${esc(v)}"><b>${label}</b><span class="num">${n}点</span></button>`;
+      const away=h=>rows.filter(r=>homeOf(r)===h).length;
+      return `<div class="mw-map"><div class="mw-tokyo">${box('room','東京<small>私の部屋</small>',inRoom.length,'mw-room')}${box('other','その他',other.length,'mw-other')}</div>${HOMES.map(h=>box(h,h.replace(/の実家$/,''),away(h),'mw-home')).join('')}</div>`;
+    }
+    if(wa==='other'){
+      const names=[...new Set(other.map(friendOf))];
+      return back+(names.length?names.map(n=>{const l=other.filter(r=>friendOf(r)===n);return group('w'+n,n,l,()=>grid(l))}).join(''):'<p class="muted">物の「保管場所」に「〇〇の家」と入れると、ここに出ます。</p>');
+    }
+    if(wa!=='room'){const l=rows.filter(r=>homeOf(r)===wa);return back+`<h3 class="zone-h"><span>${esc(wa)}</span><span class="num">${l.length}点</span></h3>`+(l.length?cats(l):'<p class="muted">ここに置いている物はまだありません。</p>')}
+    const R=window.MochiRoom, mapped=new Set(R.spots.flatMap(s=>s[3]));
+    const at=names=>inRoom.filter(r=>placesOf(r).some(p=>names.includes(p)));
+    /* 図にない保管場所(ドレッサーなど)は、図の下にボタンで出す */
+    const extra=[...new Set(inRoom.flatMap(placesOf))].filter(p=>!mapped.has(p));
+    const pins=R.spots.map(([n,x,y,names])=>{const c=at(names).length, w=n.length*9+(c?String(c).length*6+14:12), on=ws===n;
+      return `<g class="mw-pin${on?' on':''}" data-mact="ws" data-v="${esc(n)}" role="button" tabindex="0" aria-pressed="${on}" aria-label="${esc(n)} ${c}点"><rect x="${x-w/2-4}" y="${y-13}" width="${w+8}" height="26" fill="transparent"/><rect class="bg" x="${x-w/2}" y="${y-9}" width="${w}" height="18" rx="9"/><text x="${x}" y="${y+3.5}">${esc(n)}${c?' '+c:''}</text></g>`}).join('');
+    let h=back+`<svg class="mw-plan" viewBox="34 12 272 608" aria-label="東京の私の部屋">${R.svg}${pins}</svg>`;
+    const none=inRoom.filter(r=>!placesOf(r).length);
+    const chips=[...extra.map(p=>[p,at([p]).length]),...(none.length?[['場所がまだ',none.length]]:[])];
+    if(chips.length)h+=`<div class="fcats multi cattabs">${chips.map(([p,c])=>`<button data-mact="ws" data-v="${esc(p)}" aria-pressed="${ws===p}">${esc(p)} ${c}</button>`).join('')}</div>`;
+    if(ws){
+      const s=R.spots.find(x=>x[0]===ws), l=ws==='場所がまだ'?none:at(s?s[3]:[ws]);
+      h+=`<div id="mw-list"><h3 class="zone-h"><span>${esc(ws)}</span><span class="num">${l.length}点</span></h3>${l.length?cats(l):'<p class="muted">ここに置いている物はまだありません。</p>'}</div>`;
+    }else h+='<p class="muted">場所をタップすると、そこにある物が出ます。</p>';
+    return h;
+  }
   function homeChips(){
     const all=clothes(), n=v=>all.filter(r=>homeOf(r)===v).length;
     return `<div class="fcats multi cattabs">${[['','どこでも',all.length],['here','今の家',n('')],...homes().map(h=>[h,h,n(h)])].map(([v,l,c])=>`<button data-mact="loc" data-v="${esc(v)}" aria-pressed="${!moving&&loc===v}">${esc(l)} ${c}</button>`).join('')}</div>`;
@@ -692,6 +726,7 @@
     if(note)h+=`<p class="msg bad">${esc(note)}</p>`;
     if(errors[s])h+=`<p class="msg bad">読み込めませんでした: ${esc(errors[s])}</p><button class="btn small" data-mact="reload">もう一度</button>`;
     if(!data[s])return h+(loading[s]?'<p class="muted">Notionから読み込み中…</p>':'');
+    if(k==='where')return h+whereView(rows);
     if(k==='makeup'&&!past&&pouch&&picking)return h+pouchView();
     if(k==='makeup'&&!past&&mpv)return h+placeView(rows,true);
     if(!past&&k==='clothes'&&report==='place'&&window.MochiWear){const pick_=MochiWear.chips(rows,subName);return h+pick_+placeView(rows.filter(MochiWear.match),false,true)}
@@ -823,10 +858,11 @@
     return `<div class="ml-fbar"><button class="btn small" data-mact="fopen" aria-expanded="${fopen}">絞り込み・並び順${on.length?'：'+esc(on.join('・')):''} ${fopen?'▲':'▼'}</button>${k==='all'&&!past?`<button class="btn small ml-bought${added?' primary':''}" data-mact="order" data-v="${added?'':'recent'}" aria-pressed="${added}">最近追加</button>`:''}${k==='want'||past?'':`<button class="btn small ml-bought${bought?' primary':''}" data-mact="order" data-v="${bought?'':'bought'}" aria-pressed="${bought}">最近購入</button>`}${on.length?'<button class="btn small" data-mact="fclear" aria-label="絞り込みを外す">×</button>':''}</div>`+(fopen?`<div class="ml-fpanel">${ctl}</div>`:'');
   }
   function view(k){
-    if(k!==cur){cur=k;loc='';moving=false;trying=false;putting=false;unsetOpen=false;fopen=false;more='';repOnly=false;if(order==='recent')order='';part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
+    if(k!==cur){cur=k;wa='';ws='';loc='';moving=false;trying=false;putting=false;unsetOpen=false;fopen=false;more='';repOnly=false;if(order==='recent')order='';part='';picking=false;past=false;draft=null;sel=null;adding=false;note='';q='';freq=''}
     const s=statusOf(k);
     setTimeout(()=>{load(s);watch()},0);
     if(!token())return `<div class="card"><h2>Notionとつなぎます</h2><input type="password" id="ml-token" class="ml-q" placeholder="合言葉" autocomplete="off" aria-label="合言葉"><button class="btn primary" data-mact="token">つなぐ</button></div>`;
+    if(k==='where')return `<div class="head2"><h2>所在一覧</h2></div><div id="ml-body">${body(k)}</div><button class="btn small wide" data-mact="reload">Notionから読み直す</button>`;
     const title=(past?'過去の':'')+TITLE[k];
     let h=`<div class="head2"><h2>${title} <span class="num">${data[s]?rowsFor(k).length:'…'}</span> 点</h2>${k==='want'?'<button class="btn primary small" data-mact="add">+ 追加</button>':past?'<button class="btn small" data-mact="past">← 戻る</button>':'<div class="hbtns"><button class="btn small" data-mact="past"><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg> 過去</button><button class="btn primary small" data-mact="add">+ 追加</button></div>'}</div>`;
     if(adding)h+=addForm();
@@ -1062,6 +1098,8 @@
       /* 中身が1つだけの枠は、そのまま決まる */
       if(g&&g[1].length===1){const t=picking2.id;picking2=null;paint();sortTo(t,g[1][0][1])}else{picking2.g=v;paint()}}return}
     if(a==='pickclose'){picking2=null;paint();return}
+    if(a==='wa'){wa=v;ws='';sel=null;draft=null;redraw();window.scrollTo(0,0);return}
+    if(a==='ws'){ws=ws===v?'':v;sel=null;draft=null;paint();const m=document.getElementById('mw-list');if(m)m.scrollIntoView({behavior:'smooth',block:'nearest'});return}
     if(a==='pickset'){const t=picking2&&picking2.id;picking2=null;paint();if(t)sortTo(t,v);return}
     if(a==='sel'){const spot=el.dataset.spot||'';sel=sel===id&&selSpot===spot?null:id;selSpot=spot;draft=null;more='';note='';paint();
       if(sel&&r&&r.thumb&&!r.cover&&!fresh(imgs[id])&&!inflight.has(id)){queue.add(id);pump()}}
@@ -1272,6 +1310,14 @@ section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px
 .ml-frame em{position:absolute;left:0;right:0;bottom:0;background:#5cb3e4;color:#fff;font-style:normal;font-size:9px;font-weight:800;line-height:1.5;text-align:center}
 .ml-frame.f{border-color:#8f9be0}.ml-frame.f em{background:#8f9be0}
 .ml-frame .ml-pic{border-radius:0}
+.mw-map{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:10px}
+.mw-tokyo{grid-row:1/3;display:flex;flex-direction:column;align-items:flex-end;gap:8px;padding:8px;border-radius:var(--r);background:var(--surface-2);min-height:240px}
+.mw-box{border:0;border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;line-height:1.5}
+.mw-box b{font-size:1.15rem;display:flex;flex-direction:column;align-items:center}.mw-box small{font-size:.76rem;color:var(--ink-2)}.mw-box span{font-size:.76rem;color:var(--ink-2)}
+.mw-room{flex:1;align-self:stretch}.mw-other{width:96px;height:96px;border-radius:50%}.mw-other b{font-size:.9rem}
+.mw-plan{width:100%;height:auto;background:#ECE8E1;border-radius:var(--r)}
+.mw-pin{cursor:pointer}.mw-pin .bg{fill:#fffdf9;stroke:#8d877e;stroke-width:.6}.mw-pin text{font-size:9px;font-weight:700;text-anchor:middle;fill:#33302c}
+.mw-pin.on .bg{fill:#33302c;stroke:#33302c}.mw-pin.on text{fill:#fff}
 .ml-pic{width:100%;aspect-ratio:1;border-radius:10px;object-fit:cover;background:var(--sunk);display:flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden}
 .ml-pic .pimg{width:100%;height:100%}
 .ml-pic.lips{display:block;background:#fff}
