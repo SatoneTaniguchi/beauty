@@ -349,6 +349,18 @@
       catch(e){r.places=before;delete moved[r.id];keep(CACHE,data);note='保存できませんでした: '+e.message;redraw()}
     });
   }
+  /* スキン・ヘアの「イレギュラー要員」(2027-01-02): ポーチと同じく、Notion の「保管場所」の印で覚える */
+  const IRR='イレギュラー要員', isIrr=r=>(r.places||[]).includes(IRR);
+  function setIrr(r,on){
+    const before=r.places.slice();
+    r.places=on?[...before.filter(p=>p!==IRR),IRR]:before.filter(p=>p!==IRR);touch(r,['places']);
+    note='';keep(CACHE,data);redraw();
+    const places=r.places.slice();
+    pouchChain[r.id]=(pouchChain[r.id]||Promise.resolve()).then(async()=>{
+      try{await api('list-edit',{page_id:r.id,places})}
+      catch(e){r.places=before;delete moved[r.id];keep(CACHE,data);note='保存できませんでした: '+e.message;redraw()}
+    });
+  }
   /* 服の置き場所: Notion の「保管場所」の「〇〇の実家」を使う。付いていなければ今の家 */
   const HOMES=['宮崎の実家','福岡の実家'];
   const isHome=p=>/実家|宮崎|福岡/.test(p);
@@ -363,8 +375,8 @@
   let loc='', moving=false, dest=HOMES[0];
   /* 保管場所: Notion の「保管場所」に付ける。ポーチと「削除」の印はそのまま残し、場所(実家も含む)は1つにする */
   const PLACES=['クローゼット','キッチン洋服ラック','ドレッサー','ネイルボックス','ドレッサー奥底','ロフト','無印収納ケース','靴箱','玄関','リビング','テレビ台','ベッド','洗面台','洗面台1段目','洗面台2段目','脱衣場','トイレ','シンク上','シンク下','キッチンワゴン','冷蔵庫/冷凍庫'];
-  const isTag=p=>/持ち運び/.test(p)||p===GONE;
-  const placesOf=r=>[...new Set((r.places||[]).filter(p=>p!==GONE).map(p=>isHome(p)?homeName(p):p))];
+  const isTag=p=>/持ち運び/.test(p)||p===GONE||p===IRR;
+  const placesOf=r=>[...new Set((r.places||[]).filter(p=>p!==GONE&&p!==IRR).map(p=>isHome(p)?homeName(p):p))];
   const placeOf=r=>(r.places||[]).filter(p=>!isTag(p)).map(p=>isHome(p)?homeName(p):p)[0]||'';
   function setPlace(r,name){
     const before=r.places.slice();
@@ -618,6 +630,7 @@
       h+=`<div class="ml-panel ml-detail">${corner(r)}<div class="ml-top">${u?`<button class="ml-thumb" data-mact="zoom" data-v="${esc(u)}" aria-label="画像を拡大"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer"></button>`:''}<div class="ml-info">${brandOf(r)?`<span class="ml-brand">${esc(brandOf(r))}</span>`:''}<b class="ml-full">${esc(itemName(r))}</b>${meta?`<span class="ml-meta">${esc(meta)}</span>`:''}${rate?rate.slice(0,rate.indexOf('<textarea')).replace('<span class="lbl">評価</span>',''):''}</div></div>`;
       /* 1軍などは、編集を開かなくてもすぐ押せるようにする */
       if(r.status==='持ち物リスト'&&big(r)!==1)h+=freqH(r);
+      if(r.status==='持ち物リスト'&&[4,5].includes(big(r)))h+=`<div class="fcats multi cattabs"><button data-mact="irr" data-id="${esc(r.id)}" aria-pressed="${isIrr(r)}">イレギュラー要員</button></div>`;
       if(r.status==='持ち物リスト'&&big(r)!==1&&spot.includes('pl:'))h+=quickPlaceH(r);
       if(more===r.id){
       if(!draft||draft.id!==r.id)draft=startDraft(r);
@@ -748,6 +761,11 @@
     if(k==='makeup'&&!past&&!freq){
       const top=byCat(rows.filter(r=>r.freq==='1軍'));
       if(top.length)h+=group('first','1軍',top,()=>`<div class="ml-grid">${top.map(r=>itemH(r,'first')).join('')}</div>`);
+    }
+    /* スキン・ヘアは一番上に「イレギュラー要員」の欄。下の種類ごとの一覧にも、そのまま出す */
+    if(k==='skin'&&!past&&!freq){
+      const irr=byCat(rows.filter(isIrr));
+      h+=group('irr','イレギュラー要員',irr,()=>irr.length?`<div class="ml-grid">${irr.map(r=>itemH(r,'irr')).join('')}</div>`:'<p class="muted">商品を開いて「イレギュラー要員」を押すと、ここに入ります。</p>');
     }
     if(k==='makeup'||k==='skin')return h+grouped(k,rows).map(([g,l])=>group(k+g,g,l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))).join('')+tail;
     if(CATS[k])return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>grid(l))).join('')+tail;
@@ -1082,6 +1100,7 @@
     else if(a==='fill'){pouch=v;picking=true;sel=null;paint()}
     else if(a==='shop'){pv=v==='place';if(pv){loc=''}shop=v==='1';putting=false;sel=null;draft=null;redraw()}
     else if(a==='freq'&&r)update(r,{freq:r.freq===v?'':v});
+    else if(a==='irr'&&r)setIrr(r,!isIrr(r));
     else if(a==='qty'&&r)update(r,{qty:Math.max(1,(r.qty==null?1:r.qty)+Number(v))});
     else if(a==='status'&&r){if(v==='捨てた'&&!window.confirm(`「${nameOf(r)}」を${big(r)===1?'レビュー':'過去フォルダ'}に移しますか?`))return;update(r,{status:v})}
     else if(a==='toss'&&r)toss(r);
