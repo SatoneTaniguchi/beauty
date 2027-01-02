@@ -463,15 +463,17 @@
     return h+`<button class="btn small wide primary" data-mact="wnew">「${esc(wq)}」を新しく登録して「${esc(wp)}」に入れる</button>`;
   }
   const adderH=()=>`<div class="mw-add"><input type="search" id="ml-wq" class="ml-q" placeholder="「${esc(wp)}」に入れる物を検索" value="${esc(wq)}" autocomplete="off" aria-label="入れる物を検索"><div id="mw-res">${foundH()}</div></div>`;
-  /* ラックの収納箱の図。上の段から [左, 右]。1つだけの段は大きい箱。箱から線を引いて中の物を小さく出す */
-  const RACK=[[1,2],[3,4],[5],[6,7],[8]], rackBox=n=>`ラック収納箱${n}番`;
+  /* ラックの収納箱の図。実物と同じ並び: 左の列は下から5、3・4、1・2。右の列は下から8、6・7(その上は棚)。
+     はじめは閉じていて、引き出しをタップした時だけ中の物を出す */
+  const RACK=[[[1,2],[3,4],[5]],[[6,7],[8]]], rackBox=n=>`ラック収納箱${n}番`, RACKNO=RACK.flat(2);
   function rackH(l){
-    const mini=r=>`<li>${pic(r)}<span>${esc(itemName(r))}</span></li>`;
-    const items=x=>x.length?`<ul class="rk-items">${x.map(mini).join('')}</ul>`:'';
-    const cell=(n,big_)=>{const b=rackBox(n), x=byCat(l.filter(r=>placesOf(r).includes(b))), on=wp===b;
-      return `<div class="rk-cell${big_?' big':''}"><button class="rk-box" data-mact="wp" data-v="${esc(on?'キッチン洋服ラック':b)}" aria-pressed="${on}"><b>${n}</b><span class="num">${x.length}点</span></button>${items(x)}</div>`};
-    const loose=byCat(l.filter(r=>!RACK.flat().some(n=>placesOf(r).includes(rackBox(n)))));
-    return `<div class="rk">${RACK.map(row=>row.map(n=>cell(n,row.length===1)).join('')).join('')}</div>${loose.length?`<p class="wr-sub">箱に入れていない物 ${loose.length}点(下の一覧)</p>`:''}<p class="wr-sub">箱をタップすると、その箱の物だけ出て、そこに入れられます。</p>`;
+    const inBox=n=>byCat(l.filter(r=>placesOf(r).includes(rackBox(n))));
+    const drawer=n=>{const b=rackBox(n), on=wp===b;
+      return `<button class="rk-box" data-mact="wp" data-v="${esc(on?'キッチン洋服ラック':b)}" aria-expanded="${on}" aria-label="収納箱${n}番 ${inBox(n).length}点"><b>${n}</b><span class="num">${inBox(n).length}点</span></button>`};
+    const unit=tiers=>`<div class="rk-col">${tiers.map(t=>`<div class="rk-unit${t.length===1?' big':''}">${t.map(drawer).join('')}</div>`).join('')}</div>`;
+    const open=RACKNO.find(n=>wp===rackBox(n)), x=open?inBox(open):[];
+    const inside=!open?'':x.length?`<ul class="rk-items">${x.map(r=>`<li>${pic(r)}<span>${esc(itemName(r))}</span></li>`).join('')}</ul>`:'<p class="wr-sub">この箱はまだ空です。</p>';
+    return `<div class="rk">${RACK.map(unit).join('')}</div>${inside}`;
   }
   function whereView(rows){
     const inRoom=rows.filter(r=>!homeOf(r)&&!friendOf(r));
@@ -507,8 +509,11 @@
       /* 1つの場所に保管場所がいくつもある時(キッチンなど)は、入れ先を選ぶ */
       const subs=s?s[3].filter((p,i)=>!i||PLACES.includes(p)||owned().some(r=>placesOf(r).includes(p))):[];
       const rack=ws==='ラック', inBox=rack&&/^ラック収納箱/.test(wp), shown=inBox?l.filter(r=>placesOf(r).includes(wp)):l;
+      /* ラックは一覧もたたんでおく。開いた箱の中身か、箱に入れていない物を出せる */
+      const loose=rack?l.filter(r=>!RACKNO.some(n=>placesOf(r).includes(rackBox(n)))):[], folded=inBox?shown:loose;
+      const listH=!rack?(shown.length?cats(shown):'<p class="muted">ここに置いている物はまだありません。</p>'):folded.length?`<details class="rk-more"><summary>${inBox?'一覧で見る':'箱に入れていない物'} ${folded.length}点</summary>${cats(folded)}</details>`:'';
       const pick=rack?rackH(l):subs.length>1?`<div class="fcats multi cattabs" role="group" aria-label="入れ先">${subs.map(p=>`<button data-mact="wp" data-v="${esc(p)}" aria-pressed="${wp===p}">${esc(p)}</button>`).join('')}</div>`:'';
-      h+=`<div id="mw-list"><h3 class="zone-h"><span>${esc(ws)}</span><span class="num">${l.length}点</span></h3>${ws==='場所がまだ'?'':pick+adderH()}${shown.length?cats(shown):'<p class="muted">ここに置いている物はまだありません。</p>'}</div>`;
+      h+=`<div id="mw-list"><h3 class="zone-h"><span>${esc(ws)}</span><span class="num">${l.length}点</span></h3>${ws==='場所がまだ'?'':pick+adderH()}${listH}</div>`;
     }else h+='<p class="muted">場所をタップすると、そこにある物が出ます。</p>';
     return h;
   }
@@ -1359,20 +1364,20 @@ section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px
 .mw-box b{font-size:1.15rem;display:flex;flex-direction:column;align-items:center}.mw-box small{font-size:.76rem;color:var(--ink-2)}.mw-box span{font-size:.76rem;color:var(--ink-2)}
 .mw-room{flex:1;align-self:stretch}.mw-other{width:96px;height:96px;border-radius:50%}.mw-other b{font-size:.9rem}
 .mw-add{display:flex;flex-direction:column;gap:8px}
-.rk{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px;margin:8px 0;border:4px solid #8d877e;border-radius:var(--r);background:var(--surface-2)}
-.rk-cell{min-width:0}.rk-cell.big{grid-column:1/3}
-.rk-box{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;color:#33302c;background:#e6ddcc;border:2px solid #a89a80;border-radius:8px}
-.rk-cell.big .rk-box{min-height:68px}.rk-box[aria-pressed="true"]{background:#33302c;border-color:#33302c;color:#fff}
-.rk-box b{font-size:1.2rem}.rk-box .num{font-size:.72rem;color:inherit}
-.rk-items{list-style:none;margin:0 0 0;padding:10px 0 0;position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 3px;align-items:start}
-.rk-items::before{content:"";position:absolute;left:50%;top:0;height:5px;border-left:1.5px solid #8d877e}
-.rk-items::after{content:"";position:absolute;left:16%;right:16%;top:5px;border-top:1.5px solid #8d877e}
-.rk-cell.big .rk-items{grid-template-columns:repeat(6,minmax(0,1fr))}
+.rk{display:grid;grid-template-columns:1fr 1fr;gap:3px;align-items:end;padding:6px;margin:8px 0;border-bottom:5px solid #cfcac2;background:var(--surface-2);border-radius:8px}
+.rk-col{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rk-unit{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:5px;background:#e9e8e5;border:1px solid #bdbab4;border-radius:3px}
+.rk-unit.big{grid-template-columns:1fr}
+.rk-box{min-width:0;height:46px;display:flex;align-items:center;justify-content:center;gap:5px;font:inherit;color:#33302c;background:#f6f5f3;border:1px solid #c4c1bb;border-radius:2px;padding:0 0 7px;box-shadow:inset 0 -8px 0 #d9d7d2}
+.rk-unit.big .rk-box{height:104px}
+.rk-box[aria-expanded="true"]{background:#33302c;border-color:#33302c;color:#fff;box-shadow:inset 0 -8px 0 #57534d}
+.rk-box b{font-size:1.1rem}.rk-box .num{font-size:.68rem;color:inherit}
+.rk-items{list-style:none;margin:0 0 8px;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px 3px;align-items:start}
 .rk-items li{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0;font-size:.55rem;line-height:1.2;text-align:center;color:var(--ink)}
-.rk .rk-items .ml-pic{width:34px;height:34px;min-width:34px;aspect-ratio:1;flex:none;margin:0;border-radius:6px;font-size:16px}
-.rk .rk-items .ml-pic svg{max-width:22px;max-height:22px}
-.rk .rk-items .ml-pic .pimg svg{max-width:100%;max-height:100%}
+.rk-items .ml-pic,.rk-items span.ml-pic.glyph{width:40px;height:40px;min-width:40px;aspect-ratio:1;flex:none;margin:0;border-radius:6px;font-size:18px}
+.rk-items span.ml-pic.glyph svg{max-width:24px;max-height:24px}
 .rk-items li>span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;width:100%;overflow-wrap:anywhere}
+.rk-more>summary{padding:10px 2px;font-size:.85rem;cursor:pointer}
 .mw-plan{display:block;width:100%;height:min(54vh,460px);background:#ECE8E1;border-radius:var(--r)}
 .mw-pin{cursor:pointer}.mw-pin .bg{fill:#fffdf9;stroke:#8d877e;stroke-width:.6}.mw-pin text{font-size:12px;font-weight:700;text-anchor:middle;fill:#33302c}
 .mw-pin.on .bg{fill:#33302c;stroke:#33302c}.mw-pin.on text{fill:#fff}
