@@ -762,12 +762,15 @@
       const top=byCat(rows.filter(r=>r.freq==='1軍'));
       if(top.length)h+=group('first','1軍',top,()=>`<div class="ml-grid">${top.map(r=>itemH(r,'first')).join('')}</div>`);
     }
-    /* スキン・ヘアは一番上に「イレギュラー要員」の欄。下の種類ごとの一覧にも、そのまま出す */
-    if(k==='skin'&&!past&&!freq){
-      const irr=byCat(rows.filter(isIrr));
-      h+=group('irr','イレギュラー要員',irr,()=>irr.length?`<div class="ml-grid">${irr.map(r=>itemH(r,'irr')).join('')}</div>`:'<p class="muted">商品を開いて「イレギュラー要員」を押すと、ここに入ります。</p>');
+    if(k==='makeup'||k==='skin'){
+      h+=grouped(k,rows).map(([g,l])=>group(k+g,g,l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))).join('');
+      /* スキン・ヘアは一番下に「イレギュラー要員」の欄。上の種類ごとの一覧にも、そのまま出す */
+      if(k==='skin'&&!past&&!freq){
+        const irr=byCat(rows.filter(isIrr));
+        h+=group('irr','イレギュラー要員',irr,()=>irr.length?`<div class="ml-grid">${irr.map(r=>itemH(r,'irr')).join('')}</div>`:'<p class="muted">商品を開いて「イレギュラー要員」を押すと、ここに入ります。</p>');
+      }
+      return h+tail;
     }
-    if(k==='makeup'||k==='skin')return h+grouped(k,rows).map(([g,l])=>group(k+g,g,l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))).join('')+tail;
     if(CATS[k])return h+bySub(rows).map(([name,l])=>group(k+name,name,l,()=>grid(l))).join('')+tail;
     const m=new Map();rows.forEach(r=>{const b=big(r);if(!m.has(b))m.set(b,[]);m.get(b).push(r)});
     return h+[...m.keys()].sort().map(b=>{const l=m.get(b);return group(k+b,BIG[b],l,()=>bySub(l).map(([name,x])=>`<h3 class="zone-h"><span>${esc(name)}</span><span class="num">${x.length}</span></h3>${grid(x)}`).join(''))}).join('')+tail;
