@@ -374,7 +374,7 @@
   const homes=()=>[...new Set([...HOMES,...((data['持ち物リスト']||{}).rows||[]).map(homeOf).filter(Boolean)])];
   let loc='', moving=false, dest=HOMES[0];
   /* 保管場所: Notion の「保管場所」に付ける。ポーチと「削除」の印はそのまま残し、場所(実家も含む)は1つにする */
-  const PLACES=['クローゼット','キッチン洋服ラック','ラック収納箱1番','ラック収納箱2番','ラック収納箱3番','ラック収納箱4番','ラック収納箱5番','ラック収納箱6番','ラック収納箱7番','ラック収納箱8番','ドレッサー','ネイルボックス','ドレッサー奥底','ロフト','無印収納ケース','靴箱','玄関','リビング','テレビ台','ベッド','洗面台','洗面台1段目','洗面台2段目','脱衣場','トイレ','シンク上','シンク下','キッチンワゴン','冷蔵庫/冷凍庫'];
+  const PLACES=['クローゼット','キッチン洋服ラック','ラック収納箱0番','ラック収納箱1番','ラック収納箱2番','ラック収納箱3番','ラック収納箱4番','ラック収納箱5番','ラック収納箱6番','ラック収納箱7番','ラック収納箱8番','ドレッサー','ネイルボックス','ドレッサー奥底','ロフト','無印収納ケース','靴箱','玄関','リビング','テレビ台','ベッド','洗面台','洗面台1段目','洗面台2段目','脱衣場','トイレ','シンク上','シンク下','キッチンワゴン','冷蔵庫/冷凍庫'];
   const isTag=p=>/持ち運び/.test(p)||p===GONE||p===IRR;
   const placesOf=r=>[...new Set((r.places||[]).filter(p=>p!==GONE&&p!==IRR).map(p=>isHome(p)?homeName(p):p))];
   const placeOf=r=>(r.places||[]).filter(p=>!isTag(p)).map(p=>isHome(p)?homeName(p):p)[0]||'';
@@ -465,7 +465,7 @@
   const adderH=()=>`<div class="mw-add"><input type="search" id="ml-wq" class="ml-q" placeholder="「${esc(wp)}」に入れる物を検索" value="${esc(wq)}" autocomplete="off" aria-label="入れる物を検索"><div id="mw-res">${foundH()}</div></div>`;
   /* ラックの収納箱の図。実物と同じ並び: 左の列は下から5、3・4、1・2。右の列は下から8、6・7(その上は棚)。
      はじめは閉じていて、引き出しをタップした時だけ中の物を出す */
-  const RACK=[[[1,2],[3,4],[5]],[[6,7],[8]]], rackBox=n=>`ラック収納箱${n}番`, RACKNO=RACK.flat(2);
+  const RACK=[[[1,2],[3,4],[5]],[[6,7],[8]]], rackBox=n=>`ラック収納箱${n}番`, RACKNO=[0,...RACK.flat(2)];
   function rackH(l){
     const inBox=n=>byCat(l.filter(r=>placesOf(r).includes(rackBox(n))));
     const drawer=n=>{const b=rackBox(n), on=wp===b;
@@ -473,7 +473,7 @@
     const unit=tiers=>`<div class="rk-col">${tiers.map(t=>`<div class="rk-unit${t.length===1?' big':''}">${t.map(drawer).join('')}</div>`).join('')}</div>`;
     const open=RACKNO.find(n=>wp===rackBox(n)), x=open?inBox(open):[];
     const inside=!open?'':x.length?`<ul class="rk-items">${x.map(r=>`<li>${pic(r)}<span>${esc(itemName(r))}</span></li>`).join('')}</ul>`:'<p class="wr-sub">この箱はまだ空です。</p>';
-    return `<div class="rk">${RACK.map(unit).join('')}</div>${inside}`;
+    return `<p class="rk-tier">2段目</p><div class="rk rk-zero"><div class="rk-unit big">${drawer(0)}</div></div><p class="rk-tier">3段目</p><div class="rk">${RACK.map(unit).join('')}</div>${inside}`;
   }
   function whereView(rows){
     const inRoom=rows.filter(r=>!homeOf(r)&&!friendOf(r));
@@ -1365,6 +1365,8 @@ section.pl-over{outline:3px dashed #3198d2;outline-offset:2px;border-radius:12px
 .mw-room{flex:1;align-self:stretch}.mw-other{width:96px;height:96px;border-radius:50%}.mw-other b{font-size:.9rem}
 .mw-add{display:flex;flex-direction:column;gap:8px}
 .rk{display:grid;grid-template-columns:1fr 1fr;gap:3px;align-items:end;padding:6px;margin:8px 0;border-bottom:5px solid #cfcac2;background:var(--surface-2);border-radius:8px}
+.rk-tier{margin:8px 0 2px;font-size:.72rem;font-weight:700;color:var(--ink)}
+.rk-zero{grid-template-columns:1fr;margin-top:0}.rk-zero .rk-unit.big .rk-box{height:56px}
 .rk-col{display:flex;flex-direction:column;gap:2px;min-width:0}
 .rk-unit{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:5px;background:#e9e8e5;border:1px solid #bdbab4;border-radius:3px}
 .rk-unit.big{grid-template-columns:1fr}
