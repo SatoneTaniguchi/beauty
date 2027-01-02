@@ -664,13 +664,12 @@
     const m=new Map();rows.slice().sort((a,b)=>String(a.cat).localeCompare(String(b.cat),'ja')).forEach(r=>{const g=groupName(k,r);if(!m.has(g))m.set(g,[]);m.get(g).push(r)});
     return k==='makeup'?[...m].sort((a,b)=>MKORDER.indexOf(a[0])-MKORDER.indexOf(b[0])):[...m];
   }
-  /* 成分のまとめと棚卸しの案内は、一覧がすぐ見えるように下に置く */
+  /* 成分のまとめは、一覧がすぐ見えるように下に置く */
   function foot(k){
     const s=statusOf(k);
     if(past||!data[s]||(k==='makeup'&&(mpv||pouch))||(k==='all'&&pv))return '';
     let h='';
     if(k==='makeup'&&window.MochiCosme)h+=MochiCosme.common(data[s].rows.filter(r=>[3,4,5].includes(big(r))));
-    if(window.MochiShelf&&(k==='makeup'||k==='skin'||(k==='all'&&!shop)))h+=MochiShelf.banner(rowsFor(k).filter(r=>[3,4,5].includes(big(r))),{sub:subName,name:itemName,thumb:pic});
     return h;
   }
   const body=k=>k==='clothes'&&trying&&!past&&!report?tryView():k==='clothes'&&moving&&!past&&!report?moveView():list_(k)+foot(k);
@@ -716,7 +715,13 @@
     else{
       if(k!=='want')ctl+=`<label class="ml-dd">${order?ORDERS.find(x=>x[0]===order)[1]:'並び順'}<select data-msel="order" aria-label="並び順">${ORDERS.filter(([v])=>v!=='recent'||k==='all').map(([v,l])=>`<option value="${v}"${order===v?' selected':''}>${v?l:'標準'}</option>`).join('')}</select></label>`;
       if(k==='clothes'&&!past)ctl+=homeChips();
-      h+=filterBar(k,ctl);
+      /* 棚卸し提案のボタン(2027-01-02)。押したときだけ、ボタンのすぐ下に提案を出す */
+      let shelf='',shelfBtn='';
+      if(window.MochiShelf&&!past&&['all','makeup','skin'].includes(k)){
+        const cos=rowsFor(k).filter(r=>[3,4,5].includes(big(r))),sh={sub:subName,name:itemName,thumb:pic};
+        shelfBtn=MochiShelf.button(cos,sh);shelf=MochiShelf.panel(cos,sh);
+      }
+      h+=filterBar(k,ctl)+(shelfBtn?`<div class="ml-fbar">${shelfBtn}</div>`:'')+shelf;
     }
     if(!rows.length)return h+'<p class="muted">ありません。</p>';
     if(k==='clothes'&&report&&!past&&window.MochiWear)return h+MochiWear.analysis(rows,{sub:subName,brand:brandOf,name:itemName,thumb:pic,cell:r=>`<button class="ml-cell" data-wact="open" data-id="${esc(r.id)}">${pic(r)}<span class="ml-name">${esc(itemName(r))}</span></button>`});

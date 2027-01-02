@@ -75,17 +75,21 @@
   }
 
   const jp=s=>{const [y,m]=s.split('-');return `${y}年${+m}月`};
-  /* 一覧の上に出す提案。h = {sub, name, thumb} */
-  function banner(rows,h){
+  /* 「棚卸し提案」ボタンと、押すと下に出る提案。h = {sub, name, thumb} */
+  const dueOf=(rows,h)=>{const today=ymd(new Date());return rows.map(r=>({r,i:info(r,h.sub(r))})).filter(x=>x.i.due&&x.i.due<today&&!(rec(x.r).snooze>today)).sort((a,b)=>a.i.due.localeCompare(b.i.due))};
+  function button(rows,h){
     setTimeout(()=>load(),0);
-    if(!recs)return error?`<p class="msg bad">棚卸しの記録を読めませんでした: ${esc(error)}</p>`:'';
-    const today=ymd(new Date());
-    const due=rows.map(r=>({r,i:info(r,h.sub(r))})).filter(x=>x.i.due&&x.i.due<today&&!(rec(x.r).snooze>today)).sort((a,b)=>a.i.due.localeCompare(b.i.due));
-    if(!due.length)return error?`<p class="msg bad">${esc(error)}</p>`:'';
-    return `<div class="sf-box"><button class="sf-head" data-sact="open" aria-expanded="${open}"><span>棚卸ししませんか？ 期限の目安を過ぎたコスメ <b>${due.length}点</b></span><span>${open?'閉じる':'見る'}</span></button>
-      ${error?`<p class="msg bad">${esc(error)}</p>`:''}
-      ${open?`<p class="wr-sub">古い順に5点ずつ出します。目安なので、色・におい・使い心地も見て決めてください。</p>${due.slice(0,5).map(({r,i})=>`<div class="sf-item">${h.thumb(r)}<div class="sf-text"><span>${esc(h.name(r))}</span><small>${r.exp?'期限':i.opened?'開けた日から':'追加した日から'} ${jp(i.due)}ごろまで</small></div></div>
-        <div class="sf-btns"><button data-sact="keep" data-id="${esc(r.id)}">まだ使える</button><button data-sact="done" data-id="${esc(r.id)}">使い切った・捨てる</button></div>`).join('')}`:''}</div>`;
+    const n=recs?dueOf(rows,h).length:0;
+    return `<button class="btn small${open?' primary':''}" data-sact="open" aria-expanded="${open}">棚卸し提案${n?` <b class="num">${n}</b>`:''}</button>`;
+  }
+  function panel(rows,h){
+    if(!open)return '';
+    const bad=error?`<p class="msg bad">${esc(error)}</p>`:'';
+    if(!recs)return `<div class="sf-box">${bad||'<p class="wr-sub">棚卸しの記録を読み込み中…</p>'}</div>`;
+    const due=dueOf(rows,h);
+    if(!due.length)return `<div class="sf-box">${bad}<p class="wr-sub">今、期限の目安を過ぎたコスメはありません。</p></div>`;
+    return `<div class="sf-box">${bad}<p class="wr-sub">期限の目安を過ぎたコスメ ${due.length}点。古い順に5点ずつ出します。色・におい・使い心地も見て決めてください。</p>${due.slice(0,5).map(({r,i})=>`<div class="sf-item">${h.thumb(r)}<div class="sf-text"><span>${esc(h.name(r))}</span><small>${r.exp?'期限':i.opened?'開けた日から':'追加した日から'} ${jp(i.due)}ごろまで</small></div></div>
+        <div class="sf-btns"><button data-sact="keep" data-id="${esc(r.id)}">まだ使える</button><button data-sact="done" data-id="${esc(r.id)}">使い切った・捨てる</button></div>`).join('')}</div>`;
   }
   /* 詳細に出す欄 */
   function detail(r,sub){
@@ -113,8 +117,8 @@
   }
 
   const style=document.createElement('style');
-  style.textContent=`.sf-box{margin:8px 0;padding:8px 10px;border-radius:12px;background:var(--sunk)}
-.sf-head{display:flex;justify-content:space-between;gap:8px;width:100%;font:inherit;font-size:12px;color:var(--ink);background:none;border:0;padding:4px 0;text-align:left}
+  style.textContent=`.ml-fbar [data-sact=open].btn{flex:1;text-align:center}
+.sf-box{margin:8px 0;padding:8px 10px;border-radius:12px;background:var(--sunk)}
 .sf-item{display:flex;align-items:center;gap:8px;margin-top:8px}
 .sf-item .ml-pic.ml-pic{flex:none;width:40px;height:40px;font-size:18px;background:var(--surface)}
 .sf-text{flex:1;min-width:0;display:flex;flex-direction:column;font-size:12px}
@@ -124,5 +128,5 @@
 .sf-detail{display:flex;flex-direction:column;gap:4px;font-size:12px;margin:6px 0}
 .sf-detail input{font:inherit;font-size:16px;padding:4px 8px;border-radius:8px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}`;
   document.head.appendChild(style);
-  window.MochiShelf={init,banner,detail};
+  window.MochiShelf={init,button,panel,detail};
 })();
